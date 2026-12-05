@@ -23,7 +23,7 @@
   --patch-serif: Patch Serif, Georgia, serif;
   --patch-body: Patch Sans, system-ui, sans-serif;
   --patch-mono: Patch Mono, ui-monospace, monospace;
-  --patch-header-size: 58px;
+  --patch-header-size: 70px;
   --patch-gutter: clamp(1rem, 5vw, 5.5rem);
   --patch-grid: linear-gradient(#ffffff24 1px, transparent 1px) 0 0 / 32px 32px,
     linear-gradient(90deg,#ffffff24 1px, transparent 1px) 0 0 / 32px 32px;
@@ -78,21 +78,6 @@
 .patch-skip { position: fixed; z-index: 80; top: .5rem; left: .5rem; padding: .65rem; background: var(--patch-lime); color: var(--patch-night); transform: translateY(-160%); }
 .patch-skip:focus { transform: none; }
 .patch-route:focus { outline: none; }
-.patch-header { position: sticky; top: 0; z-index: 20; background: var(--patch-night); color: var(--patch-white); }
-.patch-header-inner { min-height: var(--patch-header-size); display:flex; justify-content:space-between; gap:.3rem; align-items:center; }
-.patch-brand { display:inline-flex; align-items:center; gap:.45rem; min-height:44px; color:var(--patch-lime); font: .86rem var(--patch-mono); }
-.patch-main-links { display:flex; gap:clamp(.65rem, 2.5vw, 2.35rem); align-items:center; }
-.patch-main-links a { display:inline-flex; align-items:center; min-height:44px; font-weight:600; }
-.patch-main-links a[aria-current], .patch-main-links a:hover { color:var(--patch-lime); }
-.patch-header-actions { display:flex; align-items:center; }
-.patch-header-actions button, .patch-close { min-width:44px; min-height:44px; display:grid; place-items:center; cursor:pointer; }
-.patch-menu { position:fixed; inset:0; margin:0; width:100%; height:100%; max-width:none; max-height:none; background:var(--patch-cobalt); color:var(--patch-white); overflow:auto; border:0; }
-.patch-menu::backdrop { background: var(--patch-night); }
-.patch-menu .patch-wide { padding-block:1rem 3rem; }
-.patch-close { margin-inline-start:auto; }
-.patch-menu nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.2em 1rem; font:400 clamp(2.6rem, 8vw, 8rem)/.88 var(--patch-serif); }
-.patch-menu nav a { padding-block:.13em; width:fit-content; }
-.patch-menu nav a:hover { color:var(--patch-lime); }
 .patch-footer { background:var(--patch-night); color:var(--patch-white); padding-block:clamp(2.4rem,7vw,7rem); }
 .patch-footer-grid { display:grid; grid-template-columns:2.3fr 1fr 1fr; gap:2rem; }
 .patch-footer p { font:400 clamp(3rem,8vw,7.7rem)/.89 var(--patch-serif); margin-block:.2em .28em; }
@@ -106,13 +91,8 @@
 .patch-status button { border-bottom:1px solid currentColor; cursor:pointer; }
 
 @media (max-width:750px) {
-  .patch-brand span { display:none; }
-  .patch-header-actions button { min-width:44px; }
   .patch-footer-grid { grid-template-columns:1fr 1fr; gap:1.6rem 1rem; }
   .patch-footer-grid > div { grid-column:1/-1; }
-}
-@media (max-width:420px) {
-  .patch-header-inner { width:calc(100% - 1.3rem); }
 }
 
 .patch-home { background:var(--color-canvas); }
@@ -188,8 +168,6 @@
 @media (prefers-reduced-motion:reduce) {
   .patch-loading svg { animation:none; }
 }
-
-.patch-header-inner { position:relative; }
 
 .patch-home :where(.patch-home-collection,.patch-home-writing,.patch-home-background) h2,.patch-engineering h2,.patch-home-contact h2 {
   font:400 clamp(3.25rem,8.8vw,8.4rem)/.88 var(--patch-serif); letter-spacing:-.028em; margin:.13em 0 .25em;

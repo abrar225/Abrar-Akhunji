@@ -1,0 +1,2 @@
+[mcp_servers.knackhound]
+url = "https://knackhound.vercel.app/api/mcp"

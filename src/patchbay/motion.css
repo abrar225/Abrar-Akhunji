@@ -1,92 +1,3 @@
-.patch-header {
-  background: var(--color-surface);
-  color: var(--color-fg);
-  box-shadow: 0 1px 0 var(--color-line);
-}
-.dark .patch-header { background: var(--patch-night); color: var(--patch-white); }
-.patch-brand, .patch-main-links a[aria-current], .patch-main-links a:hover { color: var(--color-accent); }
-.dark .patch-brand, .dark .patch-main-links a[aria-current], .dark .patch-main-links a:hover { color: var(--patch-lime); }
-.patch-main-links a { position: relative; }
-.patch-main-links a::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 4px;
-  height: 2px;
-  background: currentColor;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform .28s var(--patch-ease);
-}
-.patch-main-links a:is([aria-current], :hover, :focus-visible)::after { transform: scaleX(1); }
-.patch-scroll-progress {
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 2px;
-  background: var(--color-accent);
-  transform-origin: left;
-  pointer-events: none;
-}
-.patch-header-actions .version-switcher { color: inherit; }
-.patch-header-actions .version-switcher summary {
-  padding-inline: .62rem;
-  font: .76rem var(--patch-mono);
-}
-.patch-header-actions .version-switcher ul { color: var(--color-fg); }
-.patch-header-actions .version-switcher[open] summary svg { transform: rotate(180deg); }
-.patch-static-menu { display: none; }
-.patch-static-menu summary { display: grid; place-items: center; min-height: 44px; padding-inline: .65rem; cursor: pointer; }
-.patch-static-menu nav {
-  position: absolute;
-  inset: 100% var(--patch-gutter) auto auto;
-  display: grid;
-  min-width: 12rem;
-  padding: .4rem .65rem;
-  background: var(--color-surface);
-  color: var(--color-fg);
-  box-shadow: var(--patch-depth);
-}
-.patch-static-menu nav a { display: flex; align-items: center; min-height: 44px; }
-@media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
-  .patch-header .patch-main-links { display: none; }
-  .patch-static-menu { display: block; }
-}
-
-html:has(.patch-menu[open]) { overflow-y: hidden; }
-.patch-menu {
-  background: radial-gradient(ellipse at 90% 85%, #3549c5, transparent 66%), var(--patch-night);
-  opacity: 0;
-  transform: translateY(-4%);
-  transition: opacity .24s var(--patch-ease), transform .32s var(--patch-ease),
-    display .32s allow-discrete, overlay .32s allow-discrete;
-}
-.patch-menu[open] { opacity: 1; transform: none; }
-.patch-menu::backdrop {
-  background: #121331a8;
-  opacity: 0;
-  transition: opacity .24s, display .32s allow-discrete, overlay .32s allow-discrete;
-}
-.patch-menu[open]::backdrop { opacity: 1; }
-.patch-menu-head { display: flex; align-items: center; justify-content: space-between; color: var(--patch-lime); border-bottom: 1px solid #fffaf05e; }
-.patch-menu nav { margin-block-start: clamp(1.2rem, 5vh, 4rem); }
-.patch-menu nav a {
-  display: flex;
-  align-items: center;
-  gap: .4em;
-  padding-block: .2em;
-  font-size: clamp(2.4rem, 6.4vw, 7rem);
-  min-height: 44px;
-  opacity: 0;
-  transform: translateY(12px);
-  transition: opacity .23s ease-out, transform .33s var(--patch-ease);
-}
-.patch-menu[open] nav a { opacity: 1; transform: none; transition-delay: calc(.035s * sibling-index()); }
-.patch-menu nav a[aria-current] { color: var(--patch-lime); text-decoration: underline; text-decoration-thickness: .03em; text-underline-offset: .15em; }
-@starting-style {
-  .patch-menu[open], .patch-menu[open]::backdrop { opacity: 0; }
-  .patch-menu[open] { transform: translateY(-4%); }
-  .patch-menu[open] nav a { opacity: 0; transform: translateY(12px); }
-}
-
 ::view-transition-group(root) { animation-duration: .22s; }
 ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(root) { z-index: 1; mix-blend-mode: normal; animation: patch-theme-out .22s ease-out both; }
@@ -257,13 +168,8 @@ html:has(.patch-menu[open]) { overflow-y: hidden; }
   .patch-work-list a > svg { top: 2.25rem; }
   .patch-global-cursor { display: none; }
 }
-@media (max-width: 520px) {
-  .patch-menu nav { grid-template-columns: minmax(0,1fr); gap: 0; }
-  .patch-menu nav a { font-size: clamp(2.1rem, 9vw, 3.5rem); }
-}
 @media (prefers-reduced-motion: reduce) {
-  .patch-main-links a::after, .patch-menu, .patch-menu::backdrop, .patch-menu nav a { transition: none; }
-  .patch-global-cursor, .patch-scroll-progress, .patch-ripple-frame { display: none; }
+  .patch-global-cursor, .patch-ripple-frame { display: none; }
   .patch-signature { min-height: clamp(4rem, 17vw, 12rem); }
   .patch-status svg { animation: none; }
 }

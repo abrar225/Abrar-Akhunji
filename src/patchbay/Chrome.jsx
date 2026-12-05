@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, useScroll } from 'framer-motion';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ArrowUpRight, Menu, Moon, RotateCcw, Sun, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, Moon, RotateCcw, Sun, X } from 'lucide-react';
 import { EMAIL, RESUME } from '../lib/projects';
 import { useTheme } from '../lib/useTheme';
 import VersionSwitcher from '../components/site/VersionSwitcher';
+import './navigation.css';
 
 const directory = [
   ['Work', '/work/'], ['Writing', '/blog/'], ['About', '/about/'],
@@ -19,18 +20,25 @@ function Mark() {
 export function PatchHeader() {
   const menu = useRef(null);
   const trigger = useRef(null);
+  const closeButton = useRef(null);
+  const pressedOutside = useRef(false);
   const themeTransition = useRef(null);
   const [expanded, setExpanded] = useState(false);
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
   const { scrollYProgress } = useScroll();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (menu.current?.open) menu.current.close();
   }, [location.pathname]);
 
+  function closeMenu() {
+    menu.current.close();
+    setExpanded(false);
+  }
+
   function changeTheme() {
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (menu.current.open || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       toggleTheme();
       return;
     }
@@ -47,10 +55,13 @@ export function PatchHeader() {
     void transition.finished.then(finish, finish);
   }
 
+  const themeLabel = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+  const ThemeIcon = theme === 'dark' ? Sun : Moon;
+
   return (
     <header className="patch-header">
-      <div className="patch-wide patch-header-inner">
-        <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /><span>AA</span></Link>
+      <div className="patch-header-inner">
+        <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /><span>abrar.</span></Link>
         <nav className="patch-main-links" aria-label="Primary">
           <NavLink to="/work/">Work</NavLink>
           <NavLink to="/blog/">Writing</NavLink>
@@ -58,34 +69,65 @@ export function PatchHeader() {
           <a href={RESUME}>Résumé</a>
           <NavLink to="/contact/">Contact</NavLink>
         </nav>
-        <div className="patch-header-actions">
+        <div className="patch-header-actions patch-nav-controls">
           <VersionSwitcher />
-          <button type="button" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} onClick={changeTheme}>
-            {theme === 'dark' ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+          <button type="button" className="patch-theme-button" aria-label={themeLabel} onClick={changeTheme}>
+            <ThemeIcon size={17} aria-hidden="true" />
           </button>
-          <button type="button" ref={trigger} aria-label="Open menu" aria-haspopup="dialog" aria-controls="patch-menu" aria-expanded={expanded} onClick={() => {
+          <button type="button" className="patch-menu-button" ref={trigger} aria-label="Open menu" aria-haspopup="dialog" aria-controls="patch-menu" aria-expanded={expanded} onClick={() => {
             trigger.current.focus({ preventScroll: true });
+            pressedOutside.current = false;
             menu.current.showModal();
+            closeButton.current.focus({ preventScroll: true });
             setExpanded(true);
           }}>
-            <Menu size={19} aria-hidden="true" />
+            <Menu size={17} aria-hidden="true" /><span>Menu</span>
           </button>
         </div>
+        <motion.span aria-hidden="true" className="patch-scroll-progress" style={{ scaleX: scrollYProgress }} />
       </div>
-      <motion.span aria-hidden="true" className="patch-scroll-progress" style={{ scaleX: scrollYProgress }} />
-      <dialog className="patch-menu" id="patch-menu" ref={menu} aria-label="Portfolio menu" onClose={() => {
-        setExpanded(false);
-        if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
-      }}>
-        <div className="patch-wide">
-          <div className="patch-menu-head"><Mark /><button className="patch-close" onClick={() => menu.current.close()} aria-label="Close menu" autoFocus><X aria-hidden="true" /></button></div>
-          <nav aria-label="Site directory" onClick={event => {
-            if (event.target.closest('a[aria-current="page"]')) menu.current.close();
+      <dialog className="patch-menu" id="patch-menu" ref={menu} aria-label="Portfolio menu"
+        onCancel={event => { event.preventDefault(); closeMenu(); }}
+        onClose={event => {
+          if (event.currentTarget.open) return;
+          setExpanded(false);
+          if (document.activeElement === document.body) trigger.current?.focus({ preventScroll: true });
+        }}
+        onPointerDown={event => { pressedOutside.current = event.target === event.currentTarget; }}
+        onClick={event => {
+          if (pressedOutside.current && event.target === event.currentTarget) closeMenu();
+          pressedOutside.current = false;
+        }}>
+        <div className="patch-drawer">
+          <div className="patch-drawer-layer patch-drawer-layer-lilac" aria-hidden="true" />
+          <div className="patch-drawer-layer patch-drawer-layer-pink" aria-hidden="true" />
+          <div className="patch-drawer-glass" onClick={event => {
+            if (event.target.closest('a[href]') && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) closeMenu();
           }}>
-            <NavLink to="/" end>Home</NavLink>
-            {directory.map(([name, url]) => <NavLink to={url} key={url}>{name}</NavLink>)}
-            <a href={RESUME}>Résumé <ArrowUpRight aria-hidden="true" /></a>
-          </nav>
+            <div className="patch-menu-head">
+              <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /><span>abrar.</span></Link>
+              <div className="patch-nav-controls">
+                <button type="button" className="patch-theme-button" aria-label={themeLabel} onClick={changeTheme}>
+                  <ThemeIcon size={17} aria-hidden="true" />
+                </button>
+                <button type="button" className="patch-menu-button patch-close" ref={closeButton} onClick={closeMenu} aria-label="Close menu">
+                  <X size={17} aria-hidden="true" /><span>Close</span>
+                </button>
+              </div>
+            </div>
+            <div className="patch-drawer-content">
+              <nav className="patch-drawer-nav" aria-label="Site directory">
+                <NavLink to="/" end>Home <ArrowRight size={21} aria-hidden="true" /></NavLink>
+                {directory.map(([name, url]) => <NavLink to={url} key={url}>{name} <ArrowRight size={21} aria-hidden="true" /></NavLink>)}
+              </nav>
+              <nav className="patch-drawer-elsewhere" aria-label="Links and profiles">
+                <a href={RESUME}>Résumé <ArrowUpRight size={16} aria-hidden="true" /></a>
+                <a href="https://github.com/abrar225">GitHub <ArrowUpRight size={16} aria-hidden="true" /></a>
+                <a href="https://www.linkedin.com/in/abrar-akhunji/">LinkedIn <ArrowUpRight size={16} aria-hidden="true" /></a>
+                <a className="patch-drawer-email" href={`mailto:${EMAIL}`}>{EMAIL} <ArrowUpRight size={16} aria-hidden="true" /></a>
+              </nav>
+            </div>
+          </div>
         </div>
       </dialog>
     </header>

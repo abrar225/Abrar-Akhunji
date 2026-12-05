@@ -231,10 +231,22 @@ async function main() {
   const navButton = mobile.locator('button[aria-label="Open menu"]');
   check('mobile navigation trigger exists', (await navButton.count()) === 1);
   if (await navButton.count()) {
+    const drawer = mobile.getByRole('dialog', { name: 'Portfolio menu' });
     await navButton.click();
-    await mobile.waitForTimeout(500);
+    await drawer.waitFor();
+    check('opening the drawer focuses its close button', await drawer.getByRole('button', { name: 'Close menu' })
+      .evaluate(button => document.activeElement === button));
+    const delays = await drawer.locator('.patch-drawer-layer, .patch-drawer-glass').evaluateAll(panels =>
+      panels.map(panel => getComputedStyle(panel).transitionDelay));
+    check('mobile drawer stages three color layers', delays.join(',') === '0s,0.07s,0.14s', delays.join(','));
     await mobile.keyboard.press('Escape');
     check('Escape closes the mobile navigation and restores focus', await navButton.evaluate(button => document.activeElement === button));
+    await drawer.waitFor({ state:'hidden' });
+    await navButton.click();
+    await drawer.waitFor();
+    await mobile.touchscreen.tap(30, mobile.viewportSize().height - 2);
+    await drawer.waitFor({ state:'hidden' });
+    check('tapping the page beneath the drawer dismisses it', await navButton.getAttribute('aria-expanded') === 'false');
     await navButton.click();
     const hireItem = mobile.getByRole('navigation', { name: 'Site directory' }).getByRole('link', { name: 'Hire' });
     if (await hireItem.count()) {
