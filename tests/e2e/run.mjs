@@ -308,7 +308,12 @@ async function main() {
   await activeProject.waitFor();
   check('unknown project query uses the default', await activeProject.innerText() === 'PacketLark');
 
-  const navigation = page.getByRole('navigation', { name: 'Primary' });
+  check('the closed navigation is a compact centered pill', await page.locator('.patch-header-inner').evaluate(header => {
+    const { left, right, width } = header.getBoundingClientRect();
+    return width <= 340 && Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2) <= 2;
+  }) && await page.getByRole('navigation', { name: 'Primary' }).count() === 0);
+  await page.getByRole('button', { name: 'Open menu' }).press('Enter');
+  const navigation = page.getByRole('navigation', { name: 'Site directory' });
   await navigation.getByRole('link', { name: 'Work' }).click();
   await page.locator('.patch-work-page h1').waitFor();
   check('page transition focuses the new content and leaves one route',

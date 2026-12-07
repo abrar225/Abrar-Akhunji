@@ -9,8 +9,7 @@ export function staticRoot(content, kind = 'page') {
       `<li><a href="${current ? '/' : `/versions/${slug}/`}"${current ? ' aria-current="true"' : ''}>v${version} · ${name}</a></li>`).join('')}</ul></details>`
     : '';
   return `<div id="root"><div class="patch-shell patch-static patch-static-${kind}" data-portfolio-version="v5">
-    <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">∿ <span>abrar.</span></a>
-      <nav class="patch-main-links" aria-label="Primary">${links}</nav>
+    <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">∿</a>
       <div class="patch-header-actions patch-nav-controls">${switcher}<details class="patch-static-menu"><summary>Menu</summary><nav aria-label="Site directory"><a href="/">Home</a>${links}<a href="/hire/">Hire</a></nav></details></div></div></header>
     <div class="patch-static-body">${content}</div>
     <footer class="patch-footer" id="playground"><div class="patch-wide patch-footer-grid"><div><p>Let’s work together.</p><a href="mailto:abrar@abrarakhunji.com">abrar@abrarakhunji.com</a></div>

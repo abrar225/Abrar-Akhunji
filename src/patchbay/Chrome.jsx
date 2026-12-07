@@ -61,14 +61,7 @@ export function PatchHeader() {
   return (
     <header className="patch-header">
       <div className="patch-header-inner">
-        <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /><span>abrar.</span></Link>
-        <nav className="patch-main-links" aria-label="Primary">
-          <NavLink to="/work/">Work</NavLink>
-          <NavLink to="/blog/">Writing</NavLink>
-          <NavLink to="/about/">About</NavLink>
-          <a href={RESUME}>Résumé</a>
-          <NavLink to="/contact/">Contact</NavLink>
-        </nav>
+        <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /></Link>
         <div className="patch-header-actions patch-nav-controls">
           <VersionSwitcher />
           <button type="button" className="patch-theme-button" aria-label={themeLabel} onClick={changeTheme}>

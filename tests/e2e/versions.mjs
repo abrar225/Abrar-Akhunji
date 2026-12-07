@@ -80,8 +80,8 @@ try {
       element.getBoundingClientRect().right <= innerWidth);
     assert.ok(headerFits, `Header controls overflow at ${width}px`);
     await checkDisclosure(current, versions.at(-1).version);
+    assert.equal(await page.getByRole('navigation', { name: 'Primary' }).count(), 0);
     if (width < 768) {
-      assert.equal(await page.getByRole('navigation', { name: 'Primary' }).isVisible(), false);
       await page.getByRole('button', { name: 'Open menu' }).tap();
       const menu = page.getByRole('dialog', { name: 'Portfolio menu' });
       for (const name of ['Work', 'Résumé', 'Contact']) {
