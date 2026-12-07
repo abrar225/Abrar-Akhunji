@@ -25,7 +25,7 @@ export default function PortfolioMotion() {
       function hide() { pointer.dataset.visible = 'false'; }
       function move(event) {
         if (event.pointerType !== 'mouse' || !event.target.closest('.patch-shell') ||
-          event.target.closest('dialog, canvas, .patch-hero, .patch-loading, .reader-content')) {
+          event.target.closest('dialog, canvas, .sky-hero, .reader-content')) {
           hide();
           return;
         }

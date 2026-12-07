@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import katex from 'katex';
-import { staticRoot } from './patchbay-static.mjs';
+import { staticNotFound, staticRoot } from './patchbay-static.mjs';
 import { renderWork, renderProject, renderBuildHome } from './project-pages.mjs';
 import {
   parseFrontmatter,
@@ -313,7 +313,7 @@ function renderArticle(post) {
       ${renderFaq(post.faq)}
       <footer style="margin-top:4rem;padding-top:2rem;border-top:1px solid #283446;">
         <h2 style="font-size:1.25rem;">About the author</h2>
-        <p><strong>${escapeHtml(post.author)}</strong> is an ${AUTHOR_ROLE} based in Ahmedabad, working with teams in Gandhinagar, Bangalore and remotely. <a href="/hire/" style="color:#79D0E0;">Services and availability</a>.</p>
+        <p><strong>${escapeHtml(post.author)}</strong> is an ${AUTHOR_ROLE} based in Ahmedabad, working with teams in Gandhinagar, Bangalore and remotely.</p>
         <p style="font-size:0.875rem;color:#9AA7B8;">Canonical URL: <a href="${canonical}" style="color:#79D0E0;">${canonical}</a></p>
       </footer>
     </article>`;
@@ -392,11 +392,6 @@ function renderBlogList(posts) {
               <div style="font-size:0.75rem;color:#6E7C90;">${post.tags.map((tag) => `<span style="display:inline-block;margin-right:0.5rem;">#${escapeHtml(tag)}</span>`).join('')}</div>
             </li>`).join('')}
         </ul>
-      </section>
-      <section style="margin-top:3rem;padding-top:2rem;border-top:1px solid #283446;">
-        <h2 style="font-size:1.25rem;">Work with me</h2>
-        <p style="color:#9AA7B8;">AI/ML engineering, computer vision, LLM systems and full-stack product builds in Ahmedabad, Gandhinagar, Bangalore and remotely.</p>
-        <p><a href="/hire/" style="color:#79D0E0;">Services and availability →</a></p>
       </section>
     </main>`;
 }
@@ -632,7 +627,7 @@ function renderTerms() {
       <header style="margin-bottom:2.5rem;">
         <p style="font-size:0.75rem;color:#79D0E0;text-transform:uppercase;letter-spacing:0.1em;font-family:monospace;margin-bottom:0.5rem;">Legal</p>
         <h1 style="font-size:2.5rem;margin:0 0 1rem;line-height:1.2;">Terms of Service</h1>
-        <p style="font-size:0.875rem;color:#9AA7B8;">Last updated: November 2026</p>
+        <p style="font-size:0.875rem;color:#9AA7B8;">Last updated: December 2026</p>
       </header>
       <section style="margin-bottom:2rem;">
         <h2>1. Automated Agent Access &amp; Content Signals</h2>
@@ -646,9 +641,6 @@ function renderTerms() {
         <h2>3. Governing Law</h2>
         <p>These terms are governed by the laws of India, jurisdiction of Ahmedabad, Gujarat.</p>
       </section>
-      <footer style="margin-top:3rem;padding-top:2rem;border-top:1px solid #283446;">
-        <p><a href="/about/" style="color:#79D0E0;">About</a> &bull; <a href="/contact/" style="color:#79D0E0;">Contact</a> &bull; <a href="/privacy/" style="color:#79D0E0;">Privacy Policy</a></p>
-      </footer>
     </main>`;
 }
 
@@ -689,10 +681,8 @@ function renderPrivacy() {
       <section style="margin-bottom:2rem;">
         <h2>Data Collected</h2>
         <p>Email correspondence is kept solely to respond to inquiries. Standard web server logs are retained transiently for security and abuse prevention.</p>
+        <p>If you allow location for the homepage sky, your browser sends rounded coordinates to <a href="https://docs.api.met.no/doc/TermsOfService.html">MET Norway</a> for a forecast. The provider can log your IP address and the rounded coordinates. The site keeps sky preferences in your browser session without saving your coordinates in those preferences.</p>
       </section>
-      <footer style="margin-top:3rem;padding-top:2rem;border-top:1px solid #283446;">
-        <p><a href="/about/" style="color:#79D0E0;">About</a> &bull; <a href="/contact/" style="color:#79D0E0;">Contact</a> &bull; <a href="/terms/" style="color:#79D0E0;">Terms of Service</a></p>
-      </footer>
     </main>`;
 }
 
@@ -1069,6 +1059,9 @@ function main() {
   homeHtml = homeHtml.replace('<div id="root"></div>', staticRoot(renderBuildHome(portfolio, posts, githubContributions), 'home'));
   fs.writeFileSync(indexPath, homeHtml, 'utf8');
   console.log('✓ / (home fallback)');
+
+  writeFile('404.html', staticNotFound(cleanBaseHtml(baseHtml)));
+  console.log('✓ /404.html');
 
   writeFile('feed.xml', renderFeed(posts));
   console.log('✓ /feed.xml');

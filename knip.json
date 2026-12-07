@@ -2,14 +2,16 @@
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
     "index.html",
-    "scripts/*.mjs"
+    "scripts/*.mjs",
+    "tests/unit/*.test.js",
+    "tests/e2e/*.mjs",
+    "tools/*.{html,mjs}",
+    "src/lib/build-room/sceneFactory.js",
+    "versions/archive.js"
   ],
   "project": [
-    "src/**/*.{js,jsx,ts,tsx}"
-  ],
-  "ignore": [
-    "docs/**",
-    "_reference-repos/**"
+    "src/**/*.{js,jsx,ts,tsx}",
+    "{scripts,tests,tools,versions}/**/*.{js,jsx,mjs,ts,tsx}"
   ],
   "ignoreDependencies": [
     "tailwindcss"

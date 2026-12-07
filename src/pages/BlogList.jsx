@@ -101,7 +101,6 @@ export default function BlogList() {
           {remaining.map((blog) => <article key={blog.slug} className="desk-entry"><time dateTime={blog.date}>{dateLabel(blog.date)}</time><Link to={postPath(blog.slug)} data-cursor="Read"><h2>{blog.title}</h2><p>{blog.description}</p><span>{blog.tags.slice(0, 2).join(' / ')}<span className="desk-entry-time">{blog.readingTime} min</span></span></Link><ArrowUpRight className="desk-entry-arrow" size={20} aria-hidden="true" /></article>)}
         </div>}
       </>}
-      <footer className="desk-footer"><div><p>Have a useful problem in mind?</p><span>I build AI applications and full-stack products.</span></div><Link to="/hire/">Work with me <ArrowUpRight size={17} /></Link></footer>
       </div>
     </main>
   );

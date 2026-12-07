@@ -1,4 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#121331"/>
-  <path d="M1 16C9 16 7 3 13 3s4 13 12 13" transform="translate(3 6)" fill="none" stroke="#e6fa8d" stroke-width="3"/>
+  <defs>
+    <path id="letter" fill-rule="evenodd" clip-rule="evenodd" d="M3.5 26.5 12.7 5.5h6.6l9.2 21h-5.7l-2.2-5.4h-9.2l-2.2 5.4Zm9.6-9.7h5.8L16 9.9Z"/>
+    <clipPath id="silhouette"><use href="#letter"/></clipPath>
+    <linearGradient id="sky" x1="8" y1="5" x2="24" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f3f9ff"/>
+      <stop offset="1" stop-color="#c4d6e3"/>
+    </linearGradient>
+  </defs>
+  <use href="#letter" fill="url(#sky)" stroke="#122b41" stroke-width="1.8" stroke-linejoin="round" paint-order="stroke fill"/>
+  <path d="M3 23.5C11 18.8 20 17 29 18v10H3Z" fill="#9bb2c8" clip-path="url(#silhouette)"/>
 </svg>

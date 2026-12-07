@@ -54,7 +54,7 @@ async function checkDisclosure(control, expectedVersion) {
 
 try {
   browser = await chromium.launch({ channel: process.env.PORTFOLIO_BROWSER_CHANNEL || undefined });
-  for (const width of [320, 390, 768, 1440]) {
+  for (const width of [320, 390, 768, 883, 1440]) {
     const page = await browser.newPage({
       viewport: { width, height: 900 }, reducedMotion: 'reduce', hasTouch: width < 768,
     });
@@ -90,13 +90,12 @@ try {
       await page.getByRole('button', { name: 'Close menu' }).tap();
     }
     assert.equal(await current.locator('li').count(), versions.length);
-    await current.locator('summary').click();
-    await current.getByRole('link', { name: /v1 ·/ }).click();
-    await page.waitForURL(`**/versions/${archives[0].slug}/`);
-
     for (const { slug, version } of archives) {
       console.log(`Checking ${slug} at ${width}px`);
       const base = `${origin}/versions/${slug}/`;
+      await current.locator('summary').click();
+      await current.getByRole('link', { name: new RegExp(`v${version} ·`) }).click();
+      await page.waitForURL(base);
       const result = await page.goto(base, { waitUntil: 'domcontentloaded' });
       assert.equal(result.status(), 200);
       await page.locator('#root h1').first().waitFor({ state: 'attached' }).catch(error => {

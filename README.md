@@ -42,7 +42,7 @@ npm run preview
 | Command | Purpose |
 |---|---|
 | `npm run dev` | Dev server |
-| `npm run build` | Content index → Vite build → static SEO artifacts |
+| `npm run build` | Current site, generated SEO pages, and pinned version archives |
 | `npm run preview` | Preview the built site |
 | `npm run lint` | ESLint |
 | `npm run validate:content` | Validate every post |

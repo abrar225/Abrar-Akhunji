@@ -1,18 +1,78 @@
 import versions from '../versions/manifest.json' with { type: 'json' };
+import { brandIcon, siteDirectory } from '../src/patchbay/chromeContent.js';
+import { footerAvailability, footerGroups, footerName, footerNameParts, footerScene, footerTitle } from '../src/patchbay/homeFooterContent.js';
+import { clockSky, readSkyPreferences, skyModes, skySeasons } from '../src/patchbay/skyWeather.js';
 
 const resume = 'https://drive.google.com/file/d/1dV5ukxF-i-9JcWCaxsbQljNwL7Dni8Jc/view?usp=sharing';
+const email = 'abrar@abrarakhunji.com';
+const activeSection = {
+  home: '/', work: '/work/', case: '/work/', writing: '/blog/', article: '/blog/',
+  about: '/about/', hire: '/hire/', contact: '/contact/',
+};
+const elsewhere = `<a href="${resume}">Résumé</a><a href="https://github.com/abrar225">GitHub</a><a href="https://www.linkedin.com/in/abrar-akhunji/">LinkedIn</a>`;
+const mark = `<img class="patch-mark" src="${brandIcon}" alt="" width="28" height="28">`;
+const switcher = `<details class="version-switcher" name="portfolio-header"><summary>Versions</summary><ul aria-label="Portfolio versions">${versions.toReversed().map(({ version, current, slug, name, date }) =>
+  `<li><a href="${current ? '/' : `/versions/${slug}/`}"${current ? ' aria-current="true"' : ''}><span>v${version} · ${name}</span><small>${date.slice(0, 4)} · ${current ? 'Current' : 'Archived'}</small></a></li>`).join('')}</ul></details>`;
+
+function landscapeImage({ src, width, height }, className = '') {
+  return `<img${className ? ` class="${className}"` : ''} src="${src}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async">`;
+}
+
+const footer = `<footer class="patch-footer patch-home-footer" id="playground">
+  <div class="patch-wide footer-directory">
+    <div class="footer-contact" id="contact">
+      <a class="footer-brand" href="/" aria-label="${footerName}, home">${mark}<span>${footerName}</span></a>
+      <h2>${footerTitle}</h2><p>${footerAvailability.replace('&', '&amp;')}</p>
+      <div class="footer-contact-actions"><a class="footer-contact-cta" href="/contact/">Contact Abrar <span aria-hidden="true">↗</span></a>
+        <a class="footer-email" href="mailto:${email}">${email}</a></div>
+    </div>
+    ${footerGroups(resume).map(({ heading, links }) => `<nav class="footer-link-group" aria-label="${heading}">
+      <h3>${heading}</h3><ul>${links.map(([label, href]) => `<li><a${href === '/hire/' ? ' id="services"' : ''} href="${href}">${label}</a></li>`).join('')}</ul>
+    </nav>`).join('')}
+  </div>
+  <div class="footer-landscape" aria-hidden="true">
+    <div class="footer-celestial"></div>
+    ${footerScene.clouds.map(image => landscapeImage(image, 'footer-cloud')).join('')}
+    <p class="footer-wordmark"><span>${footerNameParts[0]}</span> <span>${footerNameParts[1]}</span></p>
+    <picture class="footer-meadow"><source media="(max-width: 860px)" srcset="${footerScene.smallMeadow}">${landscapeImage(footerScene.meadow)}</picture>
+    <div class="footer-rider">${landscapeImage(footerScene.rider)}</div>
+  </div>
+</footer>`;
+
+function setInitialSky() {
+  const shell = document.currentScript.parentElement;
+  const { mode, season } = readSkyPreferences();
+  shell.dataset.skyScene = mode === 'auto' ? clockSky(new Date()) : mode;
+  shell.dataset.skySeason = season.toLowerCase();
+}
+
+const bootSky = `<script>(() => {
+ const skyModes = ${JSON.stringify(skyModes)}, skySeasons = ${JSON.stringify(skySeasons)};
+ ${clockSky}
+ ${readSkyPreferences}
+ (${setInitialSky})();
+})()</script>`;
 
 export function staticRoot(content, kind = 'page') {
-  const links = `<a href="/work/">Work</a><a href="/blog/">Writing</a><a href="/about/">About</a><a href="${resume}">Résumé</a><a href="/contact/">Contact</a>`;
-  const switcher = process.env.VITE_SHOW_VERSIONS === '1'
-    ? `<details class="version-switcher"><summary>Versions</summary><ul aria-label="Portfolio versions">${versions.toReversed().map(({ version, current, slug, name }) =>
-      `<li><a href="${current ? '/' : `/versions/${slug}/`}"${current ? ' aria-current="true"' : ''}>v${version} · ${name}</a></li>`).join('')}</ul></details>`
-    : '';
-  return `<div id="root"><div class="patch-shell patch-static patch-static-${kind}" data-portfolio-version="v5">
-    <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">∿</a>
-      <div class="patch-header-actions patch-nav-controls">${switcher}<details class="patch-static-menu"><summary>Menu</summary><nav aria-label="Site directory"><a href="/">Home</a>${links}<a href="/hire/">Hire</a></nav></details></div></div></header>
-    <div class="patch-static-body">${content}</div>
-    <footer class="patch-footer" id="playground"><div class="patch-wide patch-footer-grid"><div><p>Let’s work together.</p><a href="mailto:abrar@abrarakhunji.com">abrar@abrarakhunji.com</a></div>
-    <nav aria-label="Footer"><a href="/work/">Work</a><a href="/blog/">Writing</a><a href="/about/">About</a><a href="/hire/">Hire</a></nav><nav aria-label="Policies"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav></div></footer>
+  const route = activeSection[kind];
+  const dir = siteDirectory.map(([name, href]) => `<a href="${href}"${href === route ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+  return `<div id="root"><div class="patch-shell patch-static patch-static-${kind}" data-portfolio-version="v5" data-sky-scene="sunlight" data-sky-motion="off">
+    ${bootSky}
+    <a class="patch-skip" href="#route-content">Skip to content</a>
+    <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">${mark}</a>
+      <div class="patch-header-actions patch-nav-controls">${switcher}<details class="patch-static-menu" name="portfolio-header"><summary>Menu</summary><nav aria-label="Site directory"><a href="/"${kind === 'home' ? ' aria-current="page"' : ''}>Home</a>${dir}${elsewhere}<a href="mailto:${email}">${email}</a></nav></details></div></div></header>
+    <div id="route-content" class="patch-static-body" tabindex="-1">${content}</div>
+    ${footer}
   </div></div>`;
+}
+
+export function staticNotFound(baseHtml) {
+  const title = 'Page not found | Abrar Akhunji';
+  const description = 'This address doesn’t point to a page. Pick up the portfolio, work, or writing from here.';
+  return baseHtml
+    .replace('</head>', `<title>${title}</title><meta name="description" content="${description}"><meta name="robots" content="noindex, follow"></head>`)
+    .replace('<div id="root"></div>', staticRoot(`<main class="patch-wide patch-status">
+      <p class="patch-label">404</p><h1>This signal ends here.</h1><p>${description}</p>
+      <nav class="patch-actions" aria-label="Recovery links"><a href="/">Portfolio</a><a href="/work/">Work</a><a href="/blog/">The Neural Log</a><a href="/hire/">Work with me</a></nav>
+    </main>`, 'missing'));
 }

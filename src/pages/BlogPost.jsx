@@ -327,7 +327,6 @@ export default function BlogPost() {
               {prevPost && <Link to={postPath(prevPost.slug)} data-cursor="Read"><span>Previous note</span><h3>{prevPost.title}</h3></Link>}
               {nextPost && <Link to={postPath(nextPost.slug)} data-cursor="Read"><span>Next note</span><h3>{nextPost.title}</h3></Link>}
             </nav>}
-            <div className="reader-invitation"><div><p>Have a useful problem in mind?</p><span>Let’s turn it into something people can use.</span></div><Link to="/hire/">Work with me <ArrowUpRight size={17} /></Link></div>
           </footer>
         </>}
       </article>

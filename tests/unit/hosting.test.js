@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { staticNotFound, staticRoot } from '../../scripts/patchbay-static.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
@@ -18,10 +19,22 @@ test('htaccess keeps canonical redirects, security headers and a custom 404', ()
 });
 
 test('static 404 page is noindex and has recovery links', () => {
-  const html = read('public/404.html');
+  const html = staticNotFound('<!doctype html><head></head><body><div id="root"></div></body>');
   assert.match(html, /name="robots" content="noindex, follow"/);
+  assert.match(html, /class="patch-header"/);
+  assert.match(html, /data-sky-scene="sunlight"/);
   assert.match(html, /href="\/blog\/"/);
   assert.match(html, /href="\/hire\/"/);
+});
+
+test('generated routes use the same illustrated site footer as home', () => {
+  const footer = (html) => html.match(/<footer class="patch-footer\b[\s\S]*?<\/footer>/g);
+  const home = footer(staticRoot('<main>Home</main>', 'home'));
+  assert.equal(home.length, 1);
+  assert.match(home[0], /class="footer-landscape"/);
+  for (const page of ['work', 'case', 'writing', 'article', 'about', 'hire', 'contact', 'legal', 'missing']) {
+    assert.deepEqual(footer(staticRoot('<main>Page</main>', page)), home, page);
+  }
 });
 
 test('security.txt has the required Expires field', () => {

@@ -53,12 +53,4 @@ export function privacyPath() {
   return '/privacy/';
 }
 
-export const SOCIAL_LINKS = [
-  'https://github.com/abrar225',
-  'https://www.linkedin.com/in/abrar-akhunji/',
-  'https://x.com/Abrarakhunji',
-  'https://www.instagram.com/strick.9_/',
-  'https://huggingface.co/abrar225',
-];
-
 export const LOCATIONS = ['Ahmedabad', 'Gandhinagar', 'Bangalore', 'Remote'];

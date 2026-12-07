@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,6 +16,21 @@ if (versions.length < 2 || new Set(versions.map(entry => entry.slug)).size !== v
     !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !name || !/^\d{4}-\d{2}-\d{2}$/.test(date)
     || (!current && !/^[a-f0-9]{40}$/.test(commit)) || version !== index + 1)) {
   throw new Error('Invalid portfolio version manifest');
+}
+
+const fingerprint = createHash('sha256');
+for (const path of ['versions/manifest.json', 'versions/archive.css', 'versions/archive.js', 'scripts/build-versions.mjs']) {
+  fingerprint.update(await readFile(join(root, path)));
+}
+const buildKey = fingerprint.digest('hex');
+
+if (process.argv.includes('--if-needed') && await readFile(join(output, '.build-key'), 'utf8').catch(() => '') === buildKey) {
+  const complete = await Promise.all(archives.map(({ slug }) =>
+    access(join(output, slug, 'index.html')).then(() => true, () => false)));
+  if (complete.every(Boolean)) {
+    console.log('Using the existing portfolio archives.');
+    process.exit(0);
+  }
 }
 
 function run(command, args, cwd, env) {
@@ -297,6 +312,7 @@ const workspace = await mkdtemp(join(tmpdir(), 'portfolio-versions-'));
 const stage = await mkdtemp(join(root, 'dist/.versions-'));
 try {
   for (const entry of archives) await buildVersion(entry, workspace, stage);
+  await writeFile(join(stage, '.build-key'), buildKey);
   await rm(output, { recursive: true, force: true });
   await rename(stage, output);
 } finally {

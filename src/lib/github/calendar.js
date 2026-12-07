@@ -52,7 +52,7 @@ export function contributionHeight(count, maximum, height) {
   return count > 0 && maximum > 0 ? Math.sqrt(count / maximum) * height : 0;
 }
 
-export function formatContributionDate(date) {
+function formatContributionDate(date) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(dateNumber(date));
 }
 

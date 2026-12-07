@@ -100,14 +100,6 @@ export default function Terms() {
             </p>
           </section>
         </div>
-
-        {/* Footer Navigation */}
-        <footer className="border-t border-border mt-16 pt-8 flex flex-wrap gap-4 items-center text-sm text-muted">
-          <Link to="/about/" className="hover:text-fg transition-colors">About</Link>
-          <Link to="/contact/" className="hover:text-fg transition-colors">Contact</Link>
-          <Link to="/privacy/" className="hover:text-fg transition-colors">Privacy Policy</Link>
-          <Link to="/hire/" className="hover:text-fg transition-colors">Work with me</Link>
-        </footer>
       </div>
       </main>
     </>

@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { ChevronDown } from 'lucide-react';
 import versions from '../../../versions/manifest.json';
 import './version-switcher.css';
 
@@ -8,7 +7,6 @@ export default function VersionSwitcher() {
 
   useEffect(() => {
     const control = disclosure.current;
-    if (!control) return;
     const closeOutside = event => {
       if (!control.contains(event.target)) control.open = false;
     };
@@ -16,16 +14,16 @@ export default function VersionSwitcher() {
     return () => document.removeEventListener('pointerdown', closeOutside);
   }, []);
 
-  if (import.meta.env.VITE_SHOW_VERSIONS !== '1') return null;
-
   return (
-    <details className="version-switcher" ref={disclosure} onKeyDown={event => {
+    <details className="version-switcher" ref={disclosure} onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }} onKeyDown={event => {
       if (event.key !== 'Escape' || !event.currentTarget.open) return;
       event.stopPropagation();
       event.currentTarget.open = false;
       event.currentTarget.querySelector('summary').focus();
     }}>
-      <summary>Versions <ChevronDown size={14} aria-hidden="true" /></summary>
+      <summary>Versions</summary>
       <ul aria-label="Portfolio versions">
         {versions.toReversed().map(({ version, slug, name, date, current }) => (
           <li key={slug}>

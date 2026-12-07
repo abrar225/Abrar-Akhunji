@@ -1,24 +1,112 @@
+import { cloudPath, defaultSkyProject, orderSkyProjects, skyBio, skyCardPosition, skyClouds, skyName } from '../src/patchbay/skyContent.js';
+import {
+  homeAbout, homeAboutGreeting, homeAboutLocation, homeAboutName, homeAboutRole, homeAboutTools, homePortrait, homeSnapshots,
+} from '../src/patchbay/homeContent.js';
+import { writingEntries, writingIntro, writingTitle } from '../src/patchbay/writingContent.js';
+import { skyLabels } from '../src/patchbay/skyWeather.js';
+
 const esc = (v = '') => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const link = p => `/work/${p.slug}/`;
 const shell = body => `<main class="patch-wide patch-static-project">${body}</main>`;
+const syncHero = `<script>(() => {
+  const home = document.currentScript.parentElement;
+  const shell = home.closest('.patch-shell');
+  const hero = home.querySelector('.sky-hero');
+  hero.dataset.weather = shell.dataset.skyScene;
+  hero.dataset.season = shell.dataset.skySeason;
+  hero.querySelector('.sky-static-weather').textContent = ${JSON.stringify(skyLabels)}[shell.dataset.skyScene];
+})()</script>`;
 export function renderWork(projects) {
  return shell(`<div class="page-intro"><p class="section-kicker">The project shelf</p><h1>Useful things.<br>Different kinds of hard.</h1><p>AI, developer tools, native software and the web.</p></div><div class="work-grid">${projects.map(p=>`<article class="work-card"><a href="${link(p)}"><div class="work-card-image"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" width="900" height="600" loading="lazy"></div><p class="project-category">${esc(p.category)} / ${esc(p.status)}</p><h2>${esc(p.title)}</h2></a><p>${esc(p.summary)}</p></article>`).join('')}</div>`);
 }
 export function renderProject(p) {
  return shell(`<a class="text-link" href="/work/">Back to all work</a><header class="case-header"><p class="project-category">${esc(p.category)} / ${esc(p.status)}</p><h1>${esc(p.title)}</h1><p class="case-lead">${esc(p.summary)}</p><div class="button-row">${p.demo?`<a class="button-primary" href="${esc(p.demo)}">View project</a>`:''}${p.github?`<a class="button-secondary" href="${esc(p.github)}">Source on GitHub</a>`:''}</div></header><figure class="case-preview"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" width="1200" height="750"><figcaption>Actual project interface / ${esc(p.status)}</figcaption></figure><div class="case-body"><section><h2>The problem.</h2><p>${esc(p.problem)}</p></section><section><h2>My contribution.</h2><p>${esc(p.contribution)}</p></section><section><h2>How the parts connect.</h2><ol class="case-layers">${p.layers.map(l=>`<li><h3>${esc(l.title)}</h3><p>${esc(l.detail)}</p></li>`).join('')}</ol></section><section><h2>The decisions.</h2>${p.decisions.map(d=>`<article class="decision"><h3>${esc(d.title)}</h3><p>${esc(d.detail)}</p></article>`).join('')}</section><section><h2>Build, test, deliver.</h2>${p.evidence.map(e=>`<article class="decision">${e.url?`<a href="${esc(e.url)}">${esc(e.label)}</a>`:`<h3>${esc(e.label)}</h3>`}<p>${esc(e.detail)}</p></article>`).join('')}</section><section><h2>What to keep in mind.</h2>${p.limitations.map(l=>`<p>${esc(l)}</p>`).join('')}</section></div>`);
 }
+
 export function renderBuildHome(portfolio, posts, github) {
- const packet = portfolio.projects.find(project=>project.slug==='packetlark');
- return `<main>
-  <section id="home" class="patch-static-hero"><div class="patch-wide"><p class="patch-label">AI &amp; full-stack engineer / Ahmedabad, India</p>
-    <h1>Abrar Akhunji.</h1><p>I build local AI tools, developer software, and native apps.</p><p>Open to engineering roles &amp; collaborations</p><a href="#work">Follow the signal to PacketLark ↓</a></div></section>
-  <div class="patch-wide patch-static-project">
-    <section id="work"><h2>${esc(packet.title)}</h2><figure><img src="${esc(packet.image)}" alt="${esc(packet.imageAlt)}" width="1200" height="833"><figcaption>Product interface</figcaption></figure><p>${esc(packet.description)}</p><p>${esc(packet.decisions[0].detail)}</p><a href="${link(packet)}">Read the case study</a> · <a href="/work/">All work</a></section>
-    <section id="engineering"><h2>How the parts connect</h2><ul>${packet.layers.map(layer=>`<li><strong>${esc(layer.title)}</strong> ${esc(layer.detail)}</li>`).join('')}</ul></section>
-    <section id="about-me"><h2>About Abrar</h2><a href="/about/">Learn about my background</a><div id="experience">${portfolio.experience.map(j=>`<article><h3>${esc(j.role)}</h3><p>${esc(j.date)} / ${esc(j.desc)}</p></article>`).join('')}</div></section>
-    <section id="writing"><h2>The Neural Log</h2>${posts.slice(0,3).map(p=>`<p><a href="/blog/${p.slug}/">${esc(p.title)}</a></p>`).join('')}</section>
-    <section id="activity"><h2>GitHub activity</h2><p><strong>${esc(github.totalContributions.toLocaleString('en'))} GitHub contributions</strong> from ${esc(github.days[0].date)} through ${esc(github.days.at(-1).date)}. Calendar snapshot fetched ${esc(github.fetchedAt.slice(0,10))} (UTC).</p><a href="${esc(github.profileUrl)}">View @${esc(github.username)} on GitHub</a></section>
-    <section id="services"><h2>A place on your team</h2><a href="/hire/">Engineering services and availability</a></section>
-    <section id="contact"><h2>Contact</h2><a href="/contact/">Contact channels</a> · <a href="mailto:abrar@abrarakhunji.com">abrar@abrarakhunji.com</a></section>
-  </div></main>`;
+ const projects = orderSkyProjects(portfolio.projects);
+ const center = projects.findIndex(project => project.slug === defaultSkyProject);
+ const [firstName, lastName] = skyName.split(' ');
+ const cards = projects.map((project, index) => {
+   const style = Object.entries(skyCardPosition(index - center)).map(([key, value]) => `${key}:${value}`).join(';');
+   return `<li style="${style}"><a class="sky-project-card" href="${esc(link(project))}">
+     <div class="sky-project-image"><img src="${esc(project.image)}" alt="" width="640" height="480" loading="${index < 5 ? 'eager' : 'lazy'}" decoding="async"></div>
+     <div class="sky-project-caption"><div><h3>${esc(project.title)}</h3><p>${esc(project.status)}</p></div><span aria-hidden="true">↗</span></div>
+   </a></li>`;
+ }).join('');
+ const clouds = skyClouds.map(({ name, width, height }, index) =>
+   `<img class="sky-cloud sky-cloud-${index + 1}" src="${cloudPath(name)}" width="${width}" height="${height}" alt="" decoding="async">`).join('');
+ return `<main id="main-content" class="sky-static-main">
+  <section id="home" class="sky-hero" aria-labelledby="patch-name" data-weather="sunlight" data-season="spring" data-motion="off">
+    <div class="sky-backdrop" aria-hidden="true"><div class="sky-rain-color"></div><div class="sky-night-color"></div><div class="sky-haze"></div><div class="sky-sun"></div><div class="sky-moon"></div><div class="sky-stars"></div><div class="sky-clouds">${clouds}</div><div class="sky-rain-still"></div></div>
+    <div class="sky-content">
+      <header class="sky-identity">
+        <div class="sky-name-stage">
+          <div class="sky-name-mask"><h1 id="patch-name"><span>${firstName}</span> <span>${lastName}</span></h1></div>
+          <div class="sky-forms" aria-hidden="true"><i class="sky-form sky-form-ring"></i><i class="sky-form sky-form-pebble"></i><i class="sky-form sky-form-lens"></i></div>
+        </div>
+        <p class="sky-role">AI <span>&amp;</span> full-stack engineer</p><p class="sky-bio">${skyBio}</p><p class="sky-location">Ahmedabad, India</p>
+      </header>
+      <section class="sky-projects" aria-labelledby="sky-projects-title">
+        <div class="sky-projects-head"><h2 id="sky-projects-title">Selected work</h2></div>
+        <ul class="sky-project-list" tabindex="0" aria-label="Project case studies">${cards}</ul>
+      </section>
+      <p class="sky-static-weather">Daylight</p>
+    </div>
+  </section>
+  ${syncHero}
+  <section id="writing" class="home-chapter home-writing" aria-labelledby="writing-title"><div class="patch-wide writing-board">
+    <header class="writing-heading"><h2 id="writing-title">${esc(writingTitle)}</h2><p>${esc(writingIntro)}</p></header>
+    <div class="writing-collage">
+      <div class="writing-sketch" aria-hidden="true"></div><div class="writing-thread" aria-hidden="true"></div>
+      <ol class="home-articles" role="list">${writingEntries(posts).map(({ href, title, heroImage, date, dateLabel, readingTime }) => `<li>
+        <a class="home-article" href="${esc(href)}">
+          <div class="writing-cover">${heroImage ? `<img src="${esc(heroImage)}" alt="" loading="lazy" decoding="async">` : ''}</div>
+          <div class="home-article-copy">
+            <p class="writing-meta"><time datetime="${esc(date)}">${esc(dateLabel)}</time><span>${esc(readingTime)} min read</span></p>
+            <h3>${esc(title)}</h3><span class="writing-arrow" aria-hidden="true">↗</span>
+          </div>
+        </a>
+      </li>`).join('')}</ol>
+    </div>
+    <div class="writing-folder"><div class="writing-folder-back" aria-hidden="true"></div><div class="writing-folder-middle" aria-hidden="true"></div>
+      <a class="writing-archive" href="/blog/">All writing <span aria-hidden="true">↗</span></a></div>
+  </div></section>
+  <section id="about-me" class="home-chapter home-about" aria-labelledby="home-about-title">
+    <div class="about-sky" aria-hidden="true"></div>
+    <div class="patch-wide about-spread">
+    <header class="about-hello"><h2 id="home-about-title"><span>${esc(homeAboutGreeting)}</span> ${esc(homeAboutName)}</h2><p>${esc(homeAboutRole)}</p></header>
+    <figure class="about-portrait">
+      <div class="about-portrait-frame">
+        <img src="${homePortrait.src}" srcset="${esc(homePortrait.srcSet)}" sizes="${esc(homePortrait.sizes)}" alt="${esc(homePortrait.alt)}" width="${homePortrait.width}" height="${homePortrait.height}" loading="lazy" decoding="async">
+      </div>
+      <figcaption>${esc(homeAboutLocation)}</figcaption>
+    </figure>
+    <div class="about-notes">
+      <div class="about-bio"><p>${esc(homeAbout)}</p>
+        <a class="home-text-link" href="/about/">Background &amp; experience <span aria-hidden="true">↗</span></a>
+        <div id="activity" class="about-activity"><a class="home-text-link" href="${esc(github.profileUrl)}">GitHub activity <span aria-hidden="true">↗</span></a>
+          <p>${esc(github.totalContributions.toLocaleString('en'))} contributions</p>
+          <p><time datetime="${esc(github.days[0].date)}">${esc(github.days[0].date)}</time> to <time datetime="${esc(github.days.at(-1).date)}">${esc(github.days.at(-1).date)}</time></p>
+        </div>
+      </div>
+      <div id="experience" class="about-experience"><h3>Experience</h3>
+        ${portfolio.experience.map(({ role, date, desc }) => `<details name="home-experience"><summary><span>${esc(date)}</span><strong>${esc(role)}</strong></summary><p>${esc(desc)}</p></details>`).join('')}
+      </div>
+      <div class="about-studies"><h3>Education</h3>
+        <ul>${portfolio.education.map(({ degree, school }) => `<li><strong>${esc(degree)}</strong><p>${esc(school)}</p></li>`).join('')}</ul>
+        <h3>Tools</h3><p class="about-tools">${esc(homeAboutTools.join(' / '))}</p>
+      </div>
+    </div>
+    <div class="about-projects"><h3 id="about-projects-title">Project snapshots</h3>
+      <ul class="about-snapshots" aria-labelledby="about-projects-title">
+        ${homeSnapshots(portfolio.projects).map(({ title, href, src, width, height }) => `<li><a class="about-snapshot" href="${esc(href)}">
+          <img src="${esc(src)}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async">
+          <span>${esc(title)}<span aria-hidden="true">↗</span></span>
+        </a></li>`).join('')}
+      </ul>
+    </div>
+  </div>
+  </section>
+ </main>`;
 }

@@ -19,17 +19,17 @@ The November original (`3035d48`), its duplicate root (`ad62941`), and the Janua
 Use Node 22 or newer, npm, Git with full history, and tar. Run:
 
 ```sh
-PORTFOLIO_PUBLISH_VERSIONS=1 npm run build:release
+npm run build
 npx playwright install chromium
 npm run test:versions
 npm run preview
 ```
 
-The normal app build stays independent. The release build reconstructs each snapshot in a temporary directory with its pinned dependencies. Archive output is generated under `dist/versions/` after the current build. Historical pages open without their timed splash screens. Terminal Pulse generates a small article index at build time and loads individual Markdown bodies on demand. Serif Studio loads its decorative WebGL background separately and skips it on touch and reduced-motion devices. The footer-mounted archive control is outside the historical React tree so direct pages and error pages can share it without changing the old layouts.
+The build recreates each snapshot with its pinned dependencies under `dist/versions/`. `npm run dev` checks those snapshots before starting and reuses a matching build. Both the development server and the production preview serve the same version URLs. Historical pages open without their timed splash screens. Terminal Pulse loads article bodies on demand, and Serif Studio skips its decorative WebGL background on touch and reduced-motion devices. The footer-mounted archive control lets readers move between versions and back to the current site.
 
 ## Publishing on Hostinger
 
-The Hostinger deployment command builds and packages the current site and the archives. Publication is two steps. First use `npm run deploy:hostinger` with the switcher flag unset. Check each archive home and at least one nested article and one missing route directly on Hostinger. Confirm the archived 404 status, content security policy, robots header, and the current navigation. Then repeat deployment with `PORTFOLIO_PUBLISH_VERSIONS=1` to show the links in the current navigation. Unsetting the flag on a subsequent deployment removes the current navigation entry while retaining stable archive URLs.
+`npm run deploy:hostinger` builds and packages the current site and all four archives. The current header lists all versions by default. After publishing, check each archive home, a nested article, and a missing route on Hostinger. Confirm the archived 404 status, content security policy, robots header, and the link back to the current site.
 
 ## Add a version
 

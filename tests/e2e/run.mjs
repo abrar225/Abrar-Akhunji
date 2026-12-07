@@ -44,9 +44,6 @@ async function main() {
   testBrowser = browser;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === BASE ? route.continue() : route.abort());
-  await context.addInitScript(() => {
-    try { sessionStorage.setItem('patchbay-arrived', '1'); } catch { /* ignore */ }
-  });
 
   const page = await context.newPage();
   const consoleErrors = [];
@@ -81,13 +78,12 @@ async function main() {
   check('home has the services section', home.hasServices);
   check('home links to the hire page', home.hasHireLink);
   check('every home image has an alt attribute', home.imagesWithoutAlt === 0, `${home.imagesWithoutAlt} missing`);
-  const inkCursor = page.locator('.patch-cursor-field');
+  const sky = page.locator('.sky-hero');
+  await page.locator('.sky-hero[data-sky-active="true"]').waitFor();
   await page.mouse.move(340, 250);
-  await inkCursor.waitFor({state:'attached'});
-  const firstPoint = await inkCursor.evaluate(node => node.style.transform);
-  await page.mouse.move(770, 300);
-  await page.waitForFunction(point => document.querySelector('.patch-cursor-field').style.transform !== point, firstPoint);
-  check('the desktop ink responds to pointer movement', await inkCursor.count() === 1);
+  await page.mouse.move(770, 300, { steps: 12 });
+  await page.waitForFunction(() => Number(document.querySelector('.sky-hero').style.getPropertyValue('--sky-pointer-x')) !== 0);
+  check('the desktop sky responds to pointer movement', await sky.locator('.sky-atmosphere').count() === 1);
 
   const writingLinks = page.locator('#writing ol a');
   check('home presents three direct article links', await writingLinks.count() === 3);
@@ -187,30 +183,38 @@ async function main() {
   check('unknown route shows the custom 404', /This signal ends here/.test(`${notFound.h1}\n${notFound.body}`), notFound.h1);
   check('404 is noindex', /noindex/.test(notFound.robots), notFound.robots);
 
-  // ── Theme ────────────────────────────────────────────────────
-  await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('h1');
-  await page.waitForTimeout(500);
-  const beforeTheme = await page.evaluate(() => document.documentElement.className);
-  const themeButton = page.locator('button[aria-label*="theme" i]').first();
-  if (await themeButton.count()) {
-    await themeButton.click();
-    await page.waitForTimeout(800);
-    const afterTheme = await page.evaluate(() => ({
-      className: document.documentElement.className,
-      stored: localStorage.getItem('theme'),
-    }));
-    check('theme toggle updates the document', afterTheme.className !== beforeTheme, `${beforeTheme} → ${afterTheme.className}`);
-    check('theme choice is persisted', afterTheme.stored === (afterTheme.className.includes('light') ? 'light' : 'dark'), afterTheme.stored);
-  } else {
-    check('theme toggle is reachable', false, 'no button with a theme aria-label');
-  }
+  // Header branding and version navigation.
+  await page.goto(`${BASE}/`);
+  const header = page.locator('.patch-header-inner');
+  const versionMenu = header.locator('.version-switcher');
+  const versionsTrigger = versionMenu.locator('summary');
+  const favicon = await page.locator('link[rel="icon"]').getAttribute('href');
+  const brand = header.getByRole('link', { name: 'Abrar Akhunji, home' }).locator('img');
+  check('the header logo and favicon use the same artwork', await brand.getAttribute('src') === favicon
+    && await brand.evaluate(async image => { await image.decode(); return image.naturalWidth > 0; }));
+  check('the header has a version control in place of the theme control',
+    await versionsTrigger.isVisible() && await header.locator('.patch-theme-button').count() === 0);
+  await versionsTrigger.press('Enter');
+  const versionLinks = versionMenu.getByRole('link');
+  check('the version dropdown labels the current site and all four archives',
+    await versionLinks.count() === 5 && await versionMenu.locator('a[aria-current="true"]').getAttribute('href') === '/');
+  await versionLinks.last().focus();
+  await versionLinks.last().press('Escape');
+  check('Escape closes the version dropdown and restores focus',
+    await versionMenu.getAttribute('open') === null && await versionsTrigger.evaluate(node => node === document.activeElement));
+  await versionsTrigger.click();
+  await page.mouse.click(12, 100);
+  check('clicking outside closes the version dropdown', await versionMenu.getAttribute('open') === null);
+  await header.getByRole('button', { name: 'Open menu' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Portfolio menu' });
+  await drawer.getByRole('button', { name: 'Switch to dark theme' }).click();
+  check('the theme preference is still available in the expanded menu',
+    await page.evaluate(() => document.documentElement.classList.contains('dark') && localStorage.getItem('theme') === 'dark'));
+  await drawer.getByRole('button', { name: 'Switch to light theme' }).click();
+  await drawer.getByRole('button', { name: 'Close menu' }).click();
 
   // ── Mobile ───────────────────────────────────────────────────
   const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await mobileContext.addInitScript(() => {
-    try { sessionStorage.setItem('patchbay-arrived', '1'); } catch { /* ignore */ }
-  });
   const mobile = await mobileContext.newPage();
   await mobile.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   await mobile.waitForSelector('h1');
@@ -225,8 +229,8 @@ async function main() {
   }));
   check('mobile home has no horizontal overflow', mobileLayout.scrollWidth <= mobileLayout.innerWidth + 2, JSON.stringify(mobileLayout));
 
-  check('touch devices mount no custom cursor',
-    await mobile.locator('.patch-cursor-field').count() === 0);
+  check('touch devices start with a centered, scrollable project rail',
+    await mobile.locator('.sky-project-card[aria-current="true"]').getAttribute('data-project') === 'packetlark');
 
   const navButton = mobile.locator('button[aria-label="Open menu"]');
   check('mobile navigation trigger exists', (await navButton.count()) === 1);
@@ -286,27 +290,22 @@ async function main() {
   await page.goto(`${BASE}/work/not-a-project/`);
   await page.waitForSelector('meta[name=robots][content*=noindex]', {state:'attached'});
   check('unknown project is noindex', /noindex/.test(await page.locator('meta[name=robots]').getAttribute('content')));
-  await page.goto(`${BASE}/?project=packetlark#work`);
-  const activeProject = page.locator('#patch-project');
-  await activeProject.waitFor();
-  check('project query selects PacketLark', await activeProject.innerText() === 'PacketLark');
-  const selector = page.getByRole('group', { name: 'Choose which project to follow' });
-  await selector.getByRole('button', { name: /Fixo Flow/ }).click();
-  await selector.getByRole('button', { name: /Framecast/ }).click();
-  const packetLark = selector.getByRole('button', { name: /PacketLark/ });
+  await page.goto(`${BASE}/?project=packetlark`);
+  const packetLark = page.locator('.sky-project-card[data-project="packetlark"]');
+  await packetLark.waitFor();
+  check('the project query selects the corresponding hero card', await packetLark.getAttribute('aria-current') === 'true');
+  check('writing follows the homepage hero', await page.locator('#home + #writing').count() === 1);
+  check('the removed work and engineering sections are absent', await page.locator('#main-content > :is(#work, #engineering)').count() === 0);
   await packetLark.focus();
   await packetLark.press('Enter');
-  await selector.locator('button[aria-pressed=true]').filter({ hasText: 'PacketLark' }).waitFor();
-  check('keyboard selection updates the evidence and selected state',
-    await activeProject.innerText() === 'PacketLark'
-    && await packetLark.getAttribute('aria-pressed') === 'true'
-    && /PacketLark/i.test(await page.locator('#engineering').innerText()));
-  check('selection preserves the work fragment', new URL(page.url()).hash === '#work');
-  check('featured work retains a direct case study link',
-    await page.getByRole('link', { name: 'Read the case study' }).getAttribute('href') === '/work/packetlark/');
-  await page.goto(`${BASE}/?project=unknown#work`);
+  await page.waitForURL('**/work/packetlark/');
+  await page.getByRole('heading', { level: 1, name: 'PacketLark' }).waitFor();
+  check('hero project links open the case study from the keyboard',
+    /PacketLark/i.test(await page.locator('h1').innerText()));
+  await page.goto(`${BASE}/?project=unknown`);
+  const activeProject = page.locator('.sky-project-card[aria-current="true"]');
   await activeProject.waitFor();
-  check('unknown project query uses the default', await activeProject.innerText() === 'PacketLark');
+  check('unknown project query uses the default', await activeProject.getAttribute('data-project') === 'packetlark');
 
   check('the closed navigation is a compact centered pill', await page.locator('.patch-header-inner').evaluate(header => {
     const { left, right, width } = header.getBoundingClientRect();
@@ -320,29 +319,70 @@ async function main() {
     await page.locator('.patch-route:focus').count() === 1
     && await page.locator('.patch-route').count() === 1
     && await page.locator('#main-content').count() === 0);
-  await page.getByRole('link', { name: 'Abrar Akhunji, home' }).click();
+  await page.locator('.patch-header-inner').getByRole('link', { name: 'Abrar Akhunji, home' }).click();
   await page.locator('#patch-name').waitFor();
   check('returning home after a transition restores focus to the route',
     await page.locator('.patch-route:focus').count() === 1);
 
-  for (const path of ['work/', 'work/packetlark/', 'blog/', 'about/', 'hire/', 'contact/', 'terms/', 'privacy/', 'missing-page/']) {
+  const footer = page.getByRole('contentinfo');
+  const homeFooter = await footer.locator('.footer-directory').innerHTML();
+  for (const path of ['work/', 'work/packetlark/', 'blog/', `blog/${slug}/`, 'about/', 'hire/', 'contact/', 'terms/', 'privacy/', 'missing-page/']) {
     await page.goto(`${BASE}/${path}`);
     await page.locator('.patch-route h1').waitFor();
     check(`/${path} shares V5 chrome`, await page.locator('.patch-header').count() === 1
       && await page.locator('.patch-footer').count() === 1 && await page.locator('.site-header').count() === 0);
+    check(`/${path} matches the illustrated homepage footer`, await footer.count() === 1
+      && await footer.locator('.footer-landscape').count() === 1
+      && await footer.locator('.footer-directory').innerHTML() === homeFooter);
   }
+
+  await page.goto(`${BASE}/`);
+  await page.getByRole('button', { name: 'Sky controls' }).click();
+  await page.getByRole('button', { name: 'Pause motion' }).click();
+  await footer.getByRole('link', { name: 'Contact Abrar' }).click();
+  await page.waitForURL('**/contact/');
+  check('the shared footer stays paused after client navigation',
+    await footer.locator('.footer-directory').innerHTML() === homeFooter
+    && await page.locator('.patch-shell[data-sky-motion="off"]').count() === 1
+    && await footer.locator('.footer-landscape').evaluate(scene => !scene.style.getPropertyValue('--horizon-progress')));
 
   const fallbackContext = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   const fallback = await fallbackContext.newPage();
-  await fallback.goto(`${BASE}/#work`);
-  await fallback.getByRole('group', { name: 'Choose which project to follow' }).getByRole('button', { name: /PacketLark/ }).click();
-  check('reduced motion keeps projects selectable', await fallback.locator('#patch-project').innerText() === 'PacketLark');
-  const poster = fallback.locator('.patch-author img');
-  await poster.scrollIntoViewIfNeeded();
-  check('reduced motion keeps the printed portrait visible',
-    await poster.evaluate(img => img.complete && img.naturalWidth > 0)
-    && await fallback.locator('.patch-route').evaluate(route => getComputedStyle(route).transform === 'none'));
+  await fallback.goto(`${BASE}/`);
+  const still = fallback.locator('.sky-hero[data-motion="off"]');
+  await still.getByRole('button', { name: 'Next project' }).click();
+  await still.locator('[data-project="fixo-cli"][aria-current="true"]').waitFor();
+  check('reduced motion keeps projects browsable', await still.locator('.sky-project-card').count() === 10);
+  await still.getByRole('button', { name: 'Sky controls' }).click();
+  await still.locator('#sky-settings').getByText('Midnight', { exact: true }).click();
+  check('reduced motion keeps the sky controls available without a running canvas',
+    await still.getAttribute('data-weather') === 'moonlight' && await still.getAttribute('data-sky-canvas') === null);
+  await fallback.goto(`${BASE}/privacy/`);
+  const mobileFooter = fallback.getByRole('contentinfo');
+  const meadow = mobileFooter.locator('.footer-meadow img');
+  await meadow.scrollIntoViewIfNeeded();
+  check('the illustrated footer uses its mobile image and honors reduced motion on interior routes',
+    await meadow.evaluate(async image => { await image.decode(); return image.currentSrc.endsWith('/meadow-small.webp'); })
+    && await mobileFooter.locator('.footer-landscape').getAttribute('style') === null
+    && await fallback.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
   await fallbackContext.close();
+
+  const staticContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  const staticPage = await staticContext.newPage();
+  const staticFooter = staticPage.getByRole('contentinfo');
+  await staticPage.goto(`${BASE}/`);
+  const staticHomeFooter = await staticFooter.innerHTML();
+  const staticVersions = staticPage.locator('.version-switcher');
+  await staticVersions.locator('summary').click();
+  check('all version links are available without JavaScript', await staticVersions.getByRole('link').count() === 5);
+  await staticPage.locator('.patch-static-menu summary').click();
+  check('opening the static site menu closes the version dropdown', await staticVersions.getAttribute('open') === null);
+  for (const path of ['privacy/', `blog/${slug}/`, '404.html']) {
+    await staticPage.goto(`${BASE}/${path}`);
+    check(`/${path} keeps the illustrated footer without JavaScript`, await staticFooter.count() === 1
+      && await staticFooter.innerHTML() === staticHomeFooter && await staticFooter.locator('.footer-landscape').isVisible());
+  }
+  await staticContext.close();
 
   await mobileContext.close();
 
