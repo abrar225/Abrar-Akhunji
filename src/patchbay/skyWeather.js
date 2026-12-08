@@ -9,17 +9,21 @@ export const skySeasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
 export const skyLabels = { auto: 'Auto', sunlight: 'Daylight', rainy: 'Rainy', moonlight: 'Midnight', 'rainy-night': 'Midnight rain' };
 
 export function readSkyPreferences() {
+  let persistent;
+  let session;
   try {
-    const saved = JSON.parse(sessionStorage.getItem('patchbay-sky'));
-    if (saved) return {
-      mode: skyModes.includes(saved.mode) ? saved.mode : 'auto',
-      season: skySeasons.includes(saved.season) ? saved.season : 'Spring',
-      paused: saved.paused === true,
-    };
-  } catch {
-    // Storage is optional in private or restricted browsing contexts.
-  }
-  return { mode: 'auto', season: 'Spring', paused: false };
+    persistent = JSON.parse(localStorage.getItem('patchbay-sky'));
+  } catch { /* Storage is optional. */ }
+  try {
+    session = JSON.parse(sessionStorage.getItem('patchbay-sky'));
+  } catch { /* Storage is optional. */ }
+  const mode = persistent?.mode ?? session?.mode;
+  const season = persistent?.season ?? session?.season;
+  return {
+    mode: skyModes.includes(mode) ? mode : 'auto',
+    season: skySeasons.includes(season) ? season : 'Spring',
+    paused: session?.paused === true,
+  };
 }
 
 export function clockSky(date) {

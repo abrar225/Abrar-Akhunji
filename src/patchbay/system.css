@@ -58,17 +58,6 @@
   font-family: var(--patch-body);
   min-height: 100svh;
 }
-.dark .patch-shell {
-  --color-canvas: #211f30;
-  --color-surface: #302d42;
-  --color-elevated: #34365d;
-  --color-fg: #f2f1ff;
-  --color-muted: #c4c7e4;
-  --color-faint: #a9accb;
-  --color-line: #47496a;
-  --color-accent: #b7c3ff;
-  --color-on-accent: var(--patch-night);
-}
 .patch-shell :where([id]) { scroll-margin-top: calc(var(--patch-header-size) + 12px); }
 .patch-shell :focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
 .patch-wide { width: min(calc(100% - 2 * var(--patch-gutter)), 92rem); margin-inline: auto; }

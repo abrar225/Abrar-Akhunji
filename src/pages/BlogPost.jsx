@@ -1,5 +1,5 @@
 import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   getBlogBySlug,
   loadBlog,
@@ -8,7 +8,7 @@ import {
   getRelatedBlogs,
 } from '../lib/blogUtils';
 import { markdownToHtml } from '../lib/content/markdown.js';
-import { postPath, postUrl, absoluteUrl, PERSON_ID, WEBSITE_ID } from '../lib/content/urls.js';
+import { postPath, postUrl, absoluteUrl, PERSON_ID, WEBSITE_ID, BLOG_NAME } from '../lib/content/urls.js';
 import SEO from '../components/SEO';
 import NotFound from './NotFound';
 import ModeToggle from '../components/blog/ModeToggle';
@@ -19,6 +19,7 @@ import MessageScroller from '../components/blog/MessageScroller';
 import CodeCopyButtons from '../components/blog/CodeCopyButtons';
 import { BlogPostActions } from '../components/blog/BlogPostActions';
 import { extractSourcesFromMarkdown } from '../components/agents/Citations';
+import BlogSkyHeader from '../patchbay/BlogSkyHeader';
 import { ArrowLeft, ArrowUpRight, Share2, Check, Bookmark } from 'lucide-react';
 
 function readBookmarks() {
@@ -58,7 +59,7 @@ function LoadError({ error, onRetry }) {
   return (
     <div className="max-w-[800px] mx-auto px-6 md:px-12 pt-28 pb-20 text-center">
       <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent mb-4">Reader error</p>
-      <h1 className="font-serif text-4xl text-fg mb-4">This post could not be opened.</h1>
+      <h2 className="font-display text-4xl text-fg mb-4">This post could not be opened.</h2>
       <p className="text-muted text-sm max-w-md mx-auto mb-8">
         {error?.message || 'Something interrupted the request. Your connection may have dropped.'}
       </p>
@@ -78,12 +79,11 @@ function LoadError({ error, onRetry }) {
   );
 }
 
-export default function BlogPost() {
+export default function BlogPost({ sky, onRouteReady }) {
   const { slug } = useParams();
   const meta = getBlogBySlug(slug);
   const [post, setPost] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [reloadKey, setReloadKey] = useState(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get('mode') === 'dev' ? 'dev' : 'eli5';
   const setMode = next => {
@@ -112,7 +112,12 @@ export default function BlogPost() {
       });
 
     return () => { cancelled = true; };
-  }, [meta, reloadKey]);
+  }, [meta]);
+
+  useLayoutEffect(() => {
+    if (!meta || loadError) onRouteReady?.(true);
+    else if (post?.slug === slug) onRouteReady?.(false);
+  }, [loadError, meta, onRouteReady, post, slug]);
 
   useEffect(() => {
     if (!meta) return;
@@ -220,7 +225,7 @@ export default function BlogPost() {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://abrarakhunji.com/' },
-      { '@type': 'ListItem', position: 2, name: 'The Neural Log', item: 'https://abrarakhunji.com/blog/' },
+      { '@type': 'ListItem', position: 2, name: BLOG_NAME, item: 'https://abrarakhunji.com/blog/' },
       { '@type': 'ListItem', position: 3, name: meta.title, item: canonicalUrl },
     ],
   }];
@@ -284,9 +289,10 @@ export default function BlogPost() {
       />
       <main className="patch-article">
       <article className="editorial-reader">
+        <BlogSkyHeader sky={sky} className="blog-reader-sky">
         <div className="patch-article-hero">
         <div className="reader-toolbar">
-          <Link to="/blog/" className="reader-back"><ArrowLeft size={16} /> The Neural Log</Link>
+          <Link to="/blog/" className="reader-back"><ArrowLeft size={16} aria-hidden="true" /> {BLOG_NAME}</Link>
           <div className="reader-toolbar-actions">
             <button type="button" onClick={toggleBookmark} aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this article'} aria-pressed={bookmarked} className="reader-icon-button">
               <Bookmark size={17} fill={bookmarked ? 'currentColor' : 'none'} />
@@ -297,29 +303,31 @@ export default function BlogPost() {
           </div>
         </div>
         <span className="sr-only" aria-live="polite">{shareState === 'copied' ? 'Link copied to clipboard' : shareState === 'error' ? 'Could not copy the link' : ''}</span>
-        <header className="reader-header">
+        <div className="reader-header">
           <div className="reader-tags">{meta.tags.map((tag) => <Link key={tag} to={`/blog/?tag=${encodeURIComponent(tag)}`}>{tag}</Link>)}</div>
           <h1>{meta.title}</h1>
           <p className="reader-description">{meta.description}</p>
           <div className="reader-byline"><span>By {meta.author}</span><time dateTime={meta.date}>{new Date(`${meta.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</time><span>{meta.readingTime} min read</span></div>
-        </header>
         </div>
-        {meta.heroImage && <figure className="reader-hero"><img src={meta.heroImage} alt={meta.title} loading="eager" decoding="async" fetchPriority="high" /></figure>}
+        </div>
+        </BlogSkyHeader>
+        <div className="blog-paper">
+        {meta.heroImage && <figure className="reader-hero"><img src={meta.heroImage} alt={meta.title} width="1200" height="675" loading="eager" decoding="async" fetchPriority="high" /></figure>}
         {!post && !loadError && <PostSkeleton />}
-        {loadError && <LoadError error={loadError} onRetry={() => setReloadKey((key) => key + 1)} />}
+        {loadError && <LoadError error={loadError} onRetry={() => window.location.reload()} />}
         {post && <>
           <div className="reader-layout">
             <div className="reader-column">
-              <div className="reader-controls"><WebSpeechPlayer key={`${post.slug}:${mode}`} contentRef={contentRef} />{hasDualMode && <div className="reader-mode"><span>Choose your reading depth</span><ModeToggle mode={mode} onToggle={setMode} /></div>}</div>
+              <div className="reader-controls"><WebSpeechPlayer key={`${post.slug}:${mode}`} contentRef={contentRef} motionEnabled={sky.motion} />{hasDualMode && <div className="reader-mode"><span>Choose your reading depth</span><ModeToggle mode={mode} onToggle={setMode} motionEnabled={sky.motion} /></div>}</div>
               <div ref={contentRef} className="reader-content">
                 {renderedContent.map((section) => section.type === 'html'
                   ? <div key={section.key} className="markdown-body" dangerouslySetInnerHTML={{ __html: section.html }} />
-                  : <div key={section.key} className="reader-interactive"><InteractiveBlock widgetType={section.widgetType} config={section.config} /></div>)}
+                  : <div key={section.key} className="reader-interactive"><InteractiveBlock widgetType={section.widgetType} config={section.config} motionEnabled={sky.motion} /></div>)}
               </div>
               <CodeCopyButtons contentRef={contentRef} refreshKey={`${post.slug}:${mode}`} />
-              <BlogPostActions key={post.slug} copyText={post.content} sources={sources} slug={post.slug} />
+              <BlogPostActions key={post.slug} copyText={post.content} sources={sources} slug={post.slug} motionEnabled={sky.motion} />
             </div>
-            <MessageScroller key={post.slug} contentRef={contentRef} mode={mode} />
+            <MessageScroller key={post.slug} contentRef={contentRef} mode={mode} motionEnabled={sky.motion} />
           </div>
           <footer className="reader-ending">
             {related.length > 0 && <section className="reader-related"><h2>Related notes</h2><div>{related.map((item) => <Link key={item.slug} to={postPath(item.slug)} data-cursor="Read"><span>{item.date} / {item.readingTime} min</span><h3>{item.title}</h3><ArrowUpRight size={18} aria-hidden="true" /></Link>)}</div></section>}
@@ -329,6 +337,7 @@ export default function BlogPost() {
             </nav>}
           </footer>
         </>}
+        </div>
       </article>
       </main>
     </>

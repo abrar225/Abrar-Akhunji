@@ -2,25 +2,13 @@ import { useRef, useState } from 'react';
 import { projects } from '../lib/projects';
 import SkyProjectRail from './SkyProjectRail';
 import SkyControls from './SkyControls';
-import { cloudPath, orderSkyProjects, skyBio, skyClouds, skyName } from './skyContent';
+import SkyBackdrop from './SkyBackdrop';
+import { orderSkyProjects, skyBio, skyName } from './skyContent';
 import { useSkyMotion } from './useSkyMotion';
 import './sky-hero.css';
 
 const skyProjects = orderSkyProjects(projects);
 const [firstName, lastName] = skyName.split(' ');
-
-function Birds() {
-  return <div className="sky-birds" aria-hidden="true">
-    {[0, 1].map(flock => <svg key={flock} className="sky-flock" viewBox="0 0 132 61" fill="none">
-      {[[6, 16, .78], [37, 7, 1.12], [67, 27, .88], [97, 37, .62]].map(([x, y, scale], index) => (
-        <g key={x} transform={`translate(${x} ${y}) scale(${scale})`}>
-          <path className="sky-bird" style={{ '--bird-delay': `${index * -.36}s` }}
-            d="M1 2C5.5 1.5 9 4.3 12 8.5C14.6 4 19.5 1.9 24 2.2" />
-        </g>
-      ))}
-    </svg>)}
-  </div>;
-}
 
 export default function SkyHero({ selected, skipIntro, sky }) {
   const hero = useRef(null);
@@ -32,18 +20,7 @@ export default function SkyHero({ selected, skipIntro, sky }) {
 
   return <section id="home" className="sky-hero" ref={hero} aria-labelledby="patch-name"
     data-weather={scene} data-sky-mode={mode} data-season={season.toLowerCase()} data-motion={motion ? 'on' : 'off'} data-intro={intro ? 'on' : 'off'}>
-    <div className="sky-backdrop" aria-hidden="true">
-      <div className="sky-rain-color" /><div className="sky-night-color" />
-      <div className="sky-haze" /><div className="sky-sun" /><div className="sky-moon" />
-      <div className="sky-stars" />
-      <div className="sky-clouds">
-        {skyClouds.map(({ name, width, height }, index) => <img className={`sky-cloud sky-cloud-${index + 1}`}
-          key={index} src={cloudPath(name)} alt="" width={width} height={height} decoding="async" />)}
-      </div>
-      <Birds />
-      <div className="sky-rain-still" />
-      <canvas className="sky-atmosphere" ref={canvas} />
-    </div>
+    <SkyBackdrop canvas={canvas} />
 
     <div className="sky-content">
       <header className="sky-identity">

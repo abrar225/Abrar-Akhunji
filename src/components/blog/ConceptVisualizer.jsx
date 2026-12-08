@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { visualizerIcons } from '../../lib/content/visualizerIcons';
 
-export default function ConceptVisualizer({ config }) {
+export default function ConceptVisualizer({ config, motionEnabled }) {
   const [activeStep, setActiveStep] = useState(0);
-  const id = useId(), reduced = useReducedMotion();
+  const id = useId(), reduced = !motionEnabled;
 
   if (!config || !config.steps || config.steps.length === 0) {
     return null;
@@ -88,7 +88,7 @@ export default function ConceptVisualizer({ config }) {
                 {currentStepData.title}
               </h4>
               <div 
-                className="text-muted leading-relaxed font-body prose prose-invert max-w-none"
+                className="text-muted leading-relaxed font-body max-w-none"
                 dangerouslySetInnerHTML={{ __html: currentStepData.content }}
               />
             </motion.div>

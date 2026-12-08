@@ -18,16 +18,6 @@
   pointer-events: none;
 }
 
-.dark .patch-header {
-  --nav-control: #e3eaff14;
-  --nav-edge: #e1e6ff4d;
-  --nav-fg: var(--patch-white);
-  --nav-accent: var(--patch-lime);
-  --nav-glass: #141932;
-  --nav-glass-tint: #141932e0;
-  --nav-glass-light: #5281ff3d;
-}
-
 .patch-drawer {
   width: var(--nav-width);
   margin-inline: auto;

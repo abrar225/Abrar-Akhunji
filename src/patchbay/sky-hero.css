@@ -10,9 +10,6 @@
   --sky-selected: #112f50;
   --sky-selected-ink: #f5fbff;
   --sky-focus: #102c49;
-  --sky-season-glow: #f6ffdf85;
-  --sky-cloud-season: 0deg;
-  --sky-cloud-warmth: 0;
   --sky-pointer-x: 0;
   --sky-pointer-y: 0;
   --sky-name-exit: 0;
@@ -30,9 +27,6 @@
 }
 .patch-shell .sky-hero { scroll-margin-top: 0; }
 
-.sky-hero[data-season='summer'] { --sky-season-glow: #ffe6aaad; --sky-cloud-warmth: .1; }
-.sky-hero[data-season='autumn'] { --sky-season-glow: #ffcba79c; --sky-cloud-warmth: .18; --sky-cloud-season: -8deg; }
-.sky-hero[data-season='winter'] { --sky-season-glow: #e6f5ffa1; --sky-cloud-season: 16deg; }
 .sky-hero[data-weather='rainy'] {
   --sky-ink: #122b41;
   --sky-secondary: #294760;

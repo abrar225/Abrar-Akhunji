@@ -19,9 +19,7 @@
 }
 
 html { scroll-behavior:auto; overflow-x:clip; }
-body { margin:0; min-height:100vh; background:#f5f0e3; }
-html.dark body { background:#211f30; }
+body { margin:0; min-height:100vh; background:#edf6fc; }
 :root { color-scheme:light; }
-html.dark { color-scheme:dark; }
 a,button { -webkit-tap-highlight-color:transparent; }
 html::selection { color:#121331; background:#e6fa8d; }

@@ -14,6 +14,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import katex from 'katex';
 import { staticNotFound, staticRoot } from './patchbay-static.mjs';
+import { renderAbout } from './about-page.mjs';
+import { renderStaticSky } from './static-sky.mjs';
+import { editionDate, groupNotesByMonth } from '../src/lib/content/blogEdition.js';
 import { renderWork, renderProject, renderBuildHome } from './project-pages.mjs';
 import {
   parseFrontmatter,
@@ -27,6 +30,7 @@ import {
   SITE_NAME,
   AUTHOR_ROLE,
   BLOG_NAME,
+  BLOG_DESCRIPTION,
   DEFAULT_DESCRIPTION,
   DEFAULT_OG_IMAGE,
   PERSON_ID,
@@ -52,8 +56,6 @@ const portfolio = JSON.parse(fs.readFileSync(path.join(root, 'src/data/portfolio
 const githubContributions = JSON.parse(fs.readFileSync(path.join(root, 'src/data/github-contributions.json'), 'utf8'));
 const services = JSON.parse(fs.readFileSync(path.join(root, 'src/data/services.json'), 'utf8'));
 const today = new Date().toISOString().slice(0, 10);
-
-const BLOG_DESCRIPTION = 'Deep dives into AI systems, inference engineering, model architecture and production software, explained with the engineering detail that matters.';
 
 if (!fs.existsSync(indexPath)) {
   console.error('Run `vite build` before generating the static SEO layer.');
@@ -293,30 +295,34 @@ function renderFaq(faq) {
 function renderArticle(post) {
   const canonical = postUrl(post.slug);
   return `
-    <article class="pre-rendered-blog" style="max-width:900px;margin:0 auto;padding:2rem 1.5rem;font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.7;color:#E8EEF6;">
-      <nav aria-label="Breadcrumb" style="font-size:0.875rem;margin-bottom:1.5rem;">
-        <a href="/" style="color:#79D0E0;">Home</a> &gt;
-        <a href="/blog/" style="color:#79D0E0;">${escapeHtml(BLOG_NAME)}</a> &gt;
-        <span>${escapeHtml(post.title)}</span>
-      </nav>
-      <header style="margin-bottom:2.5rem;">
-        <h1 style="font-size:2.25rem;line-height:1.2;margin:0 0 1rem;">${escapeHtml(post.title)}</h1>
-        <div style="font-size:0.875rem;color:#9AA7B8;margin-bottom:1.5rem;">
-          By <strong>${escapeHtml(post.author)}</strong> &bull;
-          <time datetime="${post.date}">${post.date}</time> &bull;
-          <span>${post.readingTime} min read</span>
-        </div>
-        ${post.heroImage ? `<figure style="margin:1.5rem 0;"><img src="${escapeHtml(post.heroImage)}" alt="${escapeHtml(post.title)}" style="max-width:100%;height:auto;border-radius:12px;" loading="eager" fetchpriority="high" /></figure>` : ''}
-        <p style="font-size:1.125rem;color:#B8C4D4;font-style:italic;">${escapeHtml(post.description)}</p>
-      </header>
-      <div class="article-body">${renderSections(post.sections)}</div>
-      ${renderFaq(post.faq)}
-      <footer style="margin-top:4rem;padding-top:2rem;border-top:1px solid #283446;">
-        <h2 style="font-size:1.25rem;">About the author</h2>
-        <p><strong>${escapeHtml(post.author)}</strong> is an ${AUTHOR_ROLE} based in Ahmedabad, working with teams in Gandhinagar, Bangalore and remotely.</p>
-        <p style="font-size:0.875rem;color:#9AA7B8;">Canonical URL: <a href="${canonical}" style="color:#79D0E0;">${canonical}</a></p>
-      </footer>
-    </article>`;
+    <main class="patch-article">
+    <article class="editorial-reader">
+      <div class="blog-sky-header blog-reader-sky" data-static-blog-sky data-weather="sunlight" data-motion="off">
+        ${renderStaticSky()}
+        <div class="blog-sky-copy"><div class="patch-article-hero">
+          <nav class="reader-toolbar" aria-label="Breadcrumb"><a class="reader-back" href="/blog/">← ${escapeHtml(BLOG_NAME)}</a></nav>
+          <header class="reader-header">
+            <div class="reader-tags">${post.tags.map(tag => `<a href="/blog/?tag=${encodeURIComponent(tag)}">${escapeHtml(tag)}</a>`).join('')}</div>
+            <h1>${escapeHtml(post.title)}</h1>
+            <p class="reader-description">${escapeHtml(post.description)}</p>
+            <div class="reader-byline"><span>By ${escapeHtml(post.author)}</span><time datetime="${post.date}">${post.date}</time><span>${post.readingTime} min read</span></div>
+          </header>
+        </div></div>
+      </div>
+      <div class="blog-paper">
+        ${post.heroImage ? `<figure class="reader-hero"><img src="${escapeHtml(post.heroImage)}" alt="${escapeHtml(post.title)}" width="1200" height="675" loading="eager" decoding="async" fetchpriority="high" /></figure>` : ''}
+        <div class="reader-layout"><div class="reader-column reader-content">
+          <div class="markdown-body pre-rendered-blog article-body">${renderSections(post.sections)}</div>
+          ${renderFaq(post.faq)}
+          <footer class="reader-ending">
+            <h2>About the author</h2>
+            <p><strong>${escapeHtml(post.author)}</strong> is an ${AUTHOR_ROLE} based in Ahmedabad, working with teams in Gandhinagar, Bangalore and remotely.</p>
+            <p>Canonical URL: <a href="${canonical}">${canonical}</a></p>
+          </footer>
+        </div></div>
+      </div>
+    </article>
+    </main>`;
 }
 
 function buildArticleSchemas(post) {
@@ -372,27 +378,39 @@ function buildArticleSchemas(post) {
 
 function renderBlogList(posts) {
   const latest = posts[0];
+  const edition = editionDate(new Date());
   return `
-    <main class="pre-rendered-blog" style="max-width:900px;margin:0 auto;padding:3rem 1.5rem;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#E8EEF6;">
-      <nav aria-label="Breadcrumb" style="font-size:0.875rem;margin-bottom:1.5rem;">
-        <a href="/" style="color:#79D0E0;">Home</a> &gt; <span>${escapeHtml(BLOG_NAME)}</span>
-      </nav>
-      <header style="margin-bottom:3rem;">
-        <h1 style="font-size:2.5rem;margin:0 0 0.75rem;">${escapeHtml(BLOG_NAME)}</h1>
-        <p style="font-size:1.125rem;color:#9AA7B8;max-width:700px;">${escapeHtml(BLOG_DESCRIPTION)}</p>
-        <p style="font-size:0.875rem;color:#6E7C90;">By ${escapeHtml(SITE_NAME)} &bull; Last updated ${latest ? latest.updated : today}</p>
+    <main class="reading-desk">
+      <header class="blog-sky-header blog-masthead" data-static-blog-sky data-weather="sunlight" data-motion="off">
+        ${renderStaticSky()}
+        <div class="blog-sky-copy">
+          <div class="blog-edition"><time datetime="${edition.day}" data-edition-date>${edition.label}</time><span data-edition-sky>Daylight</span><span>No. ${posts.length}</span></div>
+          <h1>${escapeHtml(BLOG_NAME)}</h1>
+          <p>${escapeHtml(BLOG_DESCRIPTION)}</p>
+        </div>
       </header>
-      <section>
-        <ul style="list-style:none;padding:0;">
-          ${posts.map((post) => `
-            <li style="margin-bottom:2rem;padding-bottom:2rem;border-bottom:1px solid #283446;">
-              <time datetime="${post.date}" style="font-size:0.875rem;color:#79D0E0;display:block;margin-bottom:0.25rem;">${post.date}</time>
-              <h2 style="font-size:1.5rem;margin:0 0 0.5rem;"><a href="${postPath(post.slug)}" style="text-decoration:none;color:#E8EEF6;">${escapeHtml(post.title)}</a></h2>
-              <p style="color:#9AA7B8;margin:0 0 0.75rem;">${escapeHtml(post.description)}</p>
-              <div style="font-size:0.75rem;color:#6E7C90;">${post.tags.map((tag) => `<span style="display:inline-block;margin-right:0.5rem;">#${escapeHtml(tag)}</span>`).join('')}</div>
-            </li>`).join('')}
-        </ul>
-      </section>
+      <div class="blog-paper"><div class="patch-wide patch-desk-index">
+        ${latest ? `<section class="desk-feature" aria-label="Latest article">
+          <a class="desk-feature-sheet" href="${postPath(latest.slug)}">
+            <div class="patch-desk-feature-copy">
+              <div class="desk-feature-meta"><span>Latest note</span><time datetime="${latest.date}">${latest.date}</time></div>
+              <h2>${escapeHtml(latest.title)}</h2><p>${escapeHtml(latest.description)}</p>
+              <span class="desk-read">${latest.readingTime} min read <span aria-hidden="true">↗</span></span>
+            </div>
+            ${latest.heroImage ? `<div class="patch-desk-cover"><img src="${escapeHtml(latest.heroImage)}" alt="" width="1200" height="675" decoding="async" fetchpriority="high"></div>` : ''}
+          </a>
+        </section>` : ''}
+        <div class="desk-articles">
+          ${groupNotesByMonth(posts.slice(1)).map(group => `<section class="desk-month" aria-labelledby="edition-${group.month}">
+            <h2 class="desk-month-label" id="edition-${group.month}">${group.label}</h2>
+            <div class="desk-month-notes">${group.posts.map(post => `<article class="desk-entry">
+              <div class="desk-entry-meta"><time datetime="${post.date}">${post.date}</time><span>${post.readingTime} min read</span></div>
+              <h3><a href="${postPath(post.slug)}">${escapeHtml(post.title)} <span aria-hidden="true">↗</span></a></h3><p>${escapeHtml(post.description)}</p>
+              <p class="desk-entry-topics">${escapeHtml(post.tags.slice(0, 2).join(' / '))}</p>
+            </article>`).join('')}</div>
+          </section>`).join('')}
+        </div>
+      </div></div>
     </main>`;
 }
 
@@ -507,39 +525,6 @@ function buildHireSchemas() {
       { '@type': 'ListItem', position: 2, name: 'Work with me', item: canonical },
     ],
   }];
-}
-
-function renderAbout() {
-  return `
-    <main class="pre-rendered-blog" style="max-width:900px;margin:0 auto;padding:3rem 1.5rem;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#E8EEF6;line-height:1.7;">
-      <nav aria-label="Breadcrumb" style="font-size:0.875rem;margin-bottom:1.5rem;">
-        <a href="/" style="color:#79D0E0;">Home</a> &gt; <span>About</span>
-      </nav>
-      <header style="margin-bottom:2.5rem;">
-        <p style="font-size:0.75rem;color:#79D0E0;text-transform:uppercase;letter-spacing:0.1em;font-family:monospace;margin-bottom:0.5rem;">About the Engineer</p>
-        <h1 style="font-size:2.5rem;margin:0 0 1rem;line-height:1.2;">Abrar Akhunji</h1>
-        <p style="font-size:1.125rem;color:#B8C4D4;">AI/ML and full-stack software engineer based in Ahmedabad, Gujarat, India. Building computer vision, local model inference systems, autonomous coding agents, and high-performance web products.</p>
-      </header>
-      <section style="margin-bottom:2.5rem;">
-        <h2 style="font-size:1.5rem;margin-bottom:1rem;">Specialization &amp; Hub</h2>
-        <p style="color:#9AA7B8;">Operating out of Ahmedabad, collaborating on-site in Gandhinagar and Bangalore, and working with international engineering teams remotely.</p>
-        <p style="color:#9AA7B8;">Focus areas include Vision Transformers, local inference engines (Whisper, MLX, vLLM), speculative decoding, multi-agent evaluation frameworks, and high-throughput Python and TypeScript systems.</p>
-      </section>
-      <section style="margin-bottom:2.5rem;">
-        <h2 style="font-size:1.5rem;margin-bottom:1rem;">Experience</h2>
-        <ul style="list-style:none;padding:0;">
-          ${portfolio.experience.map((e) => `<li style="margin-bottom:1.5rem;padding-bottom:1.5rem;border-bottom:1px solid #283446;"><h3 style="font-size:1.125rem;margin:0 0 0.25rem;">${escapeHtml(e.role)}</h3><p style="font-size:0.875rem;color:#79D0E0;margin:0 0 0.5rem;">${escapeHtml(e.date)}</p><p style="color:#9AA7B8;margin:0;">${escapeHtml(e.desc)}</p></li>`).join('')}
-        </ul>
-      </section>
-      <section style="margin-bottom:2.5rem;">
-        <h2 style="font-size:1.5rem;margin-bottom:1rem;">Education</h2>
-        <p><strong>Bachelor of Engineering in Information Technology</strong><br><span style="color:#9AA7B8;">Kalol Institute of Technology &amp; Research Center</span></p>
-        <p><strong>Diploma in Information Technology</strong><br><span style="color:#9AA7B8;">Government Polytechnic, Himmatnagar</span></p>
-      </section>
-      <footer style="margin-top:3rem;padding-top:2rem;border-top:1px solid #283446;">
-        <p><a href="/contact/" style="color:#79D0E0;">Get in touch</a> &bull; <a href="/hire/" style="color:#79D0E0;">Work with me</a> &bull; <a href="/terms/" style="color:#79D0E0;">Terms</a> &bull; <a href="/privacy/" style="color:#79D0E0;">Privacy</a></p>
-      </footer>
-    </main>`;
 }
 
 function buildAboutSchemas() {
@@ -681,7 +666,7 @@ function renderPrivacy() {
       <section style="margin-bottom:2rem;">
         <h2>Data Collected</h2>
         <p>Email correspondence is kept solely to respond to inquiries. Standard web server logs are retained transiently for security and abuse prevention.</p>
-        <p>If you allow location for the homepage sky, your browser sends rounded coordinates to <a href="https://docs.api.met.no/doc/TermsOfService.html">MET Norway</a> for a forecast. The provider can log your IP address and the rounded coordinates. The site keeps sky preferences in your browser session without saving your coordinates in those preferences.</p>
+        <p>If you allow location for the homepage sky, your browser sends rounded coordinates to <a href="https://docs.api.met.no/doc/TermsOfService.html">MET Norway</a> for a forecast. The provider can log your IP address and the rounded coordinates. Your sky mode and season are saved in this browser across visits. Pausing motion is saved only for the current tab. Sky preferences do not contain your location.</p>
       </section>
     </main>`;
 }
@@ -1004,7 +989,7 @@ function main() {
       keywords: ['About Abrar Akhunji', 'AI engineer biography', 'software engineer Ahmedabad'],
       schema: buildAboutSchemas(),
     })}</head>`)
-    .replace('<div id="root"></div>', staticRoot(renderAbout(), 'about'));
+    .replace('<div id="root"></div>', staticRoot(renderAbout(portfolio, githubContributions, posts, escapeHtml), 'about'));
   writePage('about', aboutHtml);
 
   // Contact page

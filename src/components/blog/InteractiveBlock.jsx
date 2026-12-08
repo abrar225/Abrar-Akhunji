@@ -221,7 +221,7 @@ function WidgetFallback() {
   );
 }
 
-function Widget({ widgetType, config }) {
+function Widget({ widgetType, config, motionEnabled }) {
   switch (widgetType) {
     case 'prompt-playground':
       return <PromptPlayground config={config} />;
@@ -230,11 +230,11 @@ function Widget({ widgetType, config }) {
     case 'timeline':
       return <TimelineBlock config={config} />;
     case 'chart':
-      return <InteractiveChart config={config} />;
+      return <InteractiveChart config={config} motionEnabled={motionEnabled} />;
     case 'flashcards':
       return <InteractiveFlashcards config={config} />;
     case 'concept':
-      return <ConceptVisualizer config={config} />;
+      return <ConceptVisualizer config={config} motionEnabled={motionEnabled} />;
     default:
       return (
         <div className="p-4 rounded-xl border border-line bg-surface text-muted text-sm font-mono">
@@ -246,8 +246,10 @@ function Widget({ widgetType, config }) {
 
 export default function InteractiveBlock(props) {
   return (
-    <MotionConfig reducedMotion="user"><Suspense fallback={<WidgetFallback />}>
+    <MotionConfig reducedMotion={props.motionEnabled ? 'user' : 'always'}>
+      <Suspense fallback={<WidgetFallback />}>
       <Widget {...props} />
-    </Suspense></MotionConfig>
+      </Suspense>
+    </MotionConfig>
   );
 }

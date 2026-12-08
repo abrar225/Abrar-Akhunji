@@ -41,6 +41,15 @@ export function getBlogBySlug(slug) {
   return BY_SLUG.get(slug) || BY_SLUG_OR_LEGACY.get(slug) || null;
 }
 
+function loaderForPost(post) {
+  return LOADERS[post.sourceFile] || LOADERS[`${post.legacySlug}.md`];
+}
+
+export function preloadBlog(slug) {
+  const post = getBlogBySlug(slug);
+  return post ? loaderForPost(post)?.() : undefined;
+}
+
 export function getRelatedBlogs(post, limit = 3) {
   if (!post) return [];
   const tags = new Set(post.tags || []);
@@ -85,7 +94,7 @@ export async function loadBlog(postOrSlug) {
   const post = typeof postOrSlug === 'string' ? getBlogBySlug(postOrSlug) : postOrSlug;
   if (!post) throw new BlogLoadError('That post does not exist.');
 
-  const loader = LOADERS[post.sourceFile] || LOADERS[`${post.legacySlug}.md`];
+  const loader = loaderForPost(post);
   if (!loader) throw new BlogLoadError('That post is not available in this build.');
 
   let raw;

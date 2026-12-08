@@ -4,7 +4,8 @@ export const AUTHOR_ROLE = 'AI & Full-Stack Engineer';
 export const PERSON_ID = `${SITE_URL}/#person`;
 export const ORGANIZATION_ID = `${SITE_URL}/#organization`;
 export const WEBSITE_ID = `${SITE_URL}/#website`;
-export const BLOG_NAME = 'The Neural Log';
+export const BLOG_NAME = 'Inference Weather';
+export const BLOG_DESCRIPTION = 'Field reports on AI systems: how models are built and served, from speculative decoding and KV caches to agent runtimes. Start with the plain-language explanation, or go straight to the engineering.';
 
 export const DEFAULT_DESCRIPTION =
   'Abrar Akhunji is an AI/ML and full-stack engineer in Ahmedabad, building computer vision, LLM and production web systems for teams in Ahmedabad, Gandhinagar, Bangalore and remotely.';

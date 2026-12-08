@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Check, Copy, ThumbsUp, ThumbsDown, ChevronDown } from 'lucide-react';
 import { CitationStack, CitationList, AgentDisclosure } from '../agents/Citations';
 
@@ -12,9 +12,8 @@ function ActionButton({
   onClick,
   children,
   className = '',
+  motionEnabled,
 }) {
-  const reduce = useReducedMotion() ?? false;
-
   return (
     <motion.button
       type="button"
@@ -22,7 +21,7 @@ function ActionButton({
       title={label}
       aria-pressed={label === 'Helpful' || label === 'Not helpful' ? active : undefined}
       onClick={onClick}
-      whileTap={reduce ? undefined : { scale: 0.92 }}
+      whileTap={motionEnabled ? { scale: 0.92 } : undefined}
       className={`relative grid size-8 place-items-center rounded-lg border transition-all cursor-pointer ${
         active
           ? 'bg-accent/20 border-accent text-accent glow-accent'
@@ -45,8 +44,8 @@ export function BlogPostActions({
   sources = [],
   slug,
   className = '',
+  motionEnabled = true,
 }) {
-  const reduce = useReducedMotion() ?? false;
   const baseId = useId();
   const [copied, setCopied] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -110,6 +109,7 @@ export function BlogPostActions({
           <ActionButton
             label={copied ? 'Copied markdown to clipboard' : 'Copy markdown'}
             onClick={handleCopy}
+            motionEnabled={motionEnabled}
           >
             {copied ? (
               <Check className="size-4 text-emerald-400" />
@@ -124,6 +124,7 @@ export function BlogPostActions({
             label="Helpful"
             active={feedback === 'up'}
             onClick={() => toggleFeedback('up')}
+            motionEnabled={motionEnabled}
           >
             <ThumbsUp className="size-4" />
           </ActionButton>
@@ -132,6 +133,7 @@ export function BlogPostActions({
             label="Not helpful"
             active={feedback === 'down'}
             onClick={() => toggleFeedback('down')}
+            motionEnabled={motionEnabled}
           >
             <ThumbsDown className="size-4" />
           </ActionButton>
@@ -153,7 +155,7 @@ export function BlogPostActions({
             <motion.span
               aria-hidden="true"
               animate={{ rotate: sourcesOpen ? 180 : 0 }}
-              transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 350, damping: 25 }}
+              transition={motionEnabled ? { type: 'spring', stiffness: 350, damping: 25 } : { duration: 0 }}
               className="text-muted group-hover:text-accent transition-colors"
             >
               <ChevronDown size={14} />
@@ -164,7 +166,7 @@ export function BlogPostActions({
 
       {/* Expandable Citations Disclosure */}
       {hasSources && (
-        <AgentDisclosure id={sourcesContentId} open={sourcesOpen} className="mt-3">
+        <AgentDisclosure id={sourcesContentId} open={sourcesOpen} className="mt-3" motionEnabled={motionEnabled}>
           <div className="p-3.5 rounded-2xl bg-surface/80 backdrop-blur-xl border border-line">
             <div className="flex items-center justify-between mb-2.5 pb-2 border-b border-line">
               <span className="text-xs font-mono text-accent uppercase tracking-wider font-semibold">

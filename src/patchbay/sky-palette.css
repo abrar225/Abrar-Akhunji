@@ -1,4 +1,61 @@
 .patch-shell[data-sky-scene] {
+  --home-paper: #edf6fc;
+  --home-card: #f7fbff;
+  --home-alt: #dcecf8;
+  --home-ink: #102c49;
+  --home-muted: #38556f;
+  --home-line: #aac7dd;
+  --home-accent: #174c76;
+  --home-on-accent: #f7fbff;
+  --home-horizon: #c5e5f8;
+  --home-shadow: #22497624;
+  --color-canvas: var(--home-paper);
+  --color-surface: var(--home-card);
+  --color-elevated: var(--home-alt);
+  --color-fg: var(--home-ink);
+  --color-muted: var(--home-muted);
+  --color-faint: var(--home-muted);
+  --color-line: var(--home-line);
+  --color-accent: var(--home-accent);
+  --color-on-accent: var(--home-on-accent);
+  --sky-season-glow: #f6ffdf85;
+  --sky-cloud-season: 0deg;
+  --sky-cloud-warmth: 0;
+}
+.patch-shell[data-sky-season='summer'] { --sky-season-glow: #ffe6aaad; --sky-cloud-warmth: .1; }
+.patch-shell[data-sky-season='autumn'] { --sky-season-glow: #ffcba79c; --sky-cloud-warmth: .18; --sky-cloud-season: -8deg; }
+.patch-shell[data-sky-season='winter'] { --sky-season-glow: #e6f5ffa1; --sky-cloud-season: 16deg; }
+.patch-shell[data-sky-scene='rainy'] {
+  --home-paper: #e9eff5;
+  --home-card: #f4f7fa;
+  --home-alt: #d5e2ed;
+  --home-ink: #122b41;
+  --home-muted: #3f566c;
+  --home-line: #a8bbcd;
+  --home-accent: #254963;
+  --home-horizon: #bacddd;
+}
+.patch-shell:is([data-sky-scene='moonlight'], [data-sky-scene='rainy-night']) {
+  --home-paper: #142643;
+  --home-card: #1a2f4f;
+  --home-alt: #203a5b;
+  --home-ink: #f3f8ff;
+  --home-muted: #c3d9ef;
+  --home-line: #5e7898;
+  --home-accent: #c0e1ff;
+  --home-on-accent: #132945;
+  --home-horizon: #263f61;
+  --home-shadow: #06122655;
+  color-scheme: dark;
+}
+.patch-shell[data-sky-scene='rainy-night'] {
+  --home-paper: #172639;
+  --home-card: #203248;
+  --home-alt: #263a51;
+  --home-horizon: #2c435b;
+}
+
+.patch-shell[data-sky-scene] {
   --sky-day-gradient: radial-gradient(ellipse at 78% 7%, #cceaff, transparent 48%),
     linear-gradient(162deg, #6bafe6, #9cd2f4 48%, #d5edfb 96%);
   --sky-rain-gradient: radial-gradient(ellipse at 44% 21%, #c4d6e3, transparent 52%),
@@ -8,7 +65,8 @@
     linear-gradient(160deg, #101f3d, #132a50 58%, #1c3b63);
   --sky-wet-night-gradient: radial-gradient(ellipse at 42% 13%, #36465e, transparent 58%),
     linear-gradient(160deg, #111d32, #1c2b42 52%, #293b54);
-  --drawer-gradient: var(--sky-day-gradient);
+  --sky-gradient: var(--sky-day-gradient);
+  --drawer-gradient: var(--sky-gradient);
   --drawer-wash: #e7f6ff66;
   --drawer-ink: #102c49;
   --drawer-active: #173e65;
@@ -20,7 +78,7 @@
   --drawer-scrim: #233c5754;
 }
 .patch-shell[data-sky-scene='rainy'] {
-  --drawer-gradient: var(--sky-rain-gradient);
+  --sky-gradient: var(--sky-rain-gradient);
   --drawer-fill: #b6c8d9;
   --drawer-back: linear-gradient(105deg, #849bb3, #d0dfe9 58%, #95aabe);
   --drawer-front: linear-gradient(111deg, #627f99, #b9cbd9 55%, #7b95ae);
@@ -29,7 +87,7 @@
   --sky-menu-chip: #ddeaf4;
 }
 .patch-shell:is([data-sky-scene='moonlight'], [data-sky-scene='rainy-night']) {
-  --drawer-gradient: var(--sky-night-gradient);
+  --sky-gradient: var(--sky-night-gradient);
   --drawer-wash: #b3d7ff13;
   --drawer-ink: #f3f8ff;
   --drawer-active: #d9eaff;
@@ -43,7 +101,7 @@
   --sky-menu-chip: #d6e8ff;
 }
 .patch-shell[data-sky-scene='rainy-night'] {
-  --drawer-gradient: var(--sky-wet-night-gradient);
+  --sky-gradient: var(--sky-wet-night-gradient);
   --drawer-fill: #22334d;
   --sky-rail: #1b293eee;
   --sky-menu-chip: #dce5f2;

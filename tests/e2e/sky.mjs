@@ -267,7 +267,7 @@ async function checkHomeChapters(page) {
 }
 
 async function checkWriting(page, { animated = false } = {}) {
-  const writing = page.getByRole('region', { name: 'The Neural Log.' });
+  const writing = page.getByRole('region', { name: 'Inference Weather.' });
   const cards = writing.locator('.home-article');
   assert.equal(await cards.count(), 3);
   assert.equal(await writing.getByRole('link', { name: 'All writing' }).getAttribute('href'), '/blog/');

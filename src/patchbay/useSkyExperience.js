@@ -17,7 +17,11 @@ export function useSkyExperience() {
   const local = useLocalSky(preferences.mode);
 
   useEffect(() => {
-    try { sessionStorage.setItem('patchbay-sky', JSON.stringify(preferences)); }
+    const { mode, season, paused } = preferences;
+    let tab = { paused };
+    try { localStorage.setItem('patchbay-sky', JSON.stringify({ mode, season })); }
+    catch { tab = preferences; }
+    try { sessionStorage.setItem('patchbay-sky', JSON.stringify(tab)); }
     catch { /* Storage is optional. */ }
   }, [preferences]);
 

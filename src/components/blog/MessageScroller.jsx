@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 
+const railQuery = '(min-width: 1080px)';
+
 /** A single contents list: sticky beside the article, a native disclosure on phones. */
-export default function MessageScroller({ contentRef, mode }) {
+export default function MessageScroller({ contentRef, mode, motionEnabled }) {
   const [sections, setSections] = useState([]);
   const [activeId, setActiveId] = useState('');
   const disclosureRef = useRef(null);
-  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1200px)').matches);
+  const [wide, setWide] = useState(() => window.matchMedia(railQuery).matches);
   useEffect(() => {
-    const media = window.matchMedia('(min-width: 1200px)');
+    const media = window.matchMedia(railQuery);
     const change = () => setWide(media.matches);
     media.addEventListener('change', change);
     return () => media.removeEventListener('change', change);
@@ -98,9 +100,8 @@ export default function MessageScroller({ contentRef, mode }) {
     if (!target) return;
     event.preventDefault();
     window.history.replaceState(window.history.state, '', `${linkPrefix}#${encodeURIComponent(id)}`);
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (disclosureRef.current && window.innerWidth < 1200) disclosureRef.current.open = false;
-    target.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+    if (disclosureRef.current && !wide) disclosureRef.current.open = false;
+    target.scrollIntoView({ behavior: motionEnabled ? 'smooth' : 'instant', block: 'start' });
     target.tabIndex = -1;
     target.focus({ preventScroll: true });
     setActiveId(id);

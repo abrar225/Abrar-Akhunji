@@ -56,9 +56,9 @@ function drawWake(context, ripples, time, light) {
 export function useSkyMotion(heroRef, canvasRef, nameRef, motion, weather) {
   useEffect(() => {
     const hero = heroRef.current;
-    const name = nameRef.current;
+    const name = nameRef?.current;
     const canvas = canvasRef.current;
-    const context = canvas.getContext('2d');
+    const context = canvas?.getContext('2d');
     if (!motion || !context) return;
 
     const menu = document.getElementById('patch-menu');
@@ -94,11 +94,13 @@ export function useSkyMotion(heroRef, canvasRef, nameRef, motion, weather) {
       current.x += (target.x - current.x) * step;
       current.y += (target.y - current.y) * step;
 
-      const nameRect = name.getBoundingClientRect();
-      const exit = Math.max(0, Math.min(1, (66 - nameRect.top) / Math.max(1, nameRect.height)));
+      if (name) {
+        const nameRect = name.getBoundingClientRect();
+        const exit = Math.max(0, Math.min(1, (66 - nameRect.top) / Math.max(1, nameRect.height)));
+        hero.style.setProperty('--sky-name-exit', exit.toFixed(3));
+      }
       hero.style.setProperty('--sky-pointer-x', current.x.toFixed(3));
       hero.style.setProperty('--sky-pointer-y', current.y.toFixed(3));
-      hero.style.setProperty('--sky-name-exit', exit.toFixed(3));
 
       while (ripples.length && time - ripples[0].time >= 820) ripples.shift();
       context.clearRect(0, 0, width, height);

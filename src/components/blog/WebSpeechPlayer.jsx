@@ -3,7 +3,7 @@ import { Play, Pause, Headphones, RotateCcw, SkipBack, SkipForward } from 'lucid
 import { siteAudio } from '../../lib/audio/siteAudio';
 import { collectNarration, locateNarration, wordBounds } from '../../lib/content/narration';
 
-export default function WebSpeechPlayer({ contentRef }) {
+export default function WebSpeechPlayer({ contentRef, motionEnabled }) {
   const [supported] = useState(() => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined');
   const [voices, setVoices] = useState([]), [voiceURI, setVoiceURI] = useState(''), [rate, setRate] = useState(1);
   const [status, setStatus] = useState('idle'), [progress, setProgress] = useState(0), [estimated, setEstimated] = useState(false), [message, setMessage] = useState('');
@@ -54,7 +54,7 @@ export default function WebSpeechPlayer({ contentRef }) {
       clearHighlight(); active.element = part.element; part.element.classList.add('is-narrating');
       if (follow.current && Date.now() >= scrollUntil.current) {
         const rect = part.element.getBoundingClientRect();
-        if (rect.top < 120 || rect.bottom > innerHeight - 100) part.element.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        if (rect.top < 120 || rect.bottom > innerHeight - 100) part.element.scrollIntoView({ block: 'center', behavior: motionEnabled ? 'smooth' : 'instant' });
       }
     }
     if (!precise || !window.CSS?.highlights || typeof Highlight === 'undefined') return;

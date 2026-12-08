@@ -427,7 +427,7 @@
 
             <div class="quick-nav">
               <a href="/" class="nav-btn">← Portfolio Home</a>
-              <a href="/blog" class="nav-btn">The Neural Log (Blog)</a>
+              <a href="/blog" class="nav-btn">Inference Weather (Blog)</a>
               <a href="/llms.txt" class="nav-btn">AI Guide (llms.txt)</a>
               <a href="/llms-full.txt" class="nav-btn">Full Archive (llms-full.txt)</a>
               <a href="/robots.txt" class="nav-btn">Robots Policy</a>
@@ -513,7 +513,7 @@
                               Abrar Akhunji — Senior AI Systems &amp; Full-Stack Portfolio
                             </xsl:when>
                             <xsl:when test="$loc = 'https://abrarakhunji.com/blog'">
-                              The Neural Log — Technical Deep Dives Directory
+                              Inference Weather — Technical Deep Dives Directory
                             </xsl:when>
                             <xsl:otherwise>
                               <xsl:value-of select="$loc"/>

@@ -1,7 +1,7 @@
 import { postPath } from '../lib/content/urls.js';
 
-export const writingTitle = 'The Neural Log.';
-export const writingIntro = 'Field notes on model architecture, inference, and the systems that put AI to work.';
+export const writingTitle = 'Inference Weather.';
+export const writingIntro = 'Field reports on model architecture, inference, and the systems that put AI to work.';
 
 const displayDate = new Intl.DateTimeFormat('en', {
   month: 'short',

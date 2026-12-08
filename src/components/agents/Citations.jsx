@@ -145,7 +145,8 @@ function CitationRow({ citation, index, idPrefix }) {
 /**
  * Collapsible disclosure container with spring height animation.
  */
-export function AgentDisclosure({ id, open, children, className = '' }) {
+export function AgentDisclosure({ id, open, children, className = '', motionEnabled = true }) {
+  if (!motionEnabled) return open ? <div id={id} className={className}>{children}</div> : null;
   return (
     <AnimatePresence initial={false}>
       {open && (

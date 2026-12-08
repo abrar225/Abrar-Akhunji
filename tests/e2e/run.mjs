@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { weatherEndpoint } from '../../src/patchbay/skyWeather.js';
 
 const PORT = 4173;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -40,7 +41,7 @@ async function main() {
     throw new Error(`Preview server did not start.\n${serverLog}`);
   }
 
-  const browser = await chromium.launch({ headless: true, channel: process.env.PATCHBAY_CHROME_CHANNEL || undefined });
+  const browser = await chromium.launch({ headless: true, channel: process.env.PATCHBAY_CHROME_CHANNEL || undefined, args: ['--enable-unsafe-swiftshader'] });
   testBrowser = browser;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === BASE ? route.continue() : route.abort());
@@ -111,7 +112,7 @@ async function main() {
     canonical: document.querySelector('link[rel=canonical]')?.href,
     postLinks: document.querySelectorAll('a[href^="/blog/"]').length,
   }));
-  check('blog list uses the Neural Log brand', /The Neural Log/.test(blogList.h1), blogList.h1);
+  check('blog list uses the Inference Weather brand', /Inference Weather/.test(blogList.h1), blogList.h1);
   check('blog list canonical has a trailing slash', blogList.canonical === 'https://abrarakhunji.com/blog/', blogList.canonical);
   check('blog list renders at least 50 posts', blogList.postLinks >= 50, `${blogList.postLinks} links`);
 
@@ -207,10 +208,7 @@ async function main() {
   check('clicking outside closes the version dropdown', await versionMenu.getAttribute('open') === null);
   await header.getByRole('button', { name: 'Open menu' }).click();
   const drawer = page.getByRole('dialog', { name: 'Portfolio menu' });
-  await drawer.getByRole('button', { name: 'Switch to dark theme' }).click();
-  check('the theme preference is still available in the expanded menu',
-    await page.evaluate(() => document.documentElement.classList.contains('dark') && localStorage.getItem('theme') === 'dark'));
-  await drawer.getByRole('button', { name: 'Switch to light theme' }).click();
+  check('the site menu has no independent theme switch', await drawer.getByRole('button', { name: /Switch to .* theme/ }).count() === 0);
   await drawer.getByRole('button', { name: 'Close menu' }).click();
 
   // ── Mobile ───────────────────────────────────────────────────
@@ -262,17 +260,96 @@ async function main() {
     }
   }
   await mobile.goto(`${BASE}/work/`);
-  await mobile.getByRole('button', { name:'COMPUTER VISION', exact:true }).tap();
-  await mobile.getByRole('status').filter({hasText:'1 project'}).waitFor();
-  check('mobile can filter projects in the document flow', await mobile.locator('.patch-work-list li').count()===1);
+  const mobileSpiral = mobile.locator('.patch-work-page[data-view="spiral"]');
+  await mobileSpiral.waitFor();
+  check('the single Work stage fits at 390px', await mobileSpiral.evaluate(stage =>
+    stage.querySelectorAll('.work-stage').length === 1 && document.documentElement.scrollWidth <= innerWidth));
+  const mobileFilter = mobile.getByRole('combobox', { name: 'Filter projects' });
+  const mobileSpotlight = mobile.locator('.work-spotlight');
+  await mobileFilter.selectOption('COMPUTER VISION');
+  await mobileSpotlight.getByRole('heading', { name: 'Real vs AI Image Detector' }).waitFor();
+  const detector = mobileSpotlight.getByRole('link', { name: 'View case study' });
+  check('mobile can filter projects with a shareable URL', new URL(mobile.url()).searchParams.get('category') === 'COMPUTER VISION'
+    && await mobile.getByRole('combobox', { name: 'Choose project' }).count() === 0);
+  await mobile.reload();
+  await detector.tap();
+  await mobile.waitForURL('**/work/real-vs-ai/');
+  await mobile.goBack();
+  await detector.waitFor();
+  check('mobile opens the case study and Back restores the filter', await mobileFilter.inputValue() === 'COMPUTER VISION');
+  await mobileFilter.selectOption('All');
+  await mobile.getByRole('status').filter({ hasText: '10 projects' }).waitFor();
+  check('All clears the category query', !new URL(mobile.url()).searchParams.has('category'));
+  await mobileSpiral.getByRole('link', { name: 'Site links' }).tap();
+  await mobile.waitForFunction(() => document.getElementById('playground').getBoundingClientRect().top < 100);
+  check('mobile can leave the endless stage and reach the footer', await mobile.getByRole('contentinfo').isVisible());
 
+  await page.setViewportSize({ width: 1153, height: 865 });
   await page.goto(`${BASE}/work/`);
-  await page.waitForSelector('.patch-work-list');
-  check('archive exposes all ten case studies', await page.locator('.patch-work-list li').count() === 10);
-  await page.locator('.patch-work-list li a').nth(1).focus();
-  await page.locator('.patch-work-preview figcaption').filter({hasText:'PacketLark'}).waitFor();
-  check('desktop project preview follows keyboard focus', await page.locator('.patch-work-preview').isVisible());
-  await page.goto(`${BASE}/work/packetlark/`);
+  const workChooser = page.getByRole('combobox', { name: 'Choose project' });
+  const workViewport = page.locator('.work-viewport');
+  const spotlight = page.locator('.work-spotlight');
+  const workSpiral = page.locator('.patch-work-page[data-view="spiral"]');
+  await workSpiral.waitFor();
+  check('all ten projects are available from the main stage and the index is removed',
+    await workChooser.locator('option').count() === 10 && await page.getByRole('heading', { name: 'Project index' }).count() === 0);
+  check('the 3D spiral fills the 1153 × 865 viewport', await workSpiral.locator('canvas').evaluate(canvas => {
+    const gl = canvas.getContext('webgl2');
+    const bounds = canvas.getBoundingClientRect();
+    return Boolean(gl && !gl.isContextLost()) && bounds.height === innerHeight
+      && document.documentElement.scrollWidth <= innerWidth;
+  }));
+  const pauseRotation = page.getByRole('button', { name: 'Pause rotation' });
+  await pauseRotation.waitFor();
+  await spotlight.getByRole('heading', { name: 'PacketLark' }).waitFor();
+  check('Work rotates without pressing Play', await pauseRotation.isVisible());
+  await page.mouse.move(570, 400);
+  await page.mouse.wheel(0, 240);
+  await spotlight.getByRole('heading', { name: 'Framecast Studio' }).waitFor();
+  await page.mouse.down();
+  await page.mouse.move(570, 250, { steps: 5 });
+  await page.mouse.up();
+  await workChooser.selectOption({ label: 'Fixo Flow' });
+  await spotlight.getByRole('heading', { name: 'Fixo Flow' }).waitFor();
+  await spotlight.getByRole('heading', { name: 'PacketLark' }).waitFor();
+  check('scrolling, dragging, and the picker leave automatic rotation running', await pauseRotation.isVisible());
+  await pauseRotation.press('Enter');
+  await workChooser.selectOption({ label: 'Fixo Flow' });
+  await spotlight.getByRole('heading', { name: 'Fixo Flow' }).waitFor();
+  await workViewport.evaluate(element => { element.scrollTop -= 240; });
+  await spotlight.getByRole('heading', { name: "Kid's Space (Android App)" }).waitFor();
+  await page.mouse.wheel(0, 240);
+  await spotlight.getByRole('heading', { name: 'Fixo Flow' }).waitFor();
+  check('wheel input wraps across the first and last projects in both directions', await page.evaluate(() => scrollY === 0));
+  await workViewport.evaluate(element => { element.scrollTop = element.scrollHeight - element.clientHeight; });
+  await page.waitForFunction(() => {
+    const viewport = document.querySelector('.work-viewport');
+    return viewport.scrollTop < (viewport.scrollHeight - viewport.clientHeight) * .8;
+  });
+  await spotlight.getByRole('heading', { name: "Kid's Space (Android App)" }).waitFor();
+  await page.mouse.wheel(0, 240);
+  await spotlight.getByRole('heading', { name: 'Fixo Flow' }).waitFor();
+  await page.mouse.wheel(0, 240);
+  await spotlight.getByRole('heading', { name: 'PacketLark' }).waitFor();
+  check('scrolling still advances after the native scroll range recenters',
+    await spotlight.getByRole('link').getAttribute('href') === '/work/packetlark/');
+
+  const workFilter = page.getByRole('combobox', { name: 'Filter projects' });
+  await workFilter.selectOption('Featured');
+  await page.getByRole('status').filter({ hasText: '3 projects' }).waitFor();
+  check('Featured shows the three featured projects', await workChooser.locator('option').count() === 3);
+  await spotlight.getByRole('heading', { name: 'Fixo Flow' }).waitFor();
+  await workChooser.selectOption({ label: 'Framecast Studio' });
+  await spotlight.getByRole('heading', { name: 'Framecast Studio' }).waitFor();
+  const nextWork = page.getByRole('button', { name: 'Next project' });
+  await nextWork.press('ArrowRight');
+  await spotlight.getByRole('heading', { name: 'Fixo Flow' }).waitFor();
+  await nextWork.press('ArrowRight');
+  await spotlight.getByRole('heading', { name: 'PacketLark' }).waitFor();
+  check('spiral keyboard controls keep a visible focus ring', await nextWork.evaluate(button =>
+    button.matches(':focus-visible') && getComputedStyle(button).outlineStyle === 'solid'));
+  await spotlight.getByRole('link', { name: 'View case study' }).press('Enter');
+  await page.waitForURL('**/work/packetlark/');
   const zoom = page.getByRole('button', { name: 'Inspect interface' });
   await zoom.click();
   const dialog = page.getByRole('dialog', { name: 'PacketLark interface' });
@@ -280,6 +357,16 @@ async function main() {
   await page.keyboard.press('Escape');
   check('project image can be expanded and dismissed with focus restored',
     !await dialog.isVisible() && await zoom.evaluate(button => document.activeElement === button));
+  await page.goBack();
+  await spotlight.getByRole('heading', { name: 'PacketLark' }).waitFor();
+  check('desktop Back restores the gallery filter and selected project', await workFilter.inputValue() === 'Featured');
+  await page.getByRole('button', { name: 'Play rotation' }).press('Enter');
+  await spotlight.getByRole('heading', { name: 'Framecast Studio' }).waitFor();
+  await page.getByRole('button', { name: 'Pause rotation' }).press('Enter');
+  check('Play advances and Pause stays on the current project',
+    await page.getByRole('button', { name: 'Play rotation' }).count() === 1
+    && await spotlight.getByRole('link').getAttribute('href') === '/work/framecast-studio/');
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   for (const slug of ['fixo-flow','packetlark','framecast-studio','cattle-breed']) {
     const response = await page.goto(`${BASE}/work/${slug}/`);
@@ -336,6 +423,29 @@ async function main() {
       && await footer.locator('.footer-directory').innerHTML() === homeFooter);
   }
 
+  await page.goto(`${BASE}/about/`);
+  const climb = page.locator('.about-climb');
+  await climb.locator('.climb-dock').waitFor();
+  check('About keeps all four chapter anchors', await climb.locator('section:is(#take-off,#experience,#papers,#now)').evaluateAll(
+    sections => sections.map(section => section.id).join(',') === 'take-off,experience,papers,now'));
+  check('The Climb lists five milestones oldest first', await climb.locator('ol .climb-milestone').evaluateAll(
+    cards => cards.map(card => card.dataset.year).join(',') === '2020,2023,2024,2025,2026'));
+  const credentials = await climb.locator('.climb-stub, .climb-paper').evaluateAll(cards => cards.map(card => ({
+    title: card.querySelector('h3, a, strong')?.textContent.trim(),
+    link: card.querySelector('a')?.getAttribute('href'),
+  })));
+  check('About shows every credential once and links only the five with certificates',
+    credentials.length === 6 && new Set(credentials.map(credential => credential.title)).size === 6
+    && new Set(credentials.filter(credential => credential.link).map(credential => credential.link)).size === 5
+    && credentials.find(credential => credential.title === 'Smart India Hackathon')?.link === undefined);
+  check('About starts in motion without a local Pause or Zero Gravity switch',
+    await climb.locator('.climb-paper-field[data-gravity="on"]').count() === 1
+    && await climb.getByRole('button', { name: /Pause motion|Zero gravity/i }).count() === 0);
+  const paper = climb.locator('.climb-paper').first();
+  await paper.focus();
+  await paper.press('ArrowRight');
+  check('The floating papers are keyboard reachable', await paper.getAttribute('tabindex') === '0');
+
   await page.goto(`${BASE}/`);
   await page.getByRole('button', { name: 'Sky controls' }).click();
   await page.getByRole('button', { name: 'Pause motion' }).click();
@@ -345,6 +455,57 @@ async function main() {
     await footer.locator('.footer-directory').innerHTML() === homeFooter
     && await page.locator('.patch-shell[data-sky-motion="off"]').count() === 1
     && await footer.locator('.footer-landscape').evaluate(scene => !scene.style.getPropertyValue('--horizon-progress')));
+  await page.goto(`${BASE}/work/`);
+  await workChooser.selectOption({ label: 'PacketLark' });
+  await spotlight.getByRole('heading', { name: 'PacketLark' }).waitFor();
+  check('Work honors the site-wide pause setting', await page.locator('.patch-shell[data-sky-motion="off"]').count() === 1
+    && await workSpiral.count() === 0 && await page.locator('.patch-global-cursor').count() === 0);
+
+  const skyContext = await browser.newContext({ timezoneId: 'UTC', reducedMotion: 'reduce',
+    geolocation: { latitude: 9.7, longitude: 6.9 }, permissions: ['geolocation'] });
+  const sharedSky = await skyContext.newPage();
+  const rainyDay = new Date('2026-06-22T17:10:00Z');
+  const rainyNight = new Date('2026-06-22T18:40:00Z');
+  let weatherLookups = 0;
+  await sharedSky.route(`${weatherEndpoint}**`, async route => {
+    weatherLookups++;
+    await route.fulfill({ json: { properties: { timeseries: [
+      { time: rainyDay.toISOString(), data: { next_1_hours: { summary: { symbol_code: 'rainshowers_day' } } } },
+      { time: rainyNight.toISOString(), data: { next_1_hours: { summary: { symbol_code: 'heavyrain' } } } },
+    ] } } });
+  });
+  await sharedSky.clock.setFixedTime(rainyDay);
+  await sharedSky.goto(`${BASE}/`);
+  const homeSkyControls = sharedSky.getByRole('button', { name: 'Sky controls' });
+  await homeSkyControls.click();
+  await sharedSky.locator('#sky-settings label').filter({ hasText: /^Auto$/ }).click();
+  await sharedSky.getByLabel('Season', { exact: true }).selectOption('Winter');
+  await sharedSky.locator('.sky-hero[data-weather="rainy"][data-season="winter"]').waitFor();
+  await sharedSky.keyboard.press('Escape');
+  await sharedSky.getByRole('button', { name: 'Open menu' }).click();
+  await sharedSky.getByRole('navigation', { name: 'Site directory' }).getByRole('link', { name: 'Work' }).click();
+  await sharedSky.locator('.work-stage[data-weather="rainy"][data-season="winter"]').waitFor();
+  check('Work follows homepage Auto and the shared season without a separate control',
+    await homeSkyControls.count() === 0 && await sharedSky.locator('.patch-shell[data-sky-mode="auto"]').count() === 1);
+  await sharedSky.clock.setFixedTime(rainyNight);
+  await sharedSky.evaluate(() => dispatchEvent(new Event('focus')));
+  await sharedSky.locator('.work-stage[data-weather="rainy-night"]').waitFor();
+  await sharedSky.getByRole('link', { name: 'View case study' }).click();
+  await sharedSky.locator('.patch-case .patch-page-lead').waitFor();
+  check('Auto night and rain propagate to the case-study palette without another fetch', weatherLookups === 1
+    && await sharedSky.locator('.patch-case .patch-page-lead').evaluate(lead => {
+      const shell = lead.closest('.patch-shell');
+      return shell.dataset.skyScene === 'rainy-night' && getComputedStyle(shell).colorScheme === 'dark'
+        && getComputedStyle(shell).backgroundColor === 'rgb(23, 38, 57)'
+        && getComputedStyle(lead).backgroundImage.includes('rgb(17, 29, 50)');
+    }));
+  await sharedSky.goto(`${BASE}/contact/`);
+  await sharedSky.locator('.patch-shell[data-sky-mode="auto"][data-sky-season="winter"][data-sky-scene="rainy-night"]').waitFor();
+  await sharedSky.locator('.patch-contact-lead').waitFor();
+  check('the saved homepage setting applies on a direct visit to another route',
+    await sharedSky.locator('meta[name="theme-color"]').getAttribute('content') === '#172639'
+    && await sharedSky.locator('.patch-contact-lead').evaluate(lead => getComputedStyle(lead).backgroundImage.includes('rgb(17, 29, 50)')));
+  await skyContext.close();
 
   const fallbackContext = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   const fallback = await fallbackContext.newPage();
@@ -357,6 +518,13 @@ async function main() {
   await still.locator('#sky-settings').getByText('Midnight', { exact: true }).click();
   check('reduced motion keeps the sky controls available without a running canvas',
     await still.getAttribute('data-weather') === 'moonlight' && await still.getAttribute('data-sky-canvas') === null);
+  await fallback.goto(`${BASE}/work/`);
+  await fallback.getByRole('combobox', { name: 'Choose project' }).selectOption({ label: 'Framecast Studio' });
+  const stillWork = fallback.locator('.patch-work-page[data-view="still"]');
+  check('Work inherits the night sky and keeps every project available with reduced motion',
+    await stillWork.locator('[data-weather="moonlight"] .work-still-art').isVisible()
+    && await stillWork.getByRole('heading', { name: 'Framecast Studio' }).isVisible()
+    && !await stillWork.locator('.work-spiral').isVisible());
   await fallback.goto(`${BASE}/privacy/`);
   const mobileFooter = fallback.getByRole('contentinfo');
   const meadow = mobileFooter.locator('.footer-meadow img');
@@ -382,6 +550,12 @@ async function main() {
     check(`/${path} keeps the illustrated footer without JavaScript`, await staticFooter.count() === 1
       && await staticFooter.innerHTML() === staticHomeFooter && await staticFooter.locator('.footer-landscape').isVisible());
   }
+  await staticPage.goto(`${BASE}/work/`);
+  await staticPage.locator('.work-static-projects summary').click();
+  const staticWork = staticPage.getByRole('list', { name: 'Project case studies' });
+  check('all ten case study links are available within the stage without JavaScript',
+    await staticWork.getByRole('link').count() === 10
+    && await staticWork.getByRole('link', { name: 'PacketLark' }).getAttribute('href') === '/work/packetlark/');
   await staticContext.close();
 
   await mobileContext.close();

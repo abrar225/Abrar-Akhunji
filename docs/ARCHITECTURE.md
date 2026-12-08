@@ -7,7 +7,7 @@ This is a React 19 + Vite 6 single-page application with a **build-time static S
 The site has three public routes:
 
 - `/` — the portfolio, services, experience and latest writing.
-- `/blog/` — The Neural Log index, topic filters and tech tree.
+- `/blog/` — Inference Weather index, topic filters and tech tree.
 - `/blog/<slug>/` — a single article with ELI5/Developer modes, interactive widgets, sources and related posts.
 - `/hire/` — commercial landing page for AI/ML, vision, LLM and full-stack work.
 

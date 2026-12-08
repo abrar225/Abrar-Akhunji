@@ -1,9 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { motion, useScroll } from 'framer-motion';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Menu, Moon, Sun, X } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import { EMAIL, RESUME } from '../lib/projects';
-import { useTheme } from '../lib/useTheme';
 import VersionSwitcher from '../components/site/VersionSwitcher';
 import { brandIcon, siteDirectory } from './chromeContent';
 import HomeFooter from './HomeFooter';
@@ -20,8 +19,6 @@ export function PatchHeader() {
   const pressedOutside = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const location = useLocation();
-  const { theme, toggleTheme } = useTheme();
-  const ThemeIcon = theme === 'dark' ? Sun : Moon;
   const { scrollYProgress } = useScroll();
 
   useLayoutEffect(() => {
@@ -72,10 +69,6 @@ export function PatchHeader() {
             <div className="patch-menu-head">
               <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /><span>abrar.</span></Link>
               <div className="patch-nav-controls">
-                <button type="button" className="patch-theme-button" onClick={toggleTheme}
-                  aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-                  <ThemeIcon size={17} aria-hidden="true" />
-                </button>
                 <button type="button" className="patch-menu-button patch-close" ref={closeButton} onClick={closeMenu} aria-label="Close menu">
                   <X size={17} aria-hidden="true" /><span>Close</span>
                 </button>

@@ -17,7 +17,17 @@ const syncHero = `<script>(() => {
   hero.querySelector('.sky-static-weather').textContent = ${JSON.stringify(skyLabels)}[shell.dataset.skyScene];
 })()</script>`;
 export function renderWork(projects) {
- return shell(`<div class="page-intro"><p class="section-kicker">The project shelf</p><h1>Useful things.<br>Different kinds of hard.</h1><p>AI, developer tools, native software and the web.</p></div><div class="work-grid">${projects.map(p=>`<article class="work-card"><a href="${link(p)}"><div class="work-card-image"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" width="900" height="600" loading="lazy"></div><p class="project-category">${esc(p.category)} / ${esc(p.status)}</p><h2>${esc(p.title)}</h2></a><p>${esc(p.summary)}</p></article>`).join('')}</div>`);
+ const current = projects[0];
+ const links = projects.map(project => `<li><a href="${esc(link(project))}">${esc(project.title)}</a></li>`).join('');
+ return `<main class="patch-work-page" data-view="still"><div class="work-viewport">
+   <section class="work-stage" aria-labelledby="work-title" data-motion="off">
+     <header class="work-lead"><h1 id="work-title">Work</h1><p>Local AI, developer tools, native software, and the web.</p></header>
+     <div class="work-still-art"><img src="${esc(current.image)}" alt="${esc(current.imageAlt)}" width="900" height="600" fetchpriority="high" decoding="async"></div>
+     <div class="work-spotlight"><div class="work-project-copy"><p class="work-card-meta">${esc(current.category)} · ${esc(current.status)}</p>
+       <h2>${esc(current.title)}</h2><p class="work-card-summary">${esc(current.summary)}</p></div>
+       <a class="work-spotlight-link" href="${esc(link(current))}">View case study <span aria-hidden="true">↗</span></a></div>
+     <details class="work-static-projects"><summary>Choose project</summary><ul aria-label="Project case studies">${links}</ul></details>
+   </section></div></main>`;
 }
 export function renderProject(p) {
  return shell(`<a class="text-link" href="/work/">Back to all work</a><header class="case-header"><p class="project-category">${esc(p.category)} / ${esc(p.status)}</p><h1>${esc(p.title)}</h1><p class="case-lead">${esc(p.summary)}</p><div class="button-row">${p.demo?`<a class="button-primary" href="${esc(p.demo)}">View project</a>`:''}${p.github?`<a class="button-secondary" href="${esc(p.github)}">Source on GitHub</a>`:''}</div></header><figure class="case-preview"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" width="1200" height="750"><figcaption>Actual project interface / ${esc(p.status)}</figcaption></figure><div class="case-body"><section><h2>The problem.</h2><p>${esc(p.problem)}</p></section><section><h2>My contribution.</h2><p>${esc(p.contribution)}</p></section><section><h2>How the parts connect.</h2><ol class="case-layers">${p.layers.map(l=>`<li><h3>${esc(l.title)}</h3><p>${esc(l.detail)}</p></li>`).join('')}</ol></section><section><h2>The decisions.</h2>${p.decisions.map(d=>`<article class="decision"><h3>${esc(d.title)}</h3><p>${esc(d.detail)}</p></article>`).join('')}</section><section><h2>Build, test, deliver.</h2>${p.evidence.map(e=>`<article class="decision">${e.url?`<a href="${esc(e.url)}">${esc(e.label)}</a>`:`<h3>${esc(e.label)}</h3>`}<p>${esc(e.detail)}</p></article>`).join('')}</section><section><h2>What to keep in mind.</h2>${p.limitations.map(l=>`<p>${esc(l)}</p>`).join('')}</section></div>`);

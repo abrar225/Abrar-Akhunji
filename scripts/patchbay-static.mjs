@@ -1,9 +1,9 @@
 import versions from '../versions/manifest.json' with { type: 'json' };
 import { brandIcon, siteDirectory } from '../src/patchbay/chromeContent.js';
 import { footerAvailability, footerGroups, footerName, footerNameParts, footerScene, footerTitle } from '../src/patchbay/homeFooterContent.js';
-import { clockSky, readSkyPreferences, skyModes, skySeasons } from '../src/patchbay/skyWeather.js';
+import { clockSky, readSkyPreferences, skyLabels, skyModes, skySeasons } from '../src/patchbay/skyWeather.js';
 
-const resume = 'https://drive.google.com/file/d/1dV5ukxF-i-9JcWCaxsbQljNwL7Dni8Jc/view?usp=sharing';
+export const resume = 'https://drive.google.com/file/d/1dV5ukxF-i-9JcWCaxsbQljNwL7Dni8Jc/view?usp=sharing';
 const email = 'abrar@abrarakhunji.com';
 const activeSection = {
   home: '/', work: '/work/', case: '/work/', writing: '/blog/', article: '/blog/',
@@ -43,7 +43,11 @@ function setInitialSky() {
   const shell = document.currentScript.parentElement;
   const { mode, season } = readSkyPreferences();
   shell.dataset.skyScene = mode === 'auto' ? clockSky(new Date()) : mode;
+  shell.dataset.skyMode = mode;
   shell.dataset.skySeason = season.toLowerCase();
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  const paper = getComputedStyle(shell).getPropertyValue('--home-paper').trim();
+  if (themeColor && paper) themeColor.content = paper;
 }
 
 const bootSky = `<script>(() => {
@@ -53,15 +57,43 @@ const bootSky = `<script>(() => {
  (${setInitialSky})();
 })()</script>`;
 
+const syncBlogSky = `<script>(() => {
+ const shell = document.currentScript.parentElement;
+ const header = shell.querySelector('[data-static-blog-sky]');
+ if (!header) return;
+ header.dataset.weather = shell.dataset.skyScene;
+ header.dataset.season = shell.dataset.skySeason;
+ const sky = header.querySelector('[data-edition-sky]');
+ if (sky) sky.textContent = ${JSON.stringify(skyLabels)}[header.dataset.weather];
+ const date = header.querySelector('[data-edition-date]');
+ if (date) {
+   const now = new Date();
+   date.dateTime = new Intl.DateTimeFormat('sv-SE').format(now);
+   date.textContent = new Intl.DateTimeFormat('en-GB', {day:'numeric',month:'long',year:'numeric'}).format(now);
+ }
+})()</script>`;
+
+const syncAboutSky = `<script>(() => {
+ const shell = document.currentScript.parentElement;
+ const scene = shell.dataset.skyScene;
+ for (const sky of shell.querySelectorAll('[data-static-about-sky]')) {
+   sky.dataset.weather = scene;
+   sky.dataset.season = shell.dataset.skySeason;
+ }
+ shell.querySelector('[data-static-about-weather]').textContent = 'Sky: ' + ${JSON.stringify(skyLabels)}[scene];
+})()</script>`;
+
 export function staticRoot(content, kind = 'page') {
   const route = activeSection[kind];
   const dir = siteDirectory.map(([name, href]) => `<a href="${href}"${href === route ? ' aria-current="page"' : ''}>${name}</a>`).join('');
-  return `<div id="root"><div class="patch-shell patch-static patch-static-${kind}" data-portfolio-version="v5" data-sky-scene="sunlight" data-sky-motion="off">
+  return `<div id="root"><div class="patch-shell patch-static patch-static-${kind}" data-portfolio-version="v5" data-sky-scene="sunlight" data-sky-mode="auto" data-sky-season="spring" data-sky-motion="off">
     ${bootSky}
     <a class="patch-skip" href="#route-content">Skip to content</a>
     <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">${mark}</a>
       <div class="patch-header-actions patch-nav-controls">${switcher}<details class="patch-static-menu" name="portfolio-header"><summary>Menu</summary><nav aria-label="Site directory"><a href="/"${kind === 'home' ? ' aria-current="page"' : ''}>Home</a>${dir}${elsewhere}<a href="mailto:${email}">${email}</a></nav></details></div></div></header>
     <div id="route-content" class="patch-static-body" tabindex="-1">${content}</div>
+    ${kind === 'article' || kind === 'writing' ? syncBlogSky : ''}
+    ${kind === 'about' ? syncAboutSky : ''}
     ${footer}
   </div></div>`;
 }
@@ -73,6 +105,6 @@ export function staticNotFound(baseHtml) {
     .replace('</head>', `<title>${title}</title><meta name="description" content="${description}"><meta name="robots" content="noindex, follow"></head>`)
     .replace('<div id="root"></div>', staticRoot(`<main class="patch-wide patch-status">
       <p class="patch-label">404</p><h1>This signal ends here.</h1><p>${description}</p>
-      <nav class="patch-actions" aria-label="Recovery links"><a href="/">Portfolio</a><a href="/work/">Work</a><a href="/blog/">The Neural Log</a><a href="/hire/">Work with me</a></nav>
+      <nav class="patch-actions" aria-label="Recovery links"><a href="/">Portfolio</a><a href="/work/">Work</a><a href="/blog/">Inference Weather</a><a href="/hire/">Work with me</a></nav>
     </main>`, 'missing'));
 }

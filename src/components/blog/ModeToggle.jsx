@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
  *
  * @param {{ mode: 'eli5' | 'dev', onToggle: (mode: 'eli5' | 'dev') => void }} props
  */
-export default function ModeToggle({ mode, onToggle }) {
+export default function ModeToggle({ mode, onToggle, motionEnabled }) {
   const options = [
     { key: "eli5", emoji: "🧒", label: "Simple" },
     { key: "dev", emoji: "👨‍💻", label: "Developer" },
@@ -29,7 +29,7 @@ export default function ModeToggle({ mode, onToggle }) {
             onClick={() => onToggle(opt.key)}
             className={`
               relative z-10 flex items-center gap-1.5
-              px-4 py-2 rounded-full text-sm font-mono
+              px-3 py-2 min-h-11 rounded-full text-sm font-mono
               cursor-pointer transition-colors duration-200
               ${isActive ? "text-fg" : "text-muted hover:text-fg/70"}
             `}
@@ -37,7 +37,7 @@ export default function ModeToggle({ mode, onToggle }) {
             {/* Sliding background indicator */}
             {isActive && (
               <motion.div
-                layoutId="mode-indicator"
+                layoutId={motionEnabled ? "mode-indicator" : undefined}
                 className="absolute inset-0 bg-elevated border border-line rounded-full"
                 transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 style={{ zIndex: -1 }}

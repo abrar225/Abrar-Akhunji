@@ -4,36 +4,20 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Lock, CheckCircle2, ChevronRight, Zap } from 'lucide-react';
 import { isPostRead } from '../../lib/blogUtils';
 
-const BRANCH_COLORS = {
-  'LLMs': { bg: 'color-mix(in srgb, var(--color-accent) 12%, transparent)', border: 'color-mix(in srgb, var(--color-accent) 38%, transparent)', text: 'var(--color-accent)', glow: 'color-mix(in srgb, var(--color-accent) 22%, transparent)' },
-  'Computer Vision': { bg: 'rgba(31, 111, 92, 0.1)', border: 'rgba(31, 111, 92, 0.3)', text: '#1F6F5C', glow: 'rgba(31, 111, 92, 0.2)' },
-  'Web Dev': { bg: 'rgba(59, 91, 219, 0.1)', border: 'rgba(59, 91, 219, 0.3)', text: '#3B5BDB', glow: 'rgba(59, 91, 219, 0.2)' },
-  'DevOps': { bg: 'rgba(160, 50, 90, 0.1)', border: 'rgba(160, 50, 90, 0.3)', text: '#A0325A', glow: 'rgba(160, 50, 90, 0.2)' },
-  'General': { bg: 'rgba(201, 212, 65, 0.1)', border: 'rgba(201, 212, 65, 0.3)', text: '#C9D441', glow: 'rgba(201, 212, 65, 0.2)' },
+const color = {
+  bg: 'var(--home-alt)',
+  border: 'var(--home-line)',
+  text: 'var(--home-accent)',
 };
 
-const FALLBACK_PALETTE = [
-  { bg: 'rgba(121, 208, 224, 0.10)', border: 'rgba(121, 208, 224, 0.32)', text: '#79D0E0', glow: 'rgba(121, 208, 224, 0.20)' },
-  { bg: 'rgba(154, 140, 255, 0.10)', border: 'rgba(154, 140, 255, 0.32)', text: '#9A8CFF', glow: 'rgba(154, 140, 255, 0.20)' },
-  { bg: 'rgba(240, 168, 104, 0.10)', border: 'rgba(240, 168, 104, 0.32)', text: '#F0A868', glow: 'rgba(240, 168, 104, 0.20)' },
-  { bg: 'rgba(116, 196, 150, 0.10)', border: 'rgba(116, 196, 150, 0.32)', text: '#74C496', glow: 'rgba(116, 196, 150, 0.20)' },
-];
-
-function getColor(branch) {
-  if (BRANCH_COLORS[branch]) return BRANCH_COLORS[branch];
-  let hash = 0;
-  for (let i = 0; i < branch.length; i += 1) hash = (hash * 31 + branch.charCodeAt(i)) | 0;
-  return FALLBACK_PALETTE[Math.abs(hash) % FALLBACK_PALETTE.length];
-}
-
-function TreeNode({ blog, color, isUnlocked, index }) {
+function TreeNode({ blog, isUnlocked, index, motionEnabled }) {
   const read = isPostRead(blog.slug);
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={motionEnabled ? { opacity: 0, y: 8 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.08, duration: 0.5, ease: [0.23, 1, 0.32, 1] }}
+      transition={{ delay: motionEnabled ? Math.min(index, 5) * .035 : 0, duration: motionEnabled ? .25 : 0 }}
       className="relative"
     >
       {/* Connector line */}
@@ -51,7 +35,7 @@ function TreeNode({ blog, color, isUnlocked, index }) {
             style={{
               backgroundColor: read ? color.bg : 'var(--color-surface)',
               borderColor: read ? color.border : 'var(--color-line)',
-              boxShadow: read ? `0 0 20px ${color.glow}` : 'none',
+              boxShadow: read ? '0 3px 10px var(--home-shadow)' : 'none',
             }}
           >
             {/* Status icon */}
@@ -104,7 +88,7 @@ function TreeNode({ blog, color, isUnlocked, index }) {
   );
 }
 
-export default function TechTree({ blogs }) {
+export default function TechTree({ blogs, motionEnabled }) {
   const [expandedBranch, setExpandedBranch] = useState(null);
 
   const branches = useMemo(() => {
@@ -143,7 +127,6 @@ export default function TechTree({ blogs }) {
   return (
     <div className="space-y-4">
       {branchNames.map((branch) => {
-        const color = getColor(branch);
         const branchBlogs = branches[branch];
         const isExpanded = expandedBranch === branch || branchNames.length <= 3;
         const completedCount = branchBlogs.filter((b) => isPostRead(b.slug)).length;
@@ -151,19 +134,23 @@ export default function TechTree({ blogs }) {
         return (
           <motion.div
             key={branch}
-            initial={{ opacity: 0, y: 10 }}
+            initial={motionEnabled ? { opacity: 0, y: 8 } : false}
+            transition={{ duration: motionEnabled ? .2 : 0 }}
             animate={{ opacity: 1, y: 0 }}
             className="rounded-2xl border border-line bg-surface/30 overflow-hidden"
           >
             {/* Branch Header */}
             <button
+              type="button"
+              aria-expanded={isExpanded}
+              disabled={branchNames.length <= 3}
               onClick={() => setExpandedBranch(expandedBranch === branch ? null : branch)}
-              className="w-full flex items-center justify-between p-4 md:p-5 hover:bg-surface/50 transition-colors text-left"
+              className="w-full flex items-center justify-between p-4 md:p-5 enabled:hover:bg-surface/50 transition-colors text-left"
             >
               <div className="flex items-center gap-3">
                 <div
                   className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: color.text, boxShadow: `0 0 8px ${color.glow}` }}
+                  style={{ backgroundColor: color.text }}
                 />
                 <h3 className="text-lg font-display font-medium text-fg tracking-tight">{branch}</h3>
                 <span className="text-xs font-mono text-faint">
@@ -177,14 +164,14 @@ export default function TechTree({ blogs }) {
                   <motion.div
                     className="h-full rounded-full"
                     style={{ backgroundColor: color.text }}
-                    initial={{ width: 0 }}
+                    initial={motionEnabled ? { width: 0 } : false}
                     animate={{ width: `${branchBlogs.length > 0 ? (completedCount / branchBlogs.length) * 100 : 0}%` }}
-                    transition={{ duration: 0.8, ease: [0.23, 1, 0.32, 1] }}
+                    transition={{ duration: motionEnabled ? .6 : 0, ease: [0.23, 1, 0.32, 1] }}
                   />
                 </div>
                 <motion.div
                   animate={{ rotate: isExpanded ? 90 : 0 }}
-                  transition={{ duration: 0.2 }}
+                  transition={{ duration: motionEnabled ? .2 : 0 }}
                 >
                   <ChevronRight size={16} className="text-muted" />
                 </motion.div>
@@ -195,10 +182,10 @@ export default function TechTree({ blogs }) {
             <AnimatePresence>
               {isExpanded && (
                 <motion.div
-                  initial={{ height: 0, opacity: 0 }}
+                  initial={motionEnabled ? { height: 0, opacity: 0 } : false}
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
+                  transition={{ duration: motionEnabled ? .25 : 0, ease: [0.23, 1, 0.32, 1] }}
                   className="overflow-hidden"
                 >
                   <div className="px-5 pb-5 pl-8 space-y-8">
@@ -206,7 +193,7 @@ export default function TechTree({ blogs }) {
                       <TreeNode
                         key={blog.slug}
                         blog={blog}
-                        color={color}
+                        motionEnabled={motionEnabled}
                         isUnlocked={checkUnlocked(blog)}
                         index={i}
                       />
