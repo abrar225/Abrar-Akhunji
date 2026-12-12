@@ -363,7 +363,7 @@ For AI infrastructure architects and backend engineers building multi-agent plat
 
 **Primary References & Technical Attribution:**
 - **Announcement & Model Weights:** DeepSeek AI Official Release (September 10, 2026), HuggingFace Hub repository (`deepseek-ai/DeepSeek-V4.1-Flash`).
-- **Architectural Specification:** DeepSeek Research, *"Causal Encoder-Decoder Architectures and Compressed Sparse Attention 2 for Million-Token Multimodal Serving"*, arXiv:2609.05182.
+- **Later technical report:** DeepSeek, [DeepSeek-V4.1-Flash: Pushing the Limits of KV Cache Compression](https://arxiv.org/abs/2609.19969). This report was published after the original post.
 - **Inference Integration:** vLLM v0.10.4 & SGLang v0.5.2 support for CED global KV projections and FP4 CSA2 kernels.
 - **Community Evaluation:** Reddit r/LocalLLaMA technical analysis and benchmark verification threads (September 10–11, 2026).
 - **Industry Coverage:** *The AI Adventurer* (theaiadventurer.com/blog/deepseek-v4-1-flash-ced-architecture).

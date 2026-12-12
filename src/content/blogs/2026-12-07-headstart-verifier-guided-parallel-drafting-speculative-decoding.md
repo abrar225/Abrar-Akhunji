@@ -1,7 +1,7 @@
 ---
 title: "HeadStart: Verifier-Guided Parallel Drafting with CUDA Green Contexts"
 date: "2026-12-07"
-description: "Parallel block drafters like DFlash and DSpark still stall after every verification pass waiting for the next anchor token. HeadStart (arXiv:2612.06227) taps intermediate verifier hidden states at four-fifths depth to overlap packed multi-branch drafting on a 64-SM CUDA green context, delivering up to +54 percentage points over sequential drafting on H200 and 1.51x over JetSpec++ on one H100."
+description: "Parallel block drafters like DFlash and DSpark still stall after every verification pass waiting for the next anchor token. HeadStart (arXiv:2612.06227) taps intermediate verifier hidden states at four-fifths depth to overlap packed multi-branch drafting on a 64-SM CUDA green context, delivering 1.03x to 1.11x end-to-end speedups over paired sequential DFlash/DSpark baselines on one H200, and 1.51x over a one-GPU JetSpec++ run on an H100."
 tags: ["HeadStart", "Speculative Decoding", "DFlash", "CUDA Graphs", "Inference Systems", "vLLM", "CUDA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/headstart-verifier-guided-parallel-drafting-speculative-decoding/hero.jpg"
@@ -50,7 +50,7 @@ HEADSTART OVERLAPPED DRAFTING (Single GPU, Two Streams)
 
 Nothing changes about the final quality check. Even when a pre-built tray matches the final verdict (which happens **82% to 85%** of the time), it still goes through full target verification in the very next round. If the probe guessed wrong, the GPU triggers a clean fallback draft right on the device.
 
-Instead of adding a giant 14-layer neural network or buying a second GPU to run the drafter, HeadStart adds just **4.7 million parameters** (0.2% of a small drafter) and runs both jobs on one chip. On an H200, that removes almost all exposed draft time and pushes speedups up to **54 percentage points** higher than sequential DFlash.
+Instead of adding a giant 14-layer neural network or buying a second GPU to run the drafter, HeadStart adds just **4.7 million parameters** (0.2% of a small drafter) and runs both jobs on one chip. On one H200, it runs **1.03x to 1.11x** as fast as paired sequential DFlash/DSpark runs across 49 configuration–suite combinations. The paper’s largest gain of **54 percentage points** measures the difference after both speeds are normalized to the same autoregressive baseline, not a 54% speedup over DFlash.
 :::
 
 :::interactive chart

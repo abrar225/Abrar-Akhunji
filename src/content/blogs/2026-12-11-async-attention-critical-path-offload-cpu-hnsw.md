@@ -1,7 +1,7 @@
 ---
 title: "Async Attention: Taking KV Cache Reads Off the Critical Path for 10M-Token CPU-Offloaded Decode"
 date: "2026-12-11"
-description: "Long-context LLM decode stalls because every transformer layer waits synchronously on its own KV cache read. Async Attention (arXiv:2612.13771) shifts attention outputs by one token, hiding GPU side streams and CPU HNSW retrieval behind 50 MoE layers to cut attention latency 52x to 124x at constant 1.1 MB GPU memory up to 10M tokens."
+description: "Long-context LLM decode stalls because every transformer layer waits synchronously on its own KV cache read. Async Attention (arXiv:2612.13771) shifts attention outputs by one token, overlapping the attention work with the next token. In the reported sparse CPU-offload benchmark, attention’s contribution to critical-path latency fell by at least 52x to 124x over 128K to 10M tokens, using about 1.1 MB of GPU attention memory per layer per sequence."
 tags: ["Async Attention", "KV Cache", "CPU Offloading", "HNSW", "Sparse Attention", "CUDA Streams", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/async-attention-critical-path-offload-cpu-hnsw/hero.jpg"
@@ -15,7 +15,7 @@ faq:
   - question: "How does Async Attention differ from KV prefetchers like SparDA, InfiniGen, and RetroInfer?"
     answer: "Existing offloaders such as InfiniGen, AsyncTLS, and SparDA predict or approximate the next layer's top-k blocks one layer ahead, leaving only a single layer of overlap slack and still pulling KV entries back over PCIe into GPU HBM. RetroInfer keeps a GPU cache backed by host centroids, stalling on misses. Async Attention requires no predictor network and no host-to-GPU KV transfer for the bulk context: a one-token shift provides an entire 50-layer forward pass of overlap slack, allowing parallelized HNSW vector search on host CPU DRAM to finish in the background while GPU attention memory stays constant at 1.1 MB per sequence."
   - question: "What are the exact hardware specifications, memory footprints, and accuracy trade-offs?"
-    answer: "Evaluated on one NVIDIA B200 (179 GiB HBM3e, 6.7 TB/s copy) paired with two AMD EPYC 9575F CPUs (1.5 TiB DDR5, 0.62 TB/s copy) over PCIe 5.0 x16 (58 GB/s per direction), a 10M-token dense sequence consumes 10.738 GB of attention GPU memory per layer and 132.5 GB total model GPU memory. Sparse Async Attention on CPU pins GPU attention memory at 1.1 MB (0.001 GB) and total GPU memory at 25.5 GB from 128k to 10M tokens, placing 39.3 GB of FP16 KV and HNSW graph state in host DRAM. Across knowledge, commonsense, math, code, and long-context suites after 3.5T tokens of controlled MoE training, the one-token shift reduces average accuracy by 0.3 percentage points."
+    answer: "Evaluated on one NVIDIA B200 (179 GiB HBM3e, 6.7 TB/s copy) paired with two AMD EPYC 9575F CPUs (1.5 TiB DDR5, 0.62 TB/s copy) over PCIe 5.0 x16 (58 GB/s per direction), a 10M-token dense sequence consumes 10.738 GB of attention GPU memory per layer and 132.5 GB total model GPU memory. Sparse Async Attention on CPU pins GPU attention memory at about 1.1 MB per layer per sequence and total GPU memory at 25.5 GB from 128k to 10M tokens, placing 39.3 GB of FP16 KV and HNSW graph state in host DRAM. Across knowledge, commonsense, math, code, and long-context suites after 3.5T tokens of controlled MoE training, the one-token shift reduces average accuracy by 0.3 percentage points."
   - question: "How does Async Attention schedule GPU CUDA streams, CUDA graphs, and CPU threads without SM starvation?"
     answer: "Standard FlashAttention kernels split the KV sequence across all available Streaming Multiprocessors (SMs), which blocks concurrent work on CUDA side streams. Async GPU decode caps KV splits per attention call (32 to 48 splits on B200) so MLP, MoE routing, and sliding-window layers keep running alongside attention, or switches to adjacent-token batching every (n+1) steps at 4M to 10M contexts to share one HBM KV read across two queries. For CUDA graphs, engines either unroll multi-token graphs, isolate async attention in separate graphs, or defer late-layer launches into the next token graph. Does not speed up sequence-parallel prefill."
 ---
@@ -52,7 +52,7 @@ Because the runner now has an entire 50-layer pass of breathing room instead of 
 2. **Adjacent-token read sharing**: If the lookup is huge, wait one token and look up two consecutive queries in a single pass. You haul the heavy KV binders off memory once for two tokens instead of twice.
 3. **CPU vector search with constant GPU memory**: Keep the massive 10M-token history in cheap host CPU RAM inside a fast HNSW graph index, while the GPU holds only a tiny 512-token local window and prompt prefix. The CPU searches host RAM and sends back a tiny answer vector over PCIe while the GPU finishes the other 46 layers.
 
-On a 12B-parameter MoE trained across 3.5 trillion tokens, that one-token delay costs **0.3 percentage points** on average accuracy. In exchange, GPU attention memory freezes at **1.1 megabytes** even at **10 million tokens**, and attention's wait time on the critical path drops by **52x to 124x**.
+On a 12B-parameter MoE trained across 3.5 trillion tokens, that one-token delay costs **0.3 percentage points** on average accuracy. In exchange, the sparse CPU-offload benchmark uses about **1.1 MB of GPU attention memory per layer per sequence** up to **10 million tokens**. Attention’s contribution to the critical path fell below the 12.5 μs measurement floor, so **52x to 124x** are lower bounds for that component, not full decode speedups.
 :::
 
 :::interactive concept
@@ -222,7 +222,7 @@ Wait: what about CUDA Graphs? Because CUDA Graphs cannot span streams across gra
 
 The sharpest systems result comes from splitting the KV cache across the PCIe 5.0 bus by token position rather than LRU eviction:
 
-1. **Pinned on GPU HBM**: Attention sink prefix + 512-token sliding-window suffix (`1.1 MB` constant per sequence across all async layers). Computed densely in one combined GPU call.
+1. **Pinned on GPU HBM**: Attention sink prefix + 512-token sliding-window suffix (about `1.1 MB` of GPU attention memory per async layer per sequence in the reported benchmark). Computed densely in one combined GPU call.
 2. **Offloaded to Host DDR5**: Everything between the prefix and the sliding window, stored as **FP16** keys and values indexed by a parallelized **HNSW** graph (`degree = 128`, `efConstruction = 2000`, `efSearch = 256`, inner-product similarity, `top-k = 64` retrieved tokens computed in **FP32** on CPU).
 
 Why keep a 512-token sliding window on GPU? Two reasons. First, local syntax and short-range dependencies need exact dense attention. Second, tokens inside the sliding window give the host CPU a 512-token buffer to asynchronously stream and insert newly generated KV vectors into the HNSW graph long before they age out into the sparse tier.
@@ -306,7 +306,7 @@ Deploying Async Attention shifts bottlenecks rather than deleting FLOPs. Three i
 2. **Only async the expensive, non-local layers.** Shifting all 50 layers introduces unnecessary multi-hop delay. Keep 512-token sliding-window attention (SWA) synchronous on GPU (where KV fits in L2/SRAM anyway) and shift only periodic global-attention layers (every 10th layer, e.g., 10, 20, 30, 40) that touch multi-megabyte or CPU-offloaded contexts.
 3. **Never confuse prefill speedup with decode speedup.** Token-shifting ($n=1, m=0$) does zero work to accelerate prefill or HNSW index construction. At 10M tokens, building the CPU HNSW index (`degree=128`, `efConstruction=2000`) becomes a prefill/ingestion cost that must be amortized across multi-turn agent sessions, long-lived repository caches, or disaggregated prefill workers.
 
-For teams building long-horizon coding agents and 1M+ token RAG pipelines on memory-constrained GPUs, the calculus is clean: keeping 10M tokens of KV cache pinned in HBM costs multiple extra GPUs, whereas shifting four global layers by one token lets a dual-socket host CPU carry the entire 39 GB archive for 0.3 percentage points of accuracy and 1.1 MB of GPU memory.
+For teams building long-horizon coding agents and 1M+ token RAG pipelines on memory-constrained GPUs, the calculus is clean: keeping 10M tokens of KV cache pinned in HBM costs multiple extra GPUs, whereas shifting four global layers by one token lets a dual-socket host CPU carry the entire 39 GB archive with a 0.3-percentage-point average accuracy difference and about 1.1 MB of GPU attention memory per async layer per sequence. That figure excludes the host KV cache and index and does not represent total model GPU memory.
 :::
 
 ---

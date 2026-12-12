@@ -11,7 +11,7 @@ techTree:
   prerequisites: ["gpt-6-astra-critical-exploitbench", "claude-fable-5-2-mythos-architecture-benchmarks", "gemini-4-family-argon-carbon-hydrogen-neon-architecture-benchmarks"]
 faq:
   - question: "What is GPT-6.3 Astra and what changed from GPT-6.2 Astra?"
-    answer: "GPT-6.3 Astra (model ID gpt-6.3-astra, shipped December 11, 2026) is OpenAI's flagship multimodal reasoning model with a 1,050,000-token context window (922K max input, 128K max output). Over GPT-6.2 Astra, it adds native audio and video understanding, a 24-hour Persistent Mode in Codex and the Responses API, 25% faster serving across standard and fast tiers, 3x subscription usage limits, and a jump on the Artificial Analysis Intelligence Index from 62 to 64 while raising Chrome renderer exploit success from 60% to 90%."
+    answer: "GPT-6.3 Astra (model ID gpt-6.3-astra, shipped December 11, 2026) is OpenAI's flagship multimodal reasoning model with a 1,050,000-token context window (922K max input, 128K max output). Over GPT-6.2 Astra, it adds direct audio input and video-file analysis through the Responses API, a 24-hour Persistent Mode in Codex and the Responses API, 25% faster serving across standard and fast tiers, 3x subscription usage limits, and a jump on the Artificial Analysis Intelligence Index from 62 to 64 while raising Chrome renderer exploit success from 60% to 90%."
   - question: "Why does GPT-6.3 Astra cost 4.33x less per task than Claude Fable 5.2 at identical $8/$40 list pricing?"
     answer: "Both models share an $8.00 input / $40.00 output per million token base rate (under 272K input for Astra). On the Artificial Analysis Intelligence Index v5.0.2 at maximum effort, however, Claude Fable 5.2 consumes 273,776 output tokens per task ($26.54/task) to score 64.77 (65), whereas GPT-6.3 Astra emits 44,600 output tokens per task ($6.13/task) to score 64.0. Astra uses 6.14x fewer output tokens, saving $20.41 per task for a 0.77-point gap."
   - question: "How does GPT-6.3 Astra's 272K context pricing cliff work in production?"
@@ -40,16 +40,16 @@ IDENTICAL STICKER PRICE ($8 IN / $40 OUT), TOTALLY DIFFERENT INVOICES
 
   THE HIDDEN TRAP ON ASTRA (THE 272K CONTEXT CLIFF):
     Input <= 272,000 tokens:   $8 / $40 per 1M tokens   (Standard Rate)
-    Input >= 272,001 tokens:  $16 / $60 per 1M tokens   (Full Request Doubles!)
+    Input >= 272,001 tokens:  $16 / $60 per 1M tokens   (Input rate doubles; output rate rises 50%)
 ```
 
 Three core upgrades define this release:
 
 1. **Persistent Mode (24-Hour Autonomous Loops):** Inside Codex and the Responses API, clicking the infinity toggle (`∞`) drops fixed request timeouts. Astra writes code, runs compilers, reads failures, watches its own output, and loops for up to 24 hours until tests pass.
-2. **Native Audio and Video Streams:** Earlier Astra versions relied on stitched frame snapshots or external audio transcribers. GPT-6.3 Astra ingests audio and video streams natively, reading tone, background noise, and motion across frames directly.
+2. **Audio Input and Video-File Analysis:** GPT-6.3 Astra accepts audio input. For recorded video, the Responses API uses [`video_read`](https://developers.openai.com/api/docs/guides/tools-video-understanding) to request frames and audio from selected time ranges. It does not take a continuous video stream through that workflow.
 3. **25% Faster Serving and 3x ChatGPT Caps:** OpenAI sped up inference by 25% over GPT-6.2 Astra and tripled usage caps on Plus, Pro, and Business plans.
 
-The catch for API engineers sits right at token **272,001**. Cross 272K input tokens by even a single word, and Astra doubles your entire request's input rate from \$8 to \$16 per million tokens and lifts output from \$40 to \$60. Smart routers keep Astra below 272K for surgical coding, and hand massive uncached contexts or legal/finance work to Claude Fable 5.2 or Gemini 4 Neon.
+The catch for API engineers sits right at token **272,001**. Cross 272K input tokens by even one token, and Astra doubles your entire request's input rate from \$8 to \$16 per million tokens and lifts output from \$40 to \$60. Smart routers keep Astra below 272K for surgical coding, and hand massive uncached contexts or legal/finance work to Claude Fable 5.2 or Gemini 4 Neon.
 :::
 
 :::interactive concept
@@ -59,7 +59,7 @@ The catch for API engineers sits right at token **272,001**. Cross 272K input to
     {
       "label": "Stage 01: Context Gate",
       "title": "Token Count Audit & 272K Pricing Boundary",
-      "content": "Before dispatch, the gateway sums text, image tiles, and native audio (~1,200 tokens/min) or video frames against the 1,050,000 context window. Requests at or below 272,000 input tokens lock in $8.00 input ($0.40 cached) and $40.00 output per million tokens; 272,001+ tokens reprice the entire request to $16.00 input ($0.80 cached) and $60.00 output.",
+      "content": "Track text and multimodal context usage separately from billing estimates. Direct audio uses about 600 context tokens per minute but bills about 1,200 input tokens per minute. Video tool usage depends on the frames and audio requested. Requests at or below 272,000 input tokens lock in $8.00 input ($0.40 cached) and $40.00 output per million tokens; 272,001+ tokens reprice the entire request to $16.00 input ($0.80 cached) and $60.00 output.",
       "icon": "Layers"
     },
     {
@@ -89,7 +89,7 @@ The catch for API engineers sits right at token **272,001**. Cross 272K input to
 
 ## Release Architecture and Specification Baseline
 
-OpenAI shipped **GPT-6.3 Astra** (`gpt-6.3-astra`, canonical snapshot `openai/gpt-6.3-astra-20261211`) on December 11, 2026. Rather than widening context limits beyond GPT-6.2 Astra, OpenAI kept the **1,050,000-token** context window (**922,000 max input**, **128,000 max output**), tightened internal chain-of-thought token consumption, raised serving speed by **25%**, and integrated native audio and video encoders alongside **Persistent Mode**.
+OpenAI shipped **GPT-6.3 Astra** (`gpt-6.3-astra`, canonical snapshot `openai/gpt-6.3-astra-20261211`) on December 11, 2026. Rather than widening context limits beyond GPT-6.2 Astra, OpenAI kept the **1,050,000-token** context window (**922,000 max input**, **128,000 max output**), tightened internal chain-of-thought token consumption, raised serving speed by **25%**, and added direct audio input and tool-based video analysis alongside **Persistent Mode**.
 
 Reasoning is **mandatory** on `gpt-6.3-astra` and cannot be disabled to zero thinking tokens. Developers control compute allocation through five discrete effort levels (`low`, `medium`, `high`, `xhigh`, `max`, defaulting to `medium`), or drop request-level caps entirely under Persistent Mode in Codex and the Responses API beta.
 
@@ -97,7 +97,7 @@ Reasoning is **mandatory** on `gpt-6.3-astra` and cannot be disabled to zero thi
 | :--- | :--- | :--- | :--- |
 | **Total Context Window** | 1,050,000 tokens | 1,000,000 tokens | 1,048,576 tokens |
 | **Max Output Horizon** | 128,000 tokens | 128,000 tokens | 65,536 to 128,000 (task-dependent) |
-| **Input Modalities** | Text, Image, File, Audio, Video | Text, Image, File | Text, Image, File, Audio, Video |
+| **Input Modalities** | Text, Image, File, Audio; video via `video_read` | Text, Image, File | Text, Image, File, Audio, Video |
 | **Reasoning Control** | Mandatory (`low` to `max`, default `medium`) + Persistent | Adaptive only (`low` to `max`, default `high`) | Mandatory (`low` to `xhigh`, default `medium`) |
 | **Base Input / Output ($/M)** | \$8.00 / \$40.00 (<= 272K input) | \$8.00 / \$40.00 (flat to 1M) | \$3.00 / \$15.00 (flat to 1.05M) |
 | **> 272K Input Cliff ($/M)** | **\$16.00 / \$60.00** (whole request) | None (\$8.00 / \$40.00) | None (\$3.00 / \$15.00) |
@@ -137,9 +137,9 @@ Solving for both OpenAI cache retention windows:
 - **30-minute TTL ($P_w = \$10.00/\text{M}$):** $N^* = \frac{2.00}{7.60} = \mathbf{0.263}$ hits. **One single cache hit** makes 30-minute caching profitable ($\$10.40$ vs $\$16.00$, a **35.0% savings**).
 - **12-hour TTL ($P_w = \$20.00/\text{M}$):** $N^* = \frac{12.00}{7.60} = \mathbf{1.579}$ hits. Two hits over the 12-hour window clear break-even ($\$20.80$ vs $\$24.00$, saving **13.3%**). For a 24-hour Persistent Mode task that sleeps intermittently on external CI builds or user approvals, refreshing a 12-hour cache once mid-run beats cold-reloading 200K repository tokens repeatedly.
 
-### 3. Native Audio and Video Cost Accounting
+### 3. Audio and Video Cost Accounting
 
-GPT-6.3 Astra accepts native `input_audio` and video streams through the Responses API. Under OpenAI's standard audio tokenization guidance (**~1,200 input tokens per minute** of audio), a 60-minute recorded architecture meeting or incident call maps to **$72{,}000$ input tokens**.
+GPT-6.3 Astra accepts direct audio input. For an hour of audio processed in full, [OpenAI's pricing guidance](https://developers.openai.com/api/docs/pricing) estimates about **36,000 context tokens** and **72,000 billable input tokens**. These figures are different because the billed count includes the audio multiplier.
 
 At standard rates (assuming 4,000 summary/action output tokens):
 - **Standard sync (`1.0x`):** $(0.072 \times \$8) + (0.004 \times \$40) = \$0.576 + \$0.160 = \mathbf{\$0.736}$ per hour of audio.
@@ -147,7 +147,7 @@ At standard rates (assuming 4,000 summary/action output tokens):
 - **8-hour Background (`0.6x`):** $\mathbf{\$0.442}$ per hour.
 - **Batch API (`0.5x`):** $\mathbf{\$0.368}$ per hour.
 
-Notice the architecture implication: raw audio ingestion costs **$0.576/hour** (`0.072 * $8`) under 272K, yet an 8-hour recording (`576,000` audio tokens) trips the **272K cliff**, doubling audio ingestion to **$1.152/hour** (`$16/M`) unless chunked into <3.7-hour segments.
+These examples assume short-context text output and uncached audio. Do not use the billable audio token count as context occupancy. For [recorded video](https://developers.openai.com/api/docs/guides/tools-video-understanding), estimate cost from the frames and audio that `video_read` actually requests, not just the recording’s duration.
 
 ## Solving the Benchmarks: Effort Curves vs. Cost-Per-Task
 
@@ -299,7 +299,7 @@ The December 11, 2026 **GPT-6.3 Astra System Card** maps capabilities onto OpenA
 
 1. **Default `gpt-6.3-astra` to `medium` (57.2) for daily agent loops and `max` (64.0) for hard debugging, never `low` (43.2).** Astra's `low` tier sacrifices 14 index points for modest dollar savings compared to routing simple subtasks to Gemini 4 Neon (`$3/$15`) or Gemini 4 Hydrogen.
 2. **Treat `272,000` input tokens as a hard compaction wall.** Configure your context manager to trigger deterministic history summarization or file pruning at `250,000` input tokens. If a workload genuinely requires 400K to 900K uncached tokens per turn, benchmark **Claude Fable 5.2** (flat `$8/$40`, `$0.20` cache read) or **Gemini 4 Neon** (flat `$3/$15`) before letting Astra double your input bill.
-3. **Always turn on 30-minute prompt caching for agent loops.** With break-even at `0.263` cache hits, any two-turn conversation or tool-calling sequence saves money immediately on `gpt-6.3-astra`.
+3. **Use 30-minute prompt caching when the prefix is likely to repeat.** Under the example’s assumptions, one actual hit on the same prefix within the retention window clears break-even. A second turn alone does not guarantee a hit.
 4. **Use Astra where token conciseness compounds.** On complex terminal migrations (Vals Code Migration 89.6%, Terminal-Bench 4.1 67.3% at `$4.40/task`) and long-running scientific tool loops (TB-Science 0.1 78.9% at `$10.28/task`), Astra's 6.14x output-token advantage over Claude Fable 5.2 turns identical `$8/$40` list rates into a 4x lower production bill.
 
 The open architectural question for 2027 infrastructure teams is no longer which model tops a single leaderboard by 0.8 points, but whether your agent runtime tracks marginal cost-per-solved-ticket across context cliffs, cache TTLs, and per-domain effort curves automatically.
@@ -308,7 +308,7 @@ The open architectural question for 2027 infrastructure teams is no longer which
 ---
 
 ### Sources
-- OpenAI GPT-6.3 Astra Official Announcement & API Docs: [openai.com](https://openai.com)
+- OpenAI: [GPT-6.3 Astra model and text rates](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [API pricing](https://developers.openai.com/api/docs/pricing), [video understanding](https://developers.openai.com/api/docs/guides/tools-video-understanding), [persistent reasoning](https://developers.openai.com/api/docs/guides/persistent-reasoning)
 - OpenAI GPT-6.3 Astra System Card (Preparedness & FGF Tiers): [openai.com](https://openai.com)
 - OpenRouter Live Model Specification (`openai/gpt-6.3-astra-20261211`): [openrouter.ai/openai/gpt-6.3-astra](https://openrouter.ai/openai/gpt-6.3-astra)
 - Artificial Analysis Intelligence Index v5.0.2 & Token Economics: [artificialanalysis.ai](https://artificialanalysis.ai)

@@ -1,5 +1,5 @@
 ---
-title: "TriAttention: How Three-Tiered QK Tile Routing Cuts Long-Context Inference Latency by 7.88x"
+title: "TriAttention: Three-Tier QK Tile Routing for Faster LLM Inference"
 date: "2026-11-30"
 description: "TriAttention (arXiv:2611.07256) unifies sparsity and mixed-precision quantization inside a single fused attention kernel. Each QK tile gets assigned to skip, 4-bit, or 8-bit execution via two compact diagonal-distance boundaries, and the quantized KV tensors carry through to decode as a compressed cache."
 tags: ["LLM Inference", "Attention Optimization", "CUDA Kernels", "KV Cache", "Quantization", "Long Context"]
@@ -32,7 +32,7 @@ A smarter librarian notices three categories: shelves that definitely have no re
 
 That is precisely what TriAttention does inside a large language model's attention mechanism. When a model processes a long document, it computes a score between every pair of words to decide "how much should word A pay attention to word B?" TriAttention sorts those pairs into three buckets: ignore, quick-and-rough (4-bit), or careful (8-bit). The sorting decision is made once, stored as just two numbers per attention head, and then a custom GPU kernel blasts through each bucket using the right tool.
 
-The payoff: on a model handling 32,000 tokens, end-to-end generation runs 7.88 times faster than the standard PyTorch path, and 2.65 times faster than a well-optimized half-precision baseline, with no measurable quality loss on long-context question-answering tasks.
+On H100 NVL, TriAttention delivered 7.88x the generation throughput of Torch attention and 1.42x that of BF16 in the same 8K-prompt run. In a separate A100 run with a 128K prompt, it delivered 2.65x BF16 throughput. The runs used different hardware, batch sizes, and output lengths.
 
 The two numbers that do the bucketing are called diagonal-distance boundaries. They draw two lines across the grid of word-pair scores. Pairs near the diagonal (the "current word talking to its neighbors") get 8-bit treatment. Pairs further out get 4-bit. Pairs beyond the outer boundary get dropped entirely. Because lines are lines, you only need two numbers to define them, no matter how long the context is.
 :::
@@ -158,15 +158,15 @@ That is a 3.9x reduction in KV bandwidth per decode step, before accounting for 
 
 ## Benchmark Results
 
-| Metric | PyTorch Attn | BF16 FlashAttn-2 | TriAttention |
-|---|---|---|---|
-| End-to-end gen latency (Llama-3.2-3B, 32K ctx, 256 output tokens) | Baseline | 1.00x | **7.88x faster** |
-| vs BF16 fused baseline speedup | n/a | 1.00x | **2.65x faster** |
-| LooGLE long-context QA accuracy | 100% | 100% | 98.7% |
-| KV cache HBM footprint | BF16 | BF16 | ~40% of BF16 |
-| Policy storage per head | O(n) mask | O(n) mask | 2 int32s |
+The [paper’s benchmark appendix](https://arxiv.org/html/2611.07256v1) reports these complete-request throughput measurements for Llama-3.2-3B-Instruct:
 
-The 1.3% accuracy gap on LooGLE is consistent with per-head calibration: heads with high $\alpha$ boundaries (meaning most tiles are INT8) show no degradation, while heads with aggressive INT4 regions on dense-attention tasks show slight rounding-error accumulation. The offline calibrator catches this and assigns wider $\alpha$ boundaries to those heads automatically.
+| GPU | Input / output tokens | Batch | TriAttention | Comparator | Throughput ratio |
+|---|---:|---:|---:|---:|---:|
+| H100 NVL | 8,192 / 128 | 4 | 318.36 tok/s | Torch: 40.42 tok/s | **7.88x** |
+| H100 NVL | 8,192 / 128 | 4 | 318.36 tok/s | BF16: 223.61 tok/s | **1.42x** |
+| A100-SXM4-40GB | 128K / 1,024 | 1 | 42.95 tok/s | BF16: 16.19 tok/s | **2.65x** |
+
+These ratios describe throughput under the listed settings, not a general latency reduction.
 
 ## Comparison to Related Methods
 
