@@ -1,3 +1,7 @@
+<img src=".github/project-cover.svg" width="100%" alt="Abrar Akhunji · Engineering projects, writing and Inference Weather.">
+
+[Live portfolio](https://abrarakhunji.com/) · [Source](src/) · [Deployment](DEPLOY.md)
+
 # Abrar Akhunji — Portfolio & Inference Weather
 
 The production site at [abrarakhunji.com](https://abrarakhunji.com): a portfolio, a daily-ish engineering blog, and a hire page for AI/ML and full-stack work.
