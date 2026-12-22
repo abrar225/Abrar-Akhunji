@@ -1,4 +1,4 @@
-import { useParams, Link, Navigate, useSearchParams } from 'react-router-dom';
+import { useParams, Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   getBlogBySlug,
@@ -19,8 +19,9 @@ import MessageScroller from '../components/blog/MessageScroller';
 import CodeCopyButtons from '../components/blog/CodeCopyButtons';
 import { BlogPostActions } from '../components/blog/BlogPostActions';
 import { extractSourcesFromMarkdown } from '../components/agents/Citations';
-import BlogSkyHeader from '../patchbay/BlogSkyHeader';
-import { ArrowLeft, ArrowUpRight, Share2, Check, Bookmark } from 'lucide-react';
+import { ReportFigure } from '../components/station/ArticleTools';
+import Newsletter from '../components/station/Newsletter';
+import { ArrowLeft, ArrowUpRight, Share2, Check, Bookmark, Moon, Sun, Headphones } from 'lucide-react';
 
 function readBookmarks() {
   try {
@@ -79,26 +80,39 @@ function LoadError({ error, onRetry }) {
   );
 }
 
-export default function BlogPost({ sky, onRouteReady }) {
+export default function BlogPost({ sky, onRouteReady, initialPost }) {
   const { slug } = useParams();
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const archive = /^\/blog\/(?:\?|$)/.test(state?.archive) ? state.archive : null;
   const meta = getBlogBySlug(slug);
-  const [post, setPost] = useState(null);
+  const preloaded = initialPost?.slug === slug ? initialPost : null;
+  const [post, setPost] = useState(preloaded);
   const [loadError, setLoadError] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get('mode') === 'dev' ? 'dev' : 'eli5';
   const setMode = next => {
     const params = new URLSearchParams(searchParams);
     if (next === 'dev') params.set('mode', 'dev'); else params.delete('mode');
-    setSearchParams(params, { replace: true, preventScrollReset: true });
+    setSearchParams(params, { replace: true, preventScrollReset: true, state });
   };
   const [bookmarked, setBookmarked] = useState(() => readBookmarks().includes(meta?.slug));
   const [shareState, setShareState] = useState('idle');
+  const [theme,setTheme] = useState(()=>{
+    try { return localStorage.getItem('iw-paper'); } catch { return null; }
+  });
+  const night = theme ? theme === 'night' : ['moonlight','rainy-night'].includes(sky.scene);
+  function switchPaper() {
+    const next = night ? 'day' : 'night';
+    setTheme(next);
+    try { localStorage.setItem('iw-paper',next); } catch { /* current visit only */ }
+  }
   const contentRef = useRef(null);
   const shareTimer = useRef(null);
 
   // Load only this post's markdown.
   useEffect(() => {
-    if (!meta) return undefined;
+    if (!meta || preloaded) return undefined;
     let cancelled = false;
     setPost(null);
     setLoadError(null);
@@ -112,7 +126,7 @@ export default function BlogPost({ sky, onRouteReady }) {
       });
 
     return () => { cancelled = true; };
-  }, [meta]);
+  }, [meta, preloaded]);
 
   useLayoutEffect(() => {
     if (!meta || loadError) onRouteReady?.(true);
@@ -136,15 +150,10 @@ export default function BlogPost({ sky, onRouteReady }) {
 
   const renderedContent = useMemo(() => {
     if (!post) return [];
+    const sectionHtml = text => safeMarkdown(text.replace(/^\s*\*Written by Abrar Akhunji\*\s*\n/i, ''));
     return post.sections.map((section, i) => {
-      if (section.type === 'neutral') {
-        return { type: 'html', html: safeMarkdown(section.content), key: `neutral-${i}` };
-      }
-      if (section.type === 'eli5' && mode === 'eli5') {
-        return { type: 'html', html: safeMarkdown(section.content), key: `eli5-${i}` };
-      }
-      if (section.type === 'dev' && mode === 'dev') {
-        return { type: 'html', html: safeMarkdown(section.content), key: `dev-${i}` };
+      if (section.type === 'neutral' || section.type === mode) {
+        return { type: 'html', html: sectionHtml(section.content), key: `neutral-${i}` };
       }
       if (section.type === 'interactive') {
         return { type: 'interactive', widgetType: section.widgetType, config: section.config, key: `interactive-${i}` };
@@ -152,6 +161,22 @@ export default function BlogPost({ sky, onRouteReady }) {
       return null;
     }).filter(Boolean);
   }, [post, mode]);
+
+  useEffect(()=>{
+    if (!post || !sky.motion || !contentRef.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries=>{
+      for (const entry of entries) if (entry.isIntersecting) {
+        entry.target.classList.add('iw-printed');
+        observer.unobserve(entry.target);
+      }
+    });
+    const nodes = contentRef.current.querySelectorAll('h2, .reader-interactive, .markdown-body img');
+    nodes.forEach(node=>observer.observe(node));
+    return ()=>{
+      observer.disconnect();
+      nodes.forEach(node=>node.classList.remove('iw-printed'));
+    };
+  },[post,mode,sky.motion]);
 
   const sources = useMemo(
     () => (post ? extractSourcesFromMarkdown(post.content) : []),
@@ -275,7 +300,6 @@ export default function BlogPost({ sky, onRouteReady }) {
 
   return (
     <>
-      <ReadingProgress contentRef={contentRef} refreshKey={`${meta.slug}:${mode}:${Boolean(post)}`} />
       <SEO
         title={`${meta.title} | Abrar Akhunji`}
         description={meta.description}
@@ -287,13 +311,25 @@ export default function BlogPost({ sky, onRouteReady }) {
         keywords={meta.tags}
         schema={schemas}
       />
-      <main className="patch-article">
+      <main className="patch-article" data-paper={theme || undefined}>
+      <ReadingProgress contentRef={contentRef} refreshKey={`${meta.slug}:${mode}:${Boolean(post)}`} />
       <article className="editorial-reader">
-        <BlogSkyHeader sky={sky} className="blog-reader-sky">
-        <div className="patch-article-hero">
+        <header className="iw-wrap iw-article-head">
+        <div className="iw-front-sky" aria-hidden="true">
+          <img src="/assets/v5/sky/cloud-bank.webp" alt=""/>
+          <img src="/assets/v5/sky/cloud-puff.webp" alt=""/>
+        </div>
         <div className="reader-toolbar">
-          <Link to="/blog/" className="reader-back"><ArrowLeft size={16} aria-hidden="true" /> {BLOG_NAME}</Link>
+          <Link to={archive || '/blog/'} className="reader-back" data-reader-back={archive ? "" : undefined} onClick={event=>{
+            if (event.defaultPrevented || !archive || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button!==0) return;
+            event.preventDefault();
+            navigate(-1);
+          }}><ArrowLeft size={16} aria-hidden="true" /> <span>{BLOG_NAME}</span></Link>
           <div className="reader-toolbar-actions">
+            <a href="#newsletter" className="iw-subscribe">Subscribe</a>
+            <button type="button" className="reader-icon-button" onClick={switchPaper} aria-label={night?'Use light paper':'Use dark paper'}>
+              {night?<Sun size={17}/>:<Moon size={17}/>}
+            </button>
             <button type="button" onClick={toggleBookmark} aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark this article'} aria-pressed={bookmarked} className="reader-icon-button">
               <Bookmark size={17} fill={bookmarked ? 'currentColor' : 'none'} />
             </button>
@@ -303,22 +339,32 @@ export default function BlogPost({ sky, onRouteReady }) {
           </div>
         </div>
         <span className="sr-only" aria-live="polite">{shareState === 'copied' ? 'Link copied to clipboard' : shareState === 'error' ? 'Could not copy the link' : ''}</span>
-        <div className="reader-header">
-          <div className="reader-tags">{meta.tags.map((tag) => <Link key={tag} to={`/blog/?tag=${encodeURIComponent(tag)}`}>{tag}</Link>)}</div>
-          <h1>{meta.title}</h1>
-          <p className="reader-description">{meta.description}</p>
-          <div className="reader-byline"><span>By {meta.author}</span><time dateTime={meta.date}>{new Date(`${meta.date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</time><span>{meta.readingTime} min read</span></div>
+        <div className="iw-heading">
+          <div>
+            <div className="iw-meta"><time dateTime={meta.date}>{new Date(meta.date+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</time> / {meta.readingTime} min read</div>
+            <h1>{meta.title}</h1>
+            <div className="iw-credit">By {meta.author}
+              <details><summary>Abstract &amp; topics</summary><p>{meta.description}</p>
+                <div className="reader-tags">{meta.tags.map(tag=><Link key={tag} to={'/blog/?tag='+encodeURIComponent(tag)}>{tag}</Link>)}</div>
+              </details>
+            </div>
+          </div>
+          {meta.heroImage && <ReportFigure post={meta} key={meta.slug}/>}
         </div>
-        </div>
-        </BlogSkyHeader>
+        </header>
         <div className="blog-paper">
-        {meta.heroImage && <figure className="reader-hero"><img src={meta.heroImage} alt={meta.title} width="1200" height="675" loading="eager" decoding="async" fetchPriority="high" /></figure>}
         {!post && !loadError && <PostSkeleton />}
         {loadError && <LoadError error={loadError} onRetry={() => window.location.reload()} />}
         {post && <>
           <div className="reader-layout">
             <div className="reader-column">
-              <div className="reader-controls"><WebSpeechPlayer key={`${post.slug}:${mode}`} contentRef={contentRef} motionEnabled={sky.motion} />{hasDualMode && <div className="reader-mode"><span>Choose your reading depth</span><ModeToggle mode={mode} onToggle={setMode} motionEnabled={sky.motion} /></div>}</div>
+              <div className="reader-controls">
+                {hasDualMode && <ModeToggle mode={mode} onToggle={setMode}/>}
+                <details className="iw-listen">
+                  <summary><Headphones size={18}/> Listen</summary>
+                  <WebSpeechPlayer key={post.slug+mode} contentRef={contentRef} motionEnabled={sky.motion} />
+                </details>
+              </div>
               <div ref={contentRef} className="reader-content">
                 {renderedContent.map((section) => section.type === 'html'
                   ? <div key={section.key} className="markdown-body" dangerouslySetInnerHTML={{ __html: section.html }} />
@@ -329,6 +375,7 @@ export default function BlogPost({ sky, onRouteReady }) {
             </div>
             <MessageScroller key={post.slug} contentRef={contentRef} mode={mode} motionEnabled={sky.motion} />
           </div>
+          <Newsletter/>
           <footer className="reader-ending">
             {related.length > 0 && <section className="reader-related"><h2>Related notes</h2><div>{related.map((item) => <Link key={item.slug} to={postPath(item.slug)} data-cursor="Read"><span>{item.date} / {item.readingTime} min</span><h3>{item.title}</h3><ArrowUpRight size={18} aria-hidden="true" /></Link>)}</div></section>}
             {(prevPost || nextPost) && <nav className="reader-next" aria-label="Continue reading">

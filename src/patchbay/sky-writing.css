@@ -1,9 +1,3 @@
-@font-face {
-  font-family: 'Writing Hand';
-  src: url('/assets/build-room/fonts/handwriting.woff2') format('woff2');
-  font-display: swap;
-}
-
 .home-chapter.home-writing {
   overflow: clip;
   padding-block: clamp(3.15rem, 4.85vw, 5.25rem) clamp(3.15rem, 4.2vw, 4.85rem);

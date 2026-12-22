@@ -1,43 +1,136 @@
+/* The standalone landmark also works before React, on 404s and without JS. */
 #portfolio-archive {
+  --rail: #142b4c;
+  --face: #f7fbff;
+  --selection: #dcecf8;
+  --ink: #102c49;
+  --muted: #38556f;
   position: fixed;
-  inset: auto auto max(1rem, env(safe-area-inset-bottom)) 1rem;
-  z-index: 2147483647;
-  color-scheme: dark;
-  font: 500 .875rem/1.4 system-ui, sans-serif;
-  color: #f7f6f1;
+  inset: max(10px,env(safe-area-inset-top)) 12px auto auto;
+  z-index: 120;
+  pointer-events: auto;
+  color: var(--ink);
+  font: 600 14px/1.3 system-ui, sans-serif;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
 }
-#portfolio-archive details {
-  position: relative;
+#portfolio-archive[data-version="1"] { --rail:#2e203d; --selection:#efe6fb; --ink:#2e203d; }
+#portfolio-archive[data-version="2"] { --rail:#17191f; --selection:#d8f6ea; --ink:#141c1b; }
+#portfolio-archive[data-version="3"] { --rail:#252625; --face:#faf9f4; --selection:#ece9df; --ink:#292820; }
+#portfolio-archive[data-version="4"] { --rail:#201d28; --face:#fffaf0; --selection:#e9e7fc; --ink:#201d28; }
+[data-version-slot] { position: relative; z-index: 10; flex: none; width: fit-content; pointer-events:auto; }
+[data-version-slot] > #portfolio-archive { position:relative; inset:auto; }
+#portfolio-archive :is(details,summary,ul,li,a,span,b,small) {
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  text-decoration: none;
+  list-style: none;
 }
-#portfolio-archive summary, #portfolio-archive ul {
-  border: 1px solid #54565d;
-  border-radius: .75rem;
-  background: #17191f;
-  box-shadow: 0 .5rem 1.5rem #0004;
-}
+#portfolio-archive details { position:relative; }
 #portfolio-archive summary {
-  cursor: pointer;
-  padding: .75rem;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  min-height:44px;
+  min-width:44px;
+  padding-inline:14px;
+  gap:7px;
+  cursor:pointer;
+  background:var(--rail);
+  color:var(--face);
+  border-radius:24px;
+  border:1px solid #ffffff66;
+  box-shadow:0 3px 12px #12133122;
+  touch-action:manipulation;
+}
+#portfolio-archive summary::-webkit-details-marker { display:none; }
+#portfolio-archive summary::after {
+  content:'';
+  width:6px;
+  height:6px;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+#portfolio-archive details[open] summary::after { transform:translateY(1px) rotate(225deg); }
+#portfolio-archive summary b {
+  padding:.22em .38em;
+  border-radius:.4em;
+  background:#ffffff26;
+  font:600 11px/1.15 ui-monospace,monospace;
 }
 #portfolio-archive ul {
-  position: absolute;
-  bottom: 100%;
-  width: min(16rem, calc(100vw - 2rem));
-  max-height: 58vh;
-  overflow: auto;
-  list-style: none;
-  margin: 0 0 .4rem;
-  padding: .35rem;
+  position:absolute;
+  top:calc(100% + 7px);
+  right:0;
+  width:min(270px,calc(100vw - 24px));
+  max-height:calc(100vh - 94px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:6px;
+  background:var(--face);
+  border:1px solid #142b4c33;
+  border-radius:16px;
+  box-shadow:0 15px 46px #090c3438;
+  overflow-wrap:anywhere;
 }
-#portfolio-archive a, #portfolio-archive small {
-  display: block;
+#portfolio-archive a { display:grid; gap:3px; padding:10px 12px; border-radius:10px; min-height:48px; }
+#portfolio-archive a:hover, #portfolio-archive a[aria-current] { background:var(--selection); }
+#portfolio-archive a[aria-current] { box-shadow:inset 3px 0 var(--ink); }
+#portfolio-archive small { font:12px/1.4 system-ui,sans-serif; color:var(--muted); }
+#portfolio-archive :focus-visible { outline:2px solid currentColor; outline-offset:-4px; }
+.archive-blog-actions, .mix-blend-normal:has(> [data-version-slot]) { display:flex; align-items:center; gap:8px; }
+header:has(#portfolio-archive[data-version="2"] details[open]) { mix-blend-mode:normal; }
+.site-header:has([data-version-slot]) .header-actions { gap:6px; }
+@media (max-width: 1230px) {
+  .site-header:has([data-version-slot]) .wordmark-caption,
+  .site-header:has([data-version-slot]) .header-resume { display:none; }
+  .site-header:has([data-version-slot]) .desktop-nav { gap:14px; }
 }
-#portfolio-archive a {
-  padding: .55rem .65rem;
-  border-radius: .4rem;
-  color: inherit;
-  text-decoration: none;
+@media (max-width: 980px) {
+  .site-header:has([data-version-slot]) { padding-inline:12px; gap:6px; }
+  .site-header:has([data-version-slot]) .wordmark { font-size:26px; }
+  .site-header:has([data-version-slot]) .header-actions { gap:1px; }
 }
-#portfolio-archive a:hover, #portfolio-archive a[aria-current] { background: #30323a; }
-#portfolio-archive small { color: #c1c4ce; }
-#portfolio-archive :focus-visible { outline: 2px solid #aebcff; outline-offset: -2px; }
+@media (max-width: 980px) and (min-width: 768px), (max-width: 600px) {
+  #portfolio-archive summary { padding-inline:9px; font-size:13px; }
+  #portfolio-archive summary b { padding:0; font-size:13px; background:transparent; }
+  #portfolio-archive summary span { display:none; }
+}
+/* v2/v3 have a title and toolbar sharing the first row of the blog. */
+@media (max-width: 767px) {
+  .pt-28:has(.mb-12 > .flex > div > [data-version-slot]) { padding-top:24px; }
+  .mb-12 > .flex:has(> div > [data-version-slot]) { flex-direction:column-reverse; gap:18px; }
+  .mb-12 > .flex > div:has(> [data-version-slot]) { width:100%; justify-content:flex-end; }
+  .mb-12 > .flex > div:has(> [data-version-slot]) a.hidden[href$="/"] { display:flex; align-items:center; margin:0; }
+}
+@media (max-width: 520px) {
+  .fixed:has([data-version-slot]), header.fixed:has([data-version-slot]) > div.flex.justify-between {
+    padding-inline:10px;
+    gap:6px;
+  }
+  .fixed .flex:has(> [data-version-slot]) { gap:5px; }
+  article .fixed:has([data-version-slot]) > a { min-width:0; font-size:12px; line-height:1.1; }
+  header:has(> [data-version-slot]) > span { display:none; }
+  header:has(> [data-version-slot]) > button { padding-inline:6px; font-size:13px; }
+  .fixed:has([data-version-slot]) > a svg { flex:none; }
+
+}
+@media (prefers-reduced-motion:no-preference) {
+  #portfolio-archive details[open] ul { animation: version-drop .22s ease-out; }
+  @keyframes version-drop { from { opacity:0; transform:translateY(-6px); } }
+}
+
+#archive-sweep {
+  position: fixed;
+  pointer-events: none;
+  inset: 0;
+  z-index: 2147483646;
+  width: 100%;
+  height: 100%;
+}
+#archive-sweep[hidden] { display:none; }

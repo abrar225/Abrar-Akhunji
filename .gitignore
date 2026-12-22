@@ -164,3 +164,6 @@ dist.zip
 .lyzo/memory.db
 .lyzo/memory.db-wal
 .lyzo/memory.db-shm
+
+# Blender intermediate renders
+tools/desk-room/out/

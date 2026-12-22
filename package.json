@@ -24,12 +24,14 @@
     "test:design": "node tests/e2e/design.mjs",
     "test:editorial": "npm run build && node tests/e2e/editorial.mjs",
     "test:polish": "npm run build && node tests/e2e/polish.mjs",
+    "test:station": "node tests/e2e/station.mjs && node tests/e2e/newsletter.mjs",
     "test:workshop": "node tests/e2e/workshop.mjs",
     "github:refresh": "node scripts/fetch-github.mjs",
     "assets:render": "ego-browser nodejs < tools/export-build-room-assets.mjs",
     "assets:optimize": "uv run --with pillow --with fonttools --with brotli python scripts/prepare-room-assets.py && uv run --with pillow python scripts/asset-manifest.py",
     "build:versions": "node scripts/build-versions.mjs",
     "build:release": "node scripts/build-release.mjs",
+    "test:studio": "node tests/e2e/desk-os.mjs && node tests/e2e/studio-apps.mjs && node tests/e2e/studio-sound.mjs",
     "test:versions": "node tests/e2e/versions.mjs"
   },
   "dependencies": {

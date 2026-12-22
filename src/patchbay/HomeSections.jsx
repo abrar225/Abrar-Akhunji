@@ -4,6 +4,6 @@ import HomeWriting from './HomeWriting';
 export default function HomeSections({ motion }) {
   return <>
     <HomeWriting motion={motion} />
-    <HomeAbout />
+    <HomeAbout animated={motion} />
   </>;
 }

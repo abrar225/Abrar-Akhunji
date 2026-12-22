@@ -5,5 +5,4 @@ export const projects = data.projects;
 export const featuredProjects = projects.filter((p) => p.featured);
 export const projectPath = (slug) => `/work/${slug}/`;
 export const findProject = (slug) => projects.find((p) => p.slug === slug);
-export const RESUME = 'https://drive.google.com/file/d/1dV5ukxF-i-9JcWCaxsbQljNwL7Dni8Jc/view?usp=sharing';
-export const EMAIL = 'abrar@abrarakhunji.com';
+export { RESUME, EMAIL } from '../patchbay/chromeContent.js';

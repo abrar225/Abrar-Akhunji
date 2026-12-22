@@ -1,4 +1,4 @@
-.patch-shell[data-sky-scene] {
+.patch-shell[data-sky-scene], .patch-article[data-paper=day], .patch-article[data-paper=night] {
   --home-paper: #edf6fc;
   --home-card: #f7fbff;
   --home-alt: #dcecf8;
@@ -35,7 +35,7 @@
   --home-accent: #254963;
   --home-horizon: #bacddd;
 }
-.patch-shell:is([data-sky-scene='moonlight'], [data-sky-scene='rainy-night']) {
+.patch-shell:is([data-sky-scene='moonlight'], [data-sky-scene='rainy-night']), .patch-article[data-paper=night] {
   --home-paper: #142643;
   --home-card: #1a2f4f;
   --home-alt: #203a5b;

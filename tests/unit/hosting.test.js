@@ -43,8 +43,10 @@ test('security.txt has the required Expires field', () => {
   assert.match(txt, /^Expires: /m);
 });
 
-test('dead API and duplicate static SEO files are gone', () => {
-  assert.equal(fs.existsSync(path.join(root, 'public/api')), false);
+test('public/api contains only the newsletter endpoints and duplicate static SEO files are gone', () => {
+  const apiDir = path.join(root, 'public/api');
+  const apiFiles = fs.existsSync(apiDir) ? fs.readdirSync(apiDir).sort() : [];
+  assert.deepEqual(apiFiles, ['edition.php', 'newsletter.php']);
   assert.equal(fs.existsSync(path.join(root, 'public/llms.txt')), false);
   assert.equal(fs.existsSync(path.join(root, 'public/llms-full.txt')), false);
   assert.equal(fs.existsSync(path.join(root, 'public/sitemap.xml')), false);

@@ -2,16 +2,20 @@
 
 ## The shape of the system
 
-This is a React 19 + Vite 6 single-page application with a **build-time static SEO layer**. There is no application server, database, CMS, or API key in the deployed bundle. The only runtime dependency is static hosting (Hostinger, Apache/LiteSpeed).
+This is a React 19 + Vite 6 single-page application with a **build-time static SEO layer** and two small PHP CLI/HTTP endpoints for the **Inference Weather** newsletter (`public/api/newsletter.php` and CLI-only `public/api/edition.php`, backed by Resend and SQLite). Hosting runs on Hostinger (Apache/LiteSpeed).
 
-The site has three public routes:
+The site includes these public routes:
 
-- `/` — the portfolio, services, experience and latest writing.
-- `/blog/` — Inference Weather index, topic filters and tech tree.
-- `/blog/<slug>/` — a single article with ELI5/Developer modes, interactive widgets, sources and related posts.
-- `/hire/` — commercial landing page for AI/ML, vision, LLM and full-stack work.
+- `/` — the live sky homepage, selected work rail, latest writing, and interactive desk with lazy 3D workstation.
+- `/work/` and `/work/<slug>/` — Three.js project spiral (with still fallback) and individual case studies.
+- `/blog/` — Inference Weather station, 2D article atlas, topic filters, tech tree, and newsletter signup.
+- `/blog/<slug>/` — single article with ELI5/Developer modes, interactive widgets, KaTeX math, sources, and related posts.
+- `/about/` — The Climb timeline, interactive awards/certificates field, skills, and GitHub contribution calendar.
+- `/hire/` — Flight services, scroll-driven process route, engagement options, coverage map, and FAQ.
+- `/contact/` — multi-agent Crew page with prefilled `mailto:` drafts and dual live clocks.
+- `/privacy/` and `/terms/` — legal disclosures and automated agent access policies.
 
-Anything else resolves to the custom 404 page.
+Historical releases v1–v4 are built under `/versions/<slug>/`. Anything else resolves to the custom 404 page.
 
 ## Data flow
 
@@ -66,18 +70,18 @@ Old date-prefixed URLs (`/blog/2026-09-20-slug`) are 301-redirected to the clean
 
 ## Performance budget
 
-- Entry JavaScript: ~200KB minified / ~58KB gzipped.
-- Shared vendor core: ~1.3MB minified / ~309KB gzipped.
-- KaTeX, Recharts and markdown renderers are lazy chunks.
-- All 57 post bodies are lazy chunks.
+- Entry JavaScript: ~245KB minified / ~66KB gzipped; CSS: ~245KB minified / ~53KB gzipped.
+- Shared vendor core: ~317KB minified / ~99KB gzipped.
+- Three.js (`~549KB`), Recharts (`~378KB`), KaTeX (`~255KB`), markdown renderers, and `DeskStudio` (`~64KB`) are lazy chunks.
+- All 97 post bodies are lazy chunks.
 - The entry HTML is not cached; hashed assets are cached for one year.
 
-Further gains would come from self-hosting font subsets, generating responsive image variants, and replacing the hand-written prerender shell with a full SSG. Those are deliberate follow-ups, not hidden assumptions.
+Further gains would come from reducing CSS footprint and splitting Motion off the homepage desk if needed.
 
 ## Security
 
-- No secrets in the client or repository. `.env` is ignored and unused by the build.
-- No public PHP proxy or LLM endpoint is deployed.
+- No secrets in the client bundle or repository. `.env` is ignored and unused by the client build.
+- `public/api/newsletter.php` uses POST-based confirmation (so link previews cannot subscribe users), HMAC-SHA256 rate limiting, and a strict CSP; `public/api/edition.php` is CLI-only and reconciles broadcast drafts against Resend.
 - `public/.htaccess` sets HSTS, nosniff, referrer policy, permissions policy, frame protection, blocks dotfiles and dot-scoped archives, and adds a custom 404.
 - Markdown is validated at build time against raw `<script>`, `<iframe>`, inline event handlers and `javascript:` URLs.
 

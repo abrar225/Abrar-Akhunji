@@ -1,3 +1,4 @@
+import { build } from 'vite';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { access, cp, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -19,7 +20,7 @@ if (versions.length < 2 || new Set(versions.map(entry => entry.slug)).size !== v
 }
 
 const fingerprint = createHash('sha256');
-for (const path of ['versions/manifest.json', 'versions/archive.css', 'versions/archive.js', 'scripts/build-versions.mjs']) {
+for (const path of ['versions/manifest.json', 'versions/archive.css', 'versions/archive.js', 'versions/disclosure.js', 'src/patchbay/cloudWipe.js', 'scripts/build-versions.mjs']) {
   fingerprint.update(await readFile(join(root, path)));
 }
 const buildKey = fingerprint.digest('hex');
@@ -73,7 +74,7 @@ function archiveMarkup(entry) {
   const links = versions.toReversed().map(({ version, slug, name, date, current }) =>
     `<li><a href="${current ? '/' : `/versions/${slug}/`}"${slug === entry.slug ? ' aria-current="true"' : ''}>v${version} · ${escape(name)}<small>${date.slice(0, 4)} · ${current ? 'Current' : 'Archived'}</small></a></li>`
   ).join('');
-  return `<nav id="portfolio-archive" aria-label="Portfolio versions"><details><summary>Versions · v${entry.version} archived</summary><ul>${links}</ul></details></nav>`;
+  return `<nav id="portfolio-archive" data-version="${entry.version}" aria-label="Portfolio versions" data-lenis-prevent><details class="version-switcher"><summary aria-label="Versions, viewing v${entry.version}"><span>Versions</span><b>v${entry.version}</b></summary><ul>${links}</ul></details></nav>`;
 }
 
 async function writeTerminalBlogIndexes(directory, historicalLibrary) {
@@ -226,6 +227,34 @@ export async function getBlogBySlug(slug) {
     await edit(directory, 'vite.config.js', source => source.replace(/  build: \{[\s\S]*?\n  \}\n/, ''));
   }
 
+  // Give the same persistent menu a real home in each historical toolbar.
+  // Only the temporary checkout is adapted. Each page still has the standalone
+  // disclosure when its React toolbar isn't mounted (including errors and 404s).
+  const slot = '<div data-version-slot="" />';
+  if (buildRoom) {
+    await edit(directory, 'src/components/site/SiteHeader.jsx', source =>
+      source.replace("import VersionSwitcher from './VersionSwitcher';", '')
+        .replace('<VersionSwitcher/>', '<div data-version-slot="" onClickCapture={() => setOpen(false)} />'));
+    await edit(directory, 'src/agents/Showcase.jsx', source =>
+      source.replace('<button onClick={toggleTheme}', slot + '<button onClick={toggleTheme}'));
+  } else {
+    await edit(directory, homePath, source =>
+      source.replace('<ThemeToggle ', slot + '<ThemeToggle '));
+    if (slug !== 'serif') {
+      await edit(directory, 'src/pages/BlogList.jsx', source =>
+        slug === 'halide'
+          ? source.replace('<ThemeToggle ', slot + '<ThemeToggle ')
+          : source.replace('<Magnetic strength={0.2}>', '<div className="archive-blog-actions">' + slot + '<Magnetic strength={0.2}>')
+            .replace('</Magnetic>', '</Magnetic></div>'));
+      await edit(directory, 'src/pages/BlogPost.jsx', source =>
+        source.replace('<div className="flex items-center gap-3">', '<div className="flex items-center gap-3">' + slot));
+    }
+    if (slug === 'halide') {
+      await edit(directory, 'src/pages/Hire.jsx', source =>
+        source.replace('<ThemeToggle ', slot + '<ThemeToggle '));
+    }
+  }
+
   // Scope legacy hardcoded public URLs. Vite handles imported assets and BASE_URL.
   const env = { PATH: process.env.PATH, HOME: workspace, CI: 'true', npm_config_cache: process.env.npm_config_cache || join(tmpdir(), 'portfolio-npm-cache') };
   if (slug === 'halide' || buildRoom) {
@@ -257,14 +286,14 @@ export async function getBlogBySlug(slug) {
 
   const built = join(directory, 'dist');
   for (const asset of await files(built)) {
-    if (/(?:^|\/)(?:\.[^/]+|CNAME|robots\.txt|sitemap\.(?:xml|xsl)|llms[^/]*\.txt)$|\.(?:php\d*|phtml|cgi|pl|asp|aspx|sh|sql|env|zip|htaccess)$/i.test(asset)) {
+    if (asset.includes('/certificates/') || asset.endsWith('.pdf') || /(?:^|\/)(?:\.[^/]+|CNAME|robots\.txt|sitemap\.(?:xml|xsl)|llms[^/]*\.txt)$|\.(?:php\d*|phtml|cgi|pl|asp|aspx|sh|sql|env|zip|htaccess)$/i.test(asset)) {
       await rm(asset);
     }
   }
   const versionSite = join(site, slug);
   await cp(built, versionSite, { recursive: true });
   const [stylesheet, script] = await Promise.all(['css', 'js'].map(async extension => {
-    const content = await readFile(join(root, 'versions', `archive.${extension}`));
+    const content = extension === 'js' ? archiveScript : await readFile(join(root, 'versions/archive.css'));
     const revision = createHash('sha256').update(content).digest('hex').slice(0, 12);
     const name = `archive-${revision}.${extension}`;
     await writeFile(join(versionSite, name), content);
@@ -307,11 +336,25 @@ export async function getBlogBySlug(slug) {
   await writeFile(join(versionSite, '.htaccess'), `ErrorDocument 404 ${prefix}404.html\n<IfModule mod_headers.c>\n  Header always set X-Robots-Tag "noindex, nofollow"\n  Header always set Content-Security-Policy "${policy}"\n</IfModule>\n`);
 }
 
+// One small self-contained script works under every archive's self-only CSP.
+const archiveBundle = await build({
+  configFile: false, publicDir: false, logLevel: 'error',
+  build: { write: false, lib: { entry: join(root, 'versions/archive.js'), formats: ['iife'], name: 'ArchiveNav' } },
+});
+const archiveOutput = Array.isArray(archiveBundle) ? archiveBundle[0] : archiveBundle;
+const archiveScript = archiveOutput.output[0].code;
+
 await mkdir(join(root, 'dist'), { recursive: true });
 const workspace = await mkdtemp(join(tmpdir(), 'portfolio-versions-'));
 const stage = await mkdtemp(join(root, 'dist/.versions-'));
 try {
-  for (const entry of archives) await buildVersion(entry, workspace, stage);
+  for (const entry of archives) {
+    // The output is in stage. Release each scratch checkout and its dependencies
+    // before unpacking the next archive on machines with limited free space.
+    const scratch = await mkdtemp(join(workspace, 'build-'));
+    await buildVersion(entry, scratch, stage);
+    await rm(scratch, { recursive: true, force: true });
+  }
   await writeFile(join(stage, '.build-key'), buildKey);
   await rm(output, { recursive: true, force: true });
   await rename(stage, output);

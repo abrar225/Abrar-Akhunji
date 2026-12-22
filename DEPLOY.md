@@ -116,3 +116,16 @@ To roll back, restore that directory's contents to `public_html/`. The generated
 - The PHP proxy (`public/api/`), `gen-php-config.mjs`, the terminal UI and the FreeLLM key are gone.
 - If `.env` still contains `FREELLM_*` keys, rotate them in the provider dashboard and delete the file. The build no longer reads it.
 - The old Hostinger/GitHub Pages dual deploy is gone; Hostinger is the only target.
+
+## Inference Weather email
+
+Use PHP 8.1+ with PDO SQLite, SimpleXML and cURL on the production host. Keep the public RSS feed at /feed.xml. The job reads newsletter.xml and newsletter-template.html from disk.
+
+1. The verified domain is abrarakhunji.com. The default Inference Weather segment is 0540aa29-4146-4ed1-8d5c-b18f9a82f347. Disable open and click tracking. Use a dedicated Resend workspace for the newsletter so global unsubscribes remain isolated. Use the verified sender and provide the actual public postal address in the private configuration for the email footer.
+2. Beside public_html create a persistent inference-weather directory with mode 700, writable by the site PHP user. Store config.php there with mode 600. Use a server-only Resend key with contacts, emails and broadcast access. Never put it in Vite or the deployment directory.
+
+    <?php return ['key' => 'REPLACE_ON_SERVER', 'mailing_address' => 'YOUR PUBLIC BUSINESS MAILING ADDRESS'];
+
+3. Build with VITE_NEWSLETTER_ENABLED=true only for the PHP host. Publish the generated site including api/newsletter.php and api/edition.php. Keep the private directory across deployments. Back up state.sqlite privately. It stores pending addresses, temporary rate limits and delivery history.
+4. Run php public_html/api/newsletter.php initialize once from the domain directory before accepting subscribers. This records the current feed without sending. Schedule php public_html/api/newsletter.php deliver daily at 03:30 UTC (09:00 Kolkata) using absolute paths. Monitor errors and retry failed jobs with the same command. Check queued broadcasts in Resend for delivery failures.
+5. Keep slugs stable and rebuild on publication. The feed holds 25 entries. Run the job before more than 25 new posts accumulate. Confirm signup and unsubscribe with a controlled inbox before opening signup publicly.

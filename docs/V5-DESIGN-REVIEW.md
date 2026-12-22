@@ -1,4 +1,7 @@
-# Signal Field · Version 5 design review
+# Version 5 design review (Signal Field → The Patchbay)
+
+> [!NOTE]
+> The notes below record the original Signal Field v5 design review against the pinned releases in the [version manifest](../versions/manifest.json). The current working version (`slug: "signal-field"`, `name: "The Patchbay"`) has since evolved beyond the cobalt print layout and Anime.js experiments into a unified atmospheric shell with live daylight/weather skies, an interactive desk and procedural 3D workstation, a Three.js work spiral, a Flight hire page, a multi-agent Crew contact page, and the Inference Weather station and reader.
 
 The review uses the pinned releases in the [version manifest](../versions/manifest.json). It is a source-based critique of the shipped layouts, interaction code, and project paths. At review time the four archive URLs on the public domain returned 404 responses.
 

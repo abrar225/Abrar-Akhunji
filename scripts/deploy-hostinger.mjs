@@ -82,14 +82,15 @@ function createArchive() {
     throw new Error('dist/index.html is missing. Run `npm run build` first.');
   }
   if (fs.existsSync(ARCHIVE_PATH)) fs.unlinkSync(ARCHIVE_PATH);
-  execFileSync('zip', ['-rq', ARCHIVE_PATH, '.'], { cwd: DIST_DIR });
+  execFileSync('zip', ['-rqX', ARCHIVE_PATH, '.', '-x', 'versions/.build-key',
+    '*/certificates/*', '*.pdf', '*.map', '*.sqlite*', '*.pem', '*.env*', '*/.DS_Store'], { cwd: DIST_DIR });
   const size = fs.statSync(ARCHIVE_PATH).size;
   console.log(`[archive] ${path.basename(ARCHIVE_PATH)} (${(size / 1024 / 1024).toFixed(2)} MB)`);
   return size;
 }
 
 async function uploadArchive(archiveSize, uploadUrl, authToken, authRestToken) {
-  const archiveName = path.basename(ARCHIVE_PATH);
+  const archiveName = 'portfolio-' + crypto.randomUUID() + '.zip';
   const uploadUrlWithFile = `${uploadUrl.replace(/\/$/, '')}/${archiveName}?override=true`;
   const headers = {
     'X-Auth': authToken,
@@ -139,7 +140,7 @@ async function main() {
   );
   if (!sitesRes.ok) throw new Error(`Could not resolve site: ${sitesRes.status} ${await sitesRes.text()}`);
   const sites = await sitesRes.json();
-  const username = sites.data?.[0]?.username;
+  const username = sites.data?.find(site => site.domain === DOMAIN)?.username;
   if (!username) throw new Error('Hosting username missing from API response.');
 
   const credsRes = await fetchWithRetry(new URL('api/hosting/v1/files/upload-urls', BASE_URL), {
@@ -152,11 +153,12 @@ async function main() {
 
   const archiveName = await uploadArchive(archiveSize, uploadCreds.url, uploadCreds.auth_key, uploadCreds.rest_auth_key);
 
+  const deployToken = await getValidToken();
   const deployRes = await fetchWithRetry(
     new URL(`api/hosting/v1/accounts/${username}/websites/${DOMAIN}/deploy`, BASE_URL),
     {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${deployToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ archive_path: archiveName }),
     }
   );
@@ -167,6 +169,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('[deploy] Failed:', error.message);
+  console.error('[deploy] Failed:', error.message.replace(/https?:\/\/[^, ]+/g, '[upload URL]').slice(0,250));
   process.exit(1);
 });

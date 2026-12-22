@@ -220,6 +220,87 @@
       "media": null
     },
     {
+      "id": "knackhound",
+      "slug": "knackhound",
+      "title": "KnackHound",
+      "category": "AI DEVTOOL",
+      "year": "2026",
+      "status": "released",
+      "featured": false,
+      "summary": "An open-source skill router and MCP server for AI coding agents.",
+      "description": "An open-source skill router and MCP server with hybrid keyword and semantic search over 3,139 deliverable skills (368 curated and 2,824 license-checked community skills), 205 developer resources, and the 237-entry Motion Playbook.",
+      "problem": "AI agents now face thousands of SKILL.md files across GitHub and registries. Finding a skill is easy; knowing which one fits the exact task, respects hard constraints, and carries a usable license is hard.",
+      "contribution": "Built the routing engine, hybrid retrieval index, pinned upstream federation pipeline, remote and stdio MCP server, CLI, benchmark scorecard, Motion Playbook, and web platform at knackhound.online.",
+      "tech": [
+        "Node.js",
+        "MCP",
+        "JavaScript",
+        "Python",
+        "Hybrid Search"
+      ],
+      "image": "/assets/build-room/products/knackhound.webp",
+      "imageAlt": "KnackHound website showing the headline Your agent's nose for the right skill beside a live find_kit result",
+      "github": "https://github.com/abrar225/KnackHound",
+      "demo": "https://knackhound.online/",
+      "architecture": "Task brief and constraints -> Hybrid keyword and semantic retrieval -> Evidence-gated routing (READY / NO_MATCH) -> Stage-by-stage delivery via MCP, CLI, or web",
+      "layers": [
+        {
+          "title": "Constraint parser",
+          "detail": "Reads task briefs, named technologies, and hard limits such as design-only or free-resources-only without trading constraints away."
+        },
+        {
+          "title": "Hybrid catalog index",
+          "detail": "Searches 368 curated skills and 2,824 checksum-verified, license-checked community skills pinned to exact upstream commits, plus 205 developer resources."
+        },
+        {
+          "title": "Evidence-gated router",
+          "detail": "Returns READY only when evidence covers the work type and every named technology, or returns NO_MATCH with labeled candidates instead of guessing."
+        },
+        {
+          "title": "MCP, CLI, and web delivery",
+          "detail": "Serves one stage at a time with verification checks over remote HTTP MCP, local stdio MCP, the knackhound CLI, and knackhound.online, writing zero files during discovery."
+        }
+      ],
+      "decisions": [
+        {
+          "title": "Refuse cleanly when nothing fits",
+          "detail": "Confidence is earned with evidence: on the 516-brief scorecard, READY precision reached 84.6% with 7.4% confidently wrong, and 0 of 21 release fixtures dropped hard constraints."
+        },
+        {
+          "title": "Read-only federation and pinned provenance",
+          "detail": "Community skills are mirrored as text from recorded upstream commits with SOURCE.json provenance and license checks; bundled scripts are never copied or executed."
+        }
+      ],
+      "limitations": [
+        "Benchmarks are self-reported from the repository's own scorecard; the private 40-brief held-out fixture has not yet been re-run since hybrid retrieval landed.",
+        "49 catalog entries have unverified licenses and are listed in THIRD_PARTY_NOTICES.md rather than delivered as READY kits."
+      ],
+      "evidence": [
+        {
+          "label": "Live website",
+          "url": "https://knackhound.online/",
+          "detail": "Skill router, interactive catalog, connect guide, and Motion Playbook."
+        },
+        {
+          "label": "Source and MCP server",
+          "url": "https://github.com/abrar225/KnackHound",
+          "detail": "CLI, stdio/HTTP MCP server, pinned catalog, and license notices."
+        },
+        {
+          "label": "Routing benchmarks",
+          "url": "https://github.com/abrar225/KnackHound/blob/main/docs/BENCHMARKS.md",
+          "detail": "516-brief scorecard, open-world tests, and held-out caveats."
+        }
+      ],
+      "features": [
+        "Hybrid search over 3,139 deliverable skills",
+        "Evidence-gated READY / NO_MATCH routing",
+        "Remote HTTP and local stdio MCP server",
+        "237-entry Motion Playbook library"
+      ],
+      "media": null
+    },
+    {
       "title": "FixO CLI",
       "category": "AI DEVTOOL",
       "year": "2026",
@@ -718,6 +799,11 @@
   ],
   "experience": [
     {
+      "role": "AI/ML Python Intern",
+      "date": "JUL 2026 — OCT 2026",
+      "desc": "Completed a three-month internship in Machine Learning with Python Including AI at Skill Vedanth (15 Jul 2026 to 15 Oct 2026)."
+    },
+    {
       "role": "Full-Stack Python Intern",
       "date": "JAN 2026 — MAR 2026",
       "desc": "Completed a three-month full-stack development programme at BrainyBeam focused on advanced Django and the Python ecosystem."
@@ -782,6 +868,14 @@
     }
   ],
   "certifications": [
+    {
+      "title": "Machine Learning with Python Including AI",
+      "desc": "Skill Vedanth • Internship Completion • 15 Jul – 15 Oct 2026",
+      "icon": "cpu",
+      "color": "text-accent",
+      "achievement": true,
+      "driveLink": "https://drive.google.com/drive/folders/1Yd4-jEUjZSskPfMVhDpkMD7e7e_PvIgY?usp=sharing"
+    },
     {
       "title": "GUNIpreneur Bootcamp",
       "desc": "2nd Runner-up: Most Innovative Idea • Ganpat University SSIP",

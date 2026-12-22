@@ -26,11 +26,13 @@ jobs:
 
       - run: npx playwright install --with-deps chromium
       - run: npm run test:versions
+      - run: npm run test:station
 
       - name: Verify generated SEO artifacts
         run: |
           test -f dist/sitemap.xml
           test -f dist/feed.xml
+          test -f dist/newsletter.xml
           test -f dist/robots.txt
           test -f dist/.htaccess
           test -f dist/404.html

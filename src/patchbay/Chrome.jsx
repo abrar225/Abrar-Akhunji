@@ -1,5 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { motion, useScroll } from 'framer-motion';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import { EMAIL, RESUME } from '../lib/projects';
@@ -16,13 +15,34 @@ export function PatchHeader() {
   const menu = useRef(null);
   const trigger = useRef(null);
   const closeButton = useRef(null);
+  const progress = useRef(null);
   const pressedOutside = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const location = useLocation();
-  const { scrollYProgress } = useScroll();
 
   useLayoutEffect(() => {
     if (menu.current?.open) menu.current.close();
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const bar = progress.current;
+    if (!bar || globalThis.CSS?.supports?.('animation-timeline', 'scroll()')) return;
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const total = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = total > 0 ? Math.min(1, Math.max(0, window.scrollY / total)) : 0;
+      bar.style.transform = `scaleX(${ratio})`;
+    };
+    const queue = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    paint();
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', queue);
+      window.removeEventListener('resize', queue);
+    };
   }, [location.pathname]);
 
   function closeMenu() {
@@ -46,7 +66,7 @@ export function PatchHeader() {
             <Menu size={17} aria-hidden="true" /><span>Menu</span>
           </button>
         </div>
-        <motion.span aria-hidden="true" className="patch-scroll-progress" style={{ scaleX: scrollYProgress }} />
+        <span aria-hidden="true" className="patch-scroll-progress" ref={progress} />
       </div>
       <dialog className="patch-menu" id="patch-menu" ref={menu} aria-label="Portfolio menu"
         onCancel={event => { event.preventDefault(); closeMenu(); }}

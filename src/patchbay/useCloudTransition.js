@@ -1,164 +1,77 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { normalizePath } from '../lib/content/urls';
+import { createCloudWipe, depart } from './cloudWipe';
 import './cloud-transition.css';
 
-const COVER_MS = 285;
-const REVEAL_MS = 315;
-const WARMUP_MS = 240;
-const LIMIT_MS = 1850;
-
-let shaderModule;
-function getShader() {
-  shaderModule ??= import('./cloudWipe').catch(() => null);
-  return shaderModule;
-}
-
-function plainClick(event) {
-  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
-
-function linkDestination(event) {
+function link(event) {
   const anchor = event.target.closest?.('a[href]');
-  if (!anchor || anchor.closest('.version-switcher') || anchor.hasAttribute('download')
-    || (anchor.target && anchor.target.toLowerCase() !== '_self')) return null;
-  return anchor.href;
+  if (!anchor || anchor.hasAttribute('download') || (anchor.target && anchor.target.toLowerCase() !== '_self')) return;
+  return anchor;
 }
 
 export function useCloudTransition({ sky, canvas, preloadRoute }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
   const navigate = useNavigate();
-  const active = useRef(null);
-  const graphics = useRef(null);
-  const unavailable = useRef(false);
-
-  const stop = useCallback((commitPending = false) => {
-    const transition = active.current;
-    if (!transition) return;
-    active.current = null;
-    clearTimeout(transition.warmup);
-    clearTimeout(transition.hold);
-    clearTimeout(transition.deadline);
-    cancelAnimationFrame(transition.frame);
-    transition.canvas.hidden = true;
-    delete transition.canvas.dataset.phase;
-    if (commitPending && !transition.committed) transition.navigate();
-  }, []);
+  const wipe = useRef(null);
+  const previous = useRef(pathname);
 
   useLayoutEffect(() => {
-    if (!sky.motion) stop(true);
-  }, [sky.motion, stop]);
-
-  useEffect(() => {
     const surface = canvas.current;
-    const onPop = () => stop();
-    const whenHidden = () => { if (document.hidden) stop(true); };
-    const contextLost = () => {
-      unavailable.current = true;
-      stop(true);
-      graphics.current?.dispose();
-      graphics.current = null;
-    };
-    window.addEventListener('popstate', onPop);
-    document.addEventListener('visibilitychange', whenHidden);
-    surface.addEventListener('webglcontextlost', contextLost);
-    return () => {
-      window.removeEventListener('popstate', onPop);
-      document.removeEventListener('visibilitychange', whenHidden);
-      surface.removeEventListener('webglcontextlost', contextLost);
-      stop();
-      graphics.current?.dispose();
-      graphics.current = null;
-    };
-  }, [canvas, stop]);
+    const effect = createCloudWipe(surface, () => surface.parentElement.dataset.skyMotion === 'on');
+    wipe.current = effect;
+    return () => { effect.dispose(); wipe.current = null; };
+  }, [canvas]);
+
+  useLayoutEffect(() => {
+    if (!sky.motion) wipe.current.stop(true);
+    if (previous.current !== pathname && navigationType === 'POP') wipe.current.enter();
+    previous.current = pathname;
+  }, [pathname, navigationType, sky.motion]);
 
   const destination = useCallback(href => {
-    if (!href) return null;
+    if (!href) return;
     const url = new URL(href, window.location.href);
-    if (url.origin !== window.location.origin || url.hash || normalizePath(url.pathname) === normalizePath(pathname)) return null;
+    if (url.origin !== window.location.origin || normalizePath(url.pathname) === normalizePath(pathname)) return;
     const preload = preloadRoute(url.pathname);
-    return preload ? { href: `${url.pathname}${url.search}`, preload } : null;
-  }, [pathname, preloadRoute]);
+    if (!preload) return;
+    const fromIndex = normalizePath(pathname) === '/blog/' && url.pathname.startsWith('/blog/');
+    return {
+      href: url.pathname + url.search + url.hash,
+      state: fromIndex ? { archive: '/blog/' + search } : null,
+      preload,
+    };
+  }, [pathname, search, preloadRoute]);
 
   const warm = useCallback(event => {
-    const next = destination(linkDestination(event));
-    if (!next) return;
-    next.preload();
-    if (sky.motion && !unavailable.current) void getShader();
-  }, [destination, sky.motion]);
+    destination(link(event)?.href)?.preload();
+  }, [destination]);
 
   const start = useCallback(next => {
-    stop();
-    const surface = canvas.current;
-    const commit = () => navigate(next.href);
-    if (!sky.motion || unavailable.current || document.hidden || !surface) {
-      commit();
-      return;
-    }
-
     next.preload();
-    const transition = { canvas: surface, navigate: commit, origin: pathname, committed: false, frame: 0 };
-    active.current = transition;
-    const startTime = performance.now();
-    transition.deadline = setTimeout(() => stop(true), LIMIT_MS);
-    transition.warmup = setTimeout(() => stop(true), WARMUP_MS);
-
-    function animate(from, to, duration, onFinish) {
-      const startAt = performance.now();
-      function tick(now) {
-        if (active.current !== transition) return;
-        const elapsed = Math.min(1, (now - startAt) / duration);
-        const eased = elapsed * elapsed * (3 - 2 * elapsed);
-        try { graphics.current.paint(from + (to - from) * eased); }
-        catch { stop(true); return; }
-        if (elapsed < 1) transition.frame = requestAnimationFrame(tick);
-        else onFinish();
-      }
-      transition.frame = requestAnimationFrame(tick);
-    }
-
-    transition.reveal = () => {
-      if (active.current !== transition || surface.dataset.phase !== 'hold') return;
-      clearTimeout(transition.hold);
-      surface.dataset.phase = 'reveal';
-      animate(.5, 1, REVEAL_MS, () => stop());
-    };
-
-    void getShader().then(module => {
-      if (active.current !== transition) return;
-      clearTimeout(transition.warmup);
-      try {
-        graphics.current ??= module?.createCloudWipe(surface);
-        if (!graphics.current) {
-          unavailable.current = true;
-          stop(true);
-          return;
-        }
-        graphics.current.prepare(surface.parentElement, surface.parentElement.dataset.skyScene);
-        graphics.current.paint(0);
-        surface.hidden = false;
-        surface.dataset.phase = 'cover';
-        animate(0, .5, COVER_MS, () => {
-          surface.dataset.phase = 'hold';
-          transition.committed = true;
-          const remaining = Math.max(0, LIMIT_MS - REVEAL_MS - (performance.now() - startTime));
-          transition.hold = setTimeout(transition.reveal, remaining);
-          transition.navigate();
-        });
-      } catch {
-        unavailable.current = true;
-        stop(true);
-      }
-    });
-  }, [canvas, navigate, pathname, sky.motion, stop]);
+    wipe.current.cover(() => navigate(next.href, { state: next.state }));
+  }, [navigate]);
 
   const click = useCallback(event => {
-    if (!plainClick(event) || !sky.motion || unavailable.current) return;
-    const next = destination(linkDestination(event));
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+        event.shiftKey || event.altKey || !sky.motion) return;
+    const anchor = link(event);
+    if (!anchor || anchor.closest('[data-pan-click]')) return;
+    if (anchor.origin === window.location.origin && anchor.pathname.startsWith('/versions/') && anchor.closest('.version-switcher')) {
+      event.preventDefault();
+      const href = anchor.href;
+      wipe.current.cover(() => depart(href));
+      return;
+    }
+    const next = destination(anchor.href);
     if (!next) return;
+    // Let the setup links retain React Router state and handle their own transition.
+    if (normalizePath(anchor.pathname) === '/setup/' || normalizePath(pathname) === '/setup/') return;
     event.preventDefault();
-    start(next);
-  }, [destination, sky.motion, start]);
+    if (anchor.hasAttribute('data-reader-back')) wipe.current.cover(() => navigate(-1));
+    else start(next);
+  }, [destination, navigate, pathname, sky.motion, start]);
 
   const open = useCallback(href => {
     const next = destination(href);
@@ -167,11 +80,9 @@ export function useCloudTransition({ sky, canvas, preloadRoute }) {
   }, [destination, navigate, start]);
 
   const committed = useCallback((path, failed) => {
-    const transition = active.current;
-    if (!transition?.committed || path === transition.origin) return;
-    if (failed) stop();
-    else transition.reveal();
-  }, [stop]);
+    if (failed) wipe.current?.stop();
+    else wipe.current?.reveal();
+  }, []);
 
   return { warm, click, open, committed };
 }

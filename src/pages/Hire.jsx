@@ -1,15 +1,30 @@
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowUpRight, Brain, Check, Eye, Globe, Layers, Mail, MapPin, Sparkles,
-} from 'lucide-react';
+import { ArrowUpRight, Brain, Check, Eye, Layers, Pause, Play, Sparkles } from 'lucide-react';
 import SEO from '../components/SEO';
-import { PageLead, Action } from '../patchbay/Interior';
 import { PERSON_ID, LOCATIONS, absoluteUrl, hirePath } from '../lib/content/urls.js';
 import data from '../data/services.json';
+import { ChapterDock } from '../patchbay/InnerSky';
+import { FlightTakeoff, Plane } from '../patchbay/FlightSky';
+import HireProcess from '../patchbay/HireProcess';
+import { engagementHref, enquiryHref, flightCopy, flightHeadline, flightMapMarkup, flightSections } from '../patchbay/flightContent';
+import { cloudPath } from '../patchbay/skyContent';
+import { useFlightSections } from '../patchbay/useFlightSections';
 
-const ICONS = { brain: Brain, eye: Eye, sparkles: Sparkles, layers: Layers };
+const icons = { brain: Brain, eye: Eye, sparkles: Sparkles, layers: Layers };
+const number = index => String(index + 1).padStart(2, '0');
+const emailLink = enquiryHref(data.email);
 
-export default function Hire() {
+function FlightHeading({ index, count, id, children }) {
+  return <header>
+    <p className="flight-label">{number(index)} — {flightSections[index][1]} ({count})</p>
+    <h2 id={id} className="flight-section-title" tabIndex={-1}>{children}</h2>
+  </header>;
+}
+
+export default function Hire({ sky }) {
+  const page = useRef(null);
+  const dock = useFlightSections(page, sky.motion);
   const canonical = absoluteUrl(hirePath());
 
   const schemas = [{
@@ -54,7 +69,7 @@ export default function Hire() {
   }];
 
   return (
-    <main className="patch-hire">
+    <main ref={page} className="patch-hire flight-page">
       <SEO
         title="Hire an AI/ML & Full-Stack Engineer in Ahmedabad | Abrar Akhunji"
         description="Hire Abrar Akhunji for AI/ML engineering, computer vision, LLM systems and full-stack product builds. Based in Ahmedabad, available in Gandhinagar, Bangalore and remotely."
@@ -70,125 +85,98 @@ export default function Hire() {
         ]}
       />
 
-      <PageLead label="Work with me" title={<>{data.headline.replace(/\.$/, '')}<span>.</span></>} description={data.intro}>
-        <Action href={`mailto:${data.email}?subject=Project%20enquiry`}>Start a conversation</Action>
-        <Action to="/work/">See selected work</Action>
-      </PageLead>
-      <div className="patch-wide patch-info-body">
-        <p className="patch-label patch-availability">{data.availability}</p>
-        <section className="mt-20" aria-labelledby="services-heading">
-          <div className="flex items-end justify-between gap-6 mb-8">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-faint mb-3">01 — Capabilities</p>
-              <h2 id="services-heading" className="font-serif text-3xl md:text-4xl tracking-tight text-fg">What I build</h2>
-            </div>
+      <FlightTakeoff sky={sky}>
+        <div className="flight-hero-copy">
+          <h1>{flightHeadline(data.headline).map((line, index) => <span key={line}>
+            {index > 0 && ' '}
+            {line.endsWith('.') ? <>{line.slice(0, -1)}<em>.</em></> : line.split(/(full-stack)/).map((part, position) =>
+              part === 'full-stack' ? <span className="flight-nowrap" key={position}>{part}</span> : part)}
+          </span>)}</h1>
+          <p className="flight-intro">{data.intro}</p>
+          <p className="flight-availability"><span className="flight-label">Availability</span><span>{data.availability}</span></p>
+          <div className="flight-actions">
+            <a className="flight-button flight-primary bg-accent" href={emailLink}>Start a conversation <ArrowUpRight size={17} aria-hidden="true" /></a>
+            <Link className="flight-button" to="/work/">See selected work <ArrowUpRight size={17} aria-hidden="true" /></Link>
           </div>
-          <div className="grid md:grid-cols-2 gap-4">
-            {data.services.map((service) => {
-              const Icon = ICONS[service.icon] || Layers;
-              return (
-                <article
-                  key={service.id}
-
-                  className="rounded-2xl border border-line bg-surface p-6 md:p-7 flex flex-col"
-                >
-                  <div className="flex items-center justify-between mb-5">
-                    <Icon size={20} className="text-accent" />
-                    <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-faint">{service.id}</span>
-                  </div>
-                  <h3 className="font-display text-xl tracking-tight text-fg">{service.title}</h3>
-                  <p className="mt-2 text-sm text-muted leading-relaxed">{service.summary}</p>
-                  <ul className="mt-5 space-y-2">
-                    {service.outcomes.map((item) => (
-                      <li key={item} className="flex gap-2 text-sm text-fg/80 leading-relaxed">
-                        <Check size={14} className="text-accent mt-0.5 shrink-0" /> {item}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-auto pt-5 text-[11px] font-mono text-faint">{service.tech.join(' · ')}</p>
-                </article>
-              );
+        </div>
+      </FlightTakeoff>
+      <div className="flight-body">
+        <section id="capabilities" className="flight-section" aria-labelledby="services-heading">
+          <FlightHeading index={0} count={data.services.length} id="services-heading">What I build</FlightHeading>
+          <ul className="flight-tickets">
+            {data.services.map(({ id, icon, title, summary, outcomes, tech }, index) => {
+              const Icon = icons[icon] || Layers;
+              return <li className="flight-ticket" key={id} tabIndex={0} aria-labelledby={`flight-service-${id}`}
+                style={{ '--flight-print-index': index % 2 }}>
+                <div className="flight-ticket-head"><span className="flight-label">{id}</span><Icon size={25} aria-hidden="true" /></div>
+                <h3 id={`flight-service-${id}`}>{title}</h3><p>{summary}</p>
+                <ul className="flight-outcomes">{outcomes.map(outcome => <li key={outcome}><Check size={15} aria-hidden="true" />{outcome}</li>)}</ul>
+                <p className="flight-tech">{tech.join(' · ')}</p>
+              </li>;
             })}
-          </div>
+          </ul>
         </section>
 
-        <section className="mt-20" aria-labelledby="locations-heading">
-          <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-faint mb-3">02 — Coverage</p>
-          <h2 id="locations-heading" className="font-serif text-3xl md:text-4xl tracking-tight text-fg">Where I work</h2>
-          <p className="mt-3 text-muted text-sm max-w-2xl">
-            Based in Ahmedabad. I work on-site with teams across Gujarat and travel for focused delivery in Bangalore, with remote collaboration everywhere else.
-          </p>
-          <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {data.locations.map((location) => (
-              <div key={location.city} className="rounded-xl border border-line bg-surface p-5">
-                <MapPin size={16} className="text-accent mb-4" />
-                <h3 className="font-display text-lg text-fg tracking-tight">{location.city}</h3>
-                <p className="mt-2 text-xs text-muted leading-relaxed">{location.note}</p>
+        <HireProcess steps={data.process} motion={sky.motion} />
+
+        <section id="engagements" className="flight-section" aria-labelledby="engagements-heading">
+          <FlightHeading index={2} count={data.engagements.length} id="engagements-heading">Ways to work together</FlightHeading>
+          <ul className="flight-passes">
+            {data.engagements.map(({ title, description }, index) => <li className="flight-pass" key={title} style={{ '--flight-print-index': index % 3 }}>
+              <div className="flight-pass-main"><p className="flight-label">{number(index)}</p>
+                <h3>{title}</h3><p>{description}</p>
+                <Link to={engagementHref(title)}>Ask about this <ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only"> {title}</span></Link>
               </div>
-            ))}
-          </div>
-          <p className="mt-4 text-xs text-faint flex items-center gap-2">
-            <Globe size={13} /> Time zone: IST (UTC+5:30) · English, Hindi, Gujarati
-          </p>
+              <div className="flight-pass-stub" aria-hidden="true"><Plane /></div>
+            </li>)}
+          </ul>
         </section>
 
-        <section className="mt-20" aria-labelledby="process-heading">
-          <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-faint mb-3">03 — Process</p>
-          <h2 id="process-heading" className="font-serif text-3xl md:text-4xl tracking-tight text-fg">How an engagement runs</h2>
-          <div className="mt-8 grid md:grid-cols-4 gap-px bg-line rounded-2xl overflow-hidden border border-line">
-            {data.process.map((step, index) => (
-              <div key={step.title} className="bg-surface p-6">
-                <p className="font-mono text-[10px] text-accent mb-4">{String(index + 1).padStart(2, '0')}</p>
-                <h3 className="font-display text-lg text-fg tracking-tight">{step.title}</h3>
-                <p className="mt-2 text-xs text-muted leading-relaxed">{step.description}</p>
-              </div>
-            ))}
-          </div>
+        <section id="coverage" className="flight-section" aria-labelledby="locations-heading">
+          <FlightHeading index={3} count={data.locations.length} id="locations-heading">Where I work</FlightHeading>
+          <p className="flight-coverage-copy">{flightCopy.coverage}</p>
+          <figure className="flight-map" aria-hidden="true">
+            <svg viewBox="0 0 1150 340" focusable="false" dangerouslySetInnerHTML={{ __html: flightMapMarkup }} />
+            <figcaption>Schematic, not to scale.</figcaption>
+          </figure>
+          <ul className="flight-cities">{data.locations.map(({ city, note }) => <li key={city} data-place={city} tabIndex={0}>
+            <h3>{city}</h3><p>{note}</p>
+          </li>)}</ul>
+          <p className="flight-timezone">{flightCopy.timezone}</p>
         </section>
 
-        <section className="mt-20" aria-labelledby="engagements-heading">
-          <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-faint mb-3">04 — Engagements</p>
-          <h2 id="engagements-heading" className="font-serif text-3xl md:text-4xl tracking-tight text-fg">Ways to work together</h2>
-          <div className="mt-8 grid md:grid-cols-3 gap-3">
-            {data.engagements.map((item) => (
-              <div key={item.title} className="rounded-xl border border-line bg-surface p-6">
-                <h3 className="font-display text-lg text-fg tracking-tight">{item.title}</h3>
-                <p className="mt-2 text-sm text-muted leading-relaxed">{item.description}</p>
-              </div>
-            ))}
+        <section id="questions" className="flight-section" aria-labelledby="faq-heading">
+          <FlightHeading index={4} count={data.faq.length} id="faq-heading">Before you email</FlightHeading>
+          <div className="flight-faq">
+            {data.faq.map(({ question, answer }, index) => <details key={question} open={index === 0}>
+              <summary>{question}<span aria-hidden="true">+</span></summary>
+              <div className="flight-answer"><p>{answer}</p></div>
+            </details>)}
           </div>
-        </section>
-
-        <section className="mt-20" aria-labelledby="faq-heading">
-          <p className="font-mono text-[10px] uppercase tracking-[0.24em] text-faint mb-3">05 — Questions</p>
-          <h2 id="faq-heading" className="font-serif text-3xl md:text-4xl tracking-tight text-fg">Before you email</h2>
-          <div className="mt-8 border-t border-line">
-            {data.faq.map((item) => (
-              <details key={item.question} className="group border-b border-line py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 text-fg font-medium">
-                  {item.question}
-                  <span className="text-accent transition-transform group-open:rotate-45" aria-hidden="true">+</span>
-                </summary>
-                <p className="mt-3 max-w-3xl text-sm text-muted leading-relaxed">{item.answer}</p>
-              </details>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-20 rounded-2xl border border-line bg-surface p-8 md:p-10">
-          <p className="font-serif italic text-accent text-lg mb-3">Have a problem worth building around?</p>
-          <h2 className="font-display text-2xl md:text-3xl text-fg tracking-tight">Tell me what you are trying to ship.</h2>
-          <p className="mt-3 text-sm text-muted max-w-xl">
-            Send the problem, the team and the timeline. I reply within two working days.
-          </p>
-          <a
-            href={`mailto:${data.email}?subject=Project%20enquiry`}
-            className="mt-6 inline-flex items-center gap-2 px-5 py-3 rounded-full bg-accent text-on-accent text-sm font-medium break-all"
-          >
-            <Mail size={15} /> {data.email}
-          </a>
         </section>
       </div>
+
+      <section id="landing" className="flight-landing" aria-labelledby="flight-landing-heading">
+        <img className="flight-landing-bank" src={cloudPath('bank')} width="1000" height="333" alt="" loading="lazy" decoding="async" />
+        <div className="flight-wrap">
+          <p className="flight-landing-kicker">{flightCopy.landingKicker}</p>
+          <h2 id="flight-landing-heading">{flightCopy.landingTitle}</h2>
+          <p>{flightCopy.landingCopy}</p>
+          <div className="flight-actions">
+            <div className="flight-email"><Plane className="flight-landing-plane" /><a className="flight-button flight-primary bg-accent" href={emailLink}>{data.email}</a></div>
+            <Link to="/contact/" className="flight-button">Contact page <ArrowUpRight size={17} aria-hidden="true" /></Link>
+          </div>
+        </div>
+      </section>
+
+      <ChapterDock className="flight-dock" label="Hire page sections" chapters={flightSections} active={dock.active}
+        hidden={dock.hidden} onNavigate={dock.navigate} renderLabel={(_, title, index) => <>
+          <span className="flight-dock-number" aria-hidden="true">{number(index)}</span><span className="flight-dock-word">{title}</span>
+        </>}>
+        {!sky.reduced && <button type="button" aria-label={sky.paused ? 'Resume motion' : 'Pause motion'} onClick={() => sky.changePreference('paused', !sky.paused)}>
+          {sky.paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+        </button>}
+      </ChapterDock>
     </main>
   );
 }

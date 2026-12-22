@@ -11,7 +11,7 @@
   --nav-glass-tint: #141f73bf;
   --nav-glass-light: #607be752;
   position: sticky;
-  z-index: 20;
+  z-index: 60;
   top: 0;
   padding-block: var(--nav-top);
   color: var(--nav-fg);
@@ -129,7 +129,7 @@
 }
 
 .patch-nav-controls .version-switcher { color: inherit; }
-.patch-nav-controls .version-switcher ul { color: var(--color-fg); }
+
 .patch-nav-controls .version-switcher summary {
   gap: .3rem;
   padding-inline: .72rem;
@@ -142,7 +142,20 @@
   height: 1.5px;
   background: var(--nav-accent);
   transform-origin: left;
+  transform: scaleX(0);
   pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .patch-scroll-progress {
+    animation: patch-scroll-progress linear both;
+    animation-timeline: scroll(root);
+  }
+}
+
+@keyframes patch-scroll-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 html:has(.patch-menu[open]) { overflow-y: hidden; }

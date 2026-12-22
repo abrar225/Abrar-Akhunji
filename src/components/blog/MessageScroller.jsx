@@ -24,7 +24,18 @@ export default function MessageScroller({ contentRef, mode, motionEnabled }) {
     let scanFrame = 0;
     let disposed = false;
     let signature = '';
-    let initialHashHandled = false;
+    // Preserve deep links through font, equation and widget layout changes, until the reader moves.
+    let initialHash;
+    try { initialHash = decodeURIComponent(window.location.hash.slice(1)); } catch { initialHash = ''; }
+    const release = () => { initialHash = ''; };
+    const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    inputs.forEach(type=>window.addEventListener(type,release,{passive:true}));
+    const deadline = setTimeout(release,3000);
+    const alignTarget = () => {
+      if (!initialHash || disposed) return;
+      const target = headings.find(heading => heading.id === initialHash);
+      target?.element.scrollIntoView({behavior:'instant',block:'start'});
+    };
 
     const updateActive = () => {
       frame = 0;
@@ -58,19 +69,13 @@ export default function MessageScroller({ contentRef, mode, motionEnabled }) {
         signature = nextSignature;
         setSections(headings.map(({ id, label, level }) => ({ id, label, level })));
       }
-      if (!initialHashHandled && headings.length && window.location.hash) {
-        initialHashHandled = true;
-        let hash;
-        try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { hash = ''; }
-        const target = headings.find((heading) => heading.id === hash);
-        if (target) target.element.scrollIntoView({ behavior: 'instant', block: 'start' });
-      }
+      alignTarget();
       scheduleUpdate();
     };
     const scheduleScan = () => { if (!scanFrame) scanFrame = requestAnimationFrame(scan); };
     const mutation = new MutationObserver(scheduleScan);
     mutation.observe(root, { childList: true, subtree: true, characterData: true });
-    const resize = new ResizeObserver(scheduleUpdate);
+    const resize = new ResizeObserver(()=>{alignTarget(); scheduleUpdate();});
     resize.observe(root);
     root.addEventListener('load', scheduleUpdate, true);
     window.addEventListener('scroll', scheduleUpdate, { passive: true });
@@ -79,6 +84,8 @@ export default function MessageScroller({ contentRef, mode, motionEnabled }) {
     scheduleScan();
     return () => {
       disposed = true;
+      clearTimeout(deadline);
+      inputs.forEach(type=>window.removeEventListener(type,release));
       cancelAnimationFrame(frame);
       cancelAnimationFrame(scanFrame);
       mutation.disconnect();

@@ -22,6 +22,7 @@ const milestones = [
   { title: 'Web Developer & Designer Intern', year: 2024, label: 'Internship', credential: 'Web Developer & Designer Intern' },
   { title: 'Python Django Intern', year: 2025, label: 'Internship', credential: 'Python Django Certificate' },
   { title: 'Full-Stack Python Intern', year: 2026, label: 'Internship', credential: 'Full-Stack Python Internship' },
+  { title: 'AI/ML Python Intern', year: 2026, id: 'climb-2026-ai-ml', label: 'Internship', credential: 'Machine Learning with Python Including AI' },
 ];
 
 const paperLabels = new Map([
@@ -42,10 +43,10 @@ export function getAboutContent(portfolio, contributions, posts) {
     ...portfolio.experience.map(item => [item.role, { date: item.date, detail: item.desc }]),
   ]);
   const credentials = new Map(portfolio.certifications.map(item => [item.title, item]));
-  const timeline = milestones.filter(item => records.has(item.title)).map(({ title, year, label, credential }) => {
+  const timeline = milestones.filter(item => records.has(item.title)).map(({ title, year, id, label, credential }) => {
     const certificate = credentials.get(credential);
     if (certificate) credentials.delete(credential);
-    return { ...records.get(title), id: `climb-${year}`, title, year, label, certificate };
+    return { ...records.get(title), id: id ?? `climb-${year}`, title, year, label, certificate };
   });
   const papers = [...paperLabels.keys(), ...[...credentials.keys()].filter(title => !paperLabels.has(title))]
     .filter(title => credentials.has(title))

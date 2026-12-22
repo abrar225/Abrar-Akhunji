@@ -1,31 +1,21 @@
 import { useEffect, useRef } from 'react';
+import { bindVersions } from '../../../versions/disclosure';
 import versions from '../../../versions/manifest.json';
 import './version-switcher.css';
+
+const entries = [...versions].reverse();
+const currentVersion = entries.find(entry => entry.current).version;
 
 export default function VersionSwitcher() {
   const disclosure = useRef(null);
 
-  useEffect(() => {
-    const control = disclosure.current;
-    const closeOutside = event => {
-      if (!control.contains(event.target)) control.open = false;
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, []);
+  useEffect(() => bindVersions(disclosure.current), []);
 
   return (
-    <details className="version-switcher" ref={disclosure} onBlur={event => {
-      if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-    }} onKeyDown={event => {
-      if (event.key !== 'Escape' || !event.currentTarget.open) return;
-      event.stopPropagation();
-      event.currentTarget.open = false;
-      event.currentTarget.querySelector('summary').focus();
-    }}>
-      <summary>Versions</summary>
+    <details className="version-switcher" ref={disclosure} data-lenis-prevent="">
+      <summary>Versions <b aria-hidden="true">v{currentVersion}</b></summary>
       <ul aria-label="Portfolio versions">
-        {versions.toReversed().map(({ version, slug, name, date, current }) => (
+        {entries.map(({ version, slug, name, date, current }) => (
           <li key={slug}>
             <a href={current ? '/' : `/versions/${slug}/`} aria-current={current ? 'true' : undefined}>
               <span>v{version} · {name}</span>

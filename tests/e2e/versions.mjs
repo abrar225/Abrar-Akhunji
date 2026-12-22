@@ -107,8 +107,9 @@ try {
       await checkDisclosure(marker, version);
       if (width < 768) await marker.locator('summary').tap();
       else await marker.locator('summary').click();
+      await marker.locator('ul').waitFor({ state: 'visible' });
       const bounds = await marker.locator('ul').boundingBox();
-      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
+      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify({slug,width,bounds}));
       assert.equal(await marker.getByRole('link').count(), versions.length);
       assert.equal(await page.locator('meta[name="robots"][content^="noindex"]').count() >= 1, true);
       if (['cyberterminal', 'halide', 'zero-to-built'].includes(slug)) {

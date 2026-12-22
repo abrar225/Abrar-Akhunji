@@ -36,6 +36,7 @@ export function useRouteArrival(location, type, content) {
       return true;
     };
 
+    if (pathname === '/' && document.querySelector('dialog.desk-pop[open]')) return;
     if (stored !== undefined || (hash && (!before || changedPath || before.hash !== hash))) {
       waiting = !recover();
       if (waiting) {

@@ -38,10 +38,10 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    [data-sky-motion='on'] :is(.patch-info-body section, .patch-case-body section, .desk-feature, .patch-contact-panel) {
+    [data-sky-motion='on'] :is(.patch-info-body section, .patch-case-body section, .desk-feature) {
       position: relative;
     }
-    [data-sky-motion='on'] :is(.patch-info-body section, .patch-case-body section, .desk-feature, .patch-contact-panel)::after {
+    [data-sky-motion='on'] :is(.patch-info-body section, .patch-case-body section, .desk-feature)::after {
       content: '';
       position: absolute;
       inset: 0 auto auto 0;
@@ -54,7 +54,6 @@
       animation-timeline: view();
       animation-range: entry 5% entry 85%;
     }
-    .patch-contact-panel { --patch-trace-ink: var(--patch-lime); }
     [data-sky-motion='on'] .patch-about .patch-page-lead figure {
       animation: patch-portrait linear both;
       animation-timeline: view();

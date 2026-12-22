@@ -12,7 +12,7 @@ import AboutPapers from '../patchbay/AboutPapers';
 import SkyBackdrop from '../patchbay/SkyBackdrop';
 import { aboutCopy, aboutDate, aboutPortrait, getAboutContent } from '../patchbay/aboutContent';
 import { cloudPath } from '../patchbay/skyContent';
-import { skyLabels } from '../patchbay/skyWeather';
+import { SkyMasthead, ChapterDock } from '../patchbay/InnerSky';
 import { useSkyMotion } from '../patchbay/useSkyMotion';
 import { useAboutMotion } from '../patchbay/useAboutMotion';
 
@@ -110,8 +110,7 @@ export default function About({ sky }) {
           data-motion={sky.motion ? 'on' : 'off'} data-season={sky.season.toLowerCase()}>
           <SkyBackdrop canvas={heroCanvas} />
           <div className="climb-wrap climb-hero-inner">
-            <div className="climb-strip"><span>About</span><span>Ahmedabad, India</span><i aria-hidden="true" />
-              <span>Sky: {skyLabels[sky.scene]}</span></div>
+            <SkyMasthead label="About" scene={sky.scene} />
             <div className="climb-identity">
               <h1><span>Abrar</span>{' '}<span>Akhunji</span></h1>
               <p className="climb-role">AI <span className="climb-serif">&amp;</span> full-stack engineer</p>
@@ -195,11 +194,8 @@ export default function About({ sky }) {
           </div>
         </section>
 
-        <nav className="climb-dock" aria-label="About page sections" hidden={deck.atFooter}>
-          {sections.map(([id, label]) => <a key={id} href={`#${id}`} aria-current={deck.section === id ? 'location' : undefined}>
-            {label}{id === 'experience' && deck.section === id && <span className="climb-dock-year"> {deck.year}</span>}
-          </a>)}
-        </nav>
+        <ChapterDock label="About page sections" chapters={sections} active={deck.section} hidden={deck.atFooter}
+          renderLabel={(id, label) => <>{label}{id === 'experience' && deck.section === id && <span className="climb-dock-year"> {deck.year}</span>}</>} />
       </main>
     </>
   );

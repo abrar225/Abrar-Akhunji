@@ -20,6 +20,7 @@ const pages = [
   { path: '/', Page: Home },
   lazyPage('/about', () => import('./pages/About')),
   lazyPage('/contact', () => import('./pages/Contact')),
+  lazyPage('/setup', () => import('./pages/Setup')),
   lazyPage('/terms', () => import('./pages/Terms')),
   lazyPage('/privacy', () => import('./pages/Privacy')),
   lazyPage('/blog', () => import('./pages/BlogList')),
@@ -47,13 +48,14 @@ function RouteReady({ children, pathname, committed, failed = false }) {
   return <div>{children}</div>;
 }
 
-export default function App() {
+export default function App({ initialRoute }) {
   const location = useLocation();
   const type = useNavigationType();
   const sky = useSkyExperience();
   const content = useRef(null);
   const cloudCanvas = useRef(null);
   const page = location.pathname.replace(/\/$/, '') || '/';
+  const immersive = page === '/setup';
   const cloud = useCloudTransition({ sky, canvas: cloudCanvas, preloadRoute });
   const { committed } = cloud;
   const waitsForArticle = Boolean(matchPath('/blog/:slug', location.pathname));
@@ -62,17 +64,17 @@ export default function App() {
 
   useEffect(() => {
     const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = getComputedStyle(content.current).getPropertyValue('--home-paper').trim();
-  }, [sky.scene]);
+    if (themeColor) themeColor.content = immersive ? '#0a1426' : getComputedStyle(content.current).getPropertyValue('--home-paper').trim();
+  }, [sky.scene, immersive]);
 
   return (
-    <div className="patch-shell" data-portfolio-version="v5" data-sky-scene={sky.scene} data-sky-mode={sky.mode}
+    <div className="patch-shell" data-portfolio-version="v5" data-immersive={immersive ? 'setup' : undefined} data-sky-scene={sky.scene} data-sky-mode={sky.mode}
       data-sky-season={sky.season.toLowerCase()}
       data-sky-motion={sky.motion ? 'on' : 'off'} onClickCapture={cloud.click} onFocusCapture={cloud.warm}
       onPointerOver={event => { if (event.pointerType === 'mouse') cloud.warm(event); }}
       onPointerDown={event => { if (event.pointerType !== 'mouse') cloud.warm(event); }}>
-      <a className="patch-skip" href="#route-content">Skip to content</a>
-      <PatchHeader />
+      {!immersive && <a className="patch-skip" href="#route-content">Skip to content</a>}
+      {!immersive && <PatchHeader />}
       <div id="route-content" className="patch-route" tabIndex={-1} ref={content}>
         <ErrorBoundary key={page} fallback={props => (
           <RouteReady pathname={location.pathname} committed={committed} failed><PatchStatus {...props} /></RouteReady>
@@ -80,17 +82,18 @@ export default function App() {
           <Suspense fallback={<PatchStatus />}>
             <RouteReady pathname={location.pathname} committed={waitsForArticle ? undefined : committed}>
               <Routes>
-                {pages.map(({ path, Page }) => (
-                  <Route key={path} path={path} element={<Page sky={sky} openWithCloud={cloud.open} onRouteReady={articleReady} />} />
-                ))}
+                {pages.map(({ path, Page }) => {
+                  const RoutePage = path === initialRoute?.path ? initialRoute.Page : Page;
+                  return <Route key={path} path={path} element={<RoutePage key={path === '/blog/:slug' ? page : path} initialPost={initialRoute?.post} sky={sky} openWithCloud={cloud.open} onRouteReady={articleReady} />} />;
+                })}
               </Routes>
             </RouteReady>
           </Suspense>
         </ErrorBoundary>
       </div>
-      <PatchFooter motion={sky.motion} />
+      {!immersive && <PatchFooter motion={sky.motion} />}
       <canvas className="cloud-transition" ref={cloudCanvas} hidden aria-hidden="true" />
-      {sky.motion && <Suspense fallback={null}><PortfolioMotion /></Suspense>}
+      {sky.motion && !immersive && <Suspense fallback={null}><PortfolioMotion /></Suspense>}
     </div>
   );
 }

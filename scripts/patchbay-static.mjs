@@ -1,17 +1,16 @@
 import versions from '../versions/manifest.json' with { type: 'json' };
-import { brandIcon, siteDirectory } from '../src/patchbay/chromeContent.js';
+import { brandIcon, EMAIL as email, RESUME as resume, siteDirectory } from '../src/patchbay/chromeContent.js';
 import { footerAvailability, footerGroups, footerName, footerNameParts, footerScene, footerTitle } from '../src/patchbay/homeFooterContent.js';
 import { clockSky, readSkyPreferences, skyLabels, skyModes, skySeasons } from '../src/patchbay/skyWeather.js';
 
-export const resume = 'https://drive.google.com/file/d/1dV5ukxF-i-9JcWCaxsbQljNwL7Dni8Jc/view?usp=sharing';
-const email = 'abrar@abrarakhunji.com';
+export { resume };
 const activeSection = {
   home: '/', work: '/work/', case: '/work/', writing: '/blog/', article: '/blog/',
   about: '/about/', hire: '/hire/', contact: '/contact/',
 };
 const elsewhere = `<a href="${resume}">Résumé</a><a href="https://github.com/abrar225">GitHub</a><a href="https://www.linkedin.com/in/abrar-akhunji/">LinkedIn</a>`;
 const mark = `<img class="patch-mark" src="${brandIcon}" alt="" width="28" height="28">`;
-const switcher = `<details class="version-switcher" name="portfolio-header"><summary>Versions</summary><ul aria-label="Portfolio versions">${versions.toReversed().map(({ version, current, slug, name, date }) =>
+const switcher = `<details class="version-switcher" name="portfolio-header"><summary>Versions <b aria-hidden="true">v${versions.find(entry => entry.current).version}</b></summary><ul aria-label="Portfolio versions">${[...versions].reverse().map(({ version, current, slug, name, date }) =>
   `<li><a href="${current ? '/' : `/versions/${slug}/`}"${current ? ' aria-current="true"' : ''}><span>v${version} · ${name}</span><small>${date.slice(0, 4)} · ${current ? 'Current' : 'Archived'}</small></a></li>`).join('')}</ul></details>`;
 
 function landscapeImage({ src, width, height }, className = '') {
@@ -73,14 +72,15 @@ const syncBlogSky = `<script>(() => {
  }
 })()</script>`;
 
-const syncAboutSky = `<script>(() => {
+const syncInteriorSky = `<script>(() => {
  const shell = document.currentScript.parentElement;
  const scene = shell.dataset.skyScene;
- for (const sky of shell.querySelectorAll('[data-static-about-sky]')) {
+ for (const sky of shell.querySelectorAll('[data-static-about-sky], [data-static-hire-sky], [data-static-contact-sky]')) {
    sky.dataset.weather = scene;
    sky.dataset.season = shell.dataset.skySeason;
  }
- shell.querySelector('[data-static-about-weather]').textContent = 'Sky: ' + ${JSON.stringify(skyLabels)}[scene];
+ const label = shell.querySelector('[data-static-about-weather], [data-static-hire-weather], [data-static-contact-weather]');
+ if (label) label.textContent = 'Sky: ' + ${JSON.stringify(skyLabels)}[scene];
 })()</script>`;
 
 export function staticRoot(content, kind = 'page') {
@@ -93,7 +93,7 @@ export function staticRoot(content, kind = 'page') {
       <div class="patch-header-actions patch-nav-controls">${switcher}<details class="patch-static-menu" name="portfolio-header"><summary>Menu</summary><nav aria-label="Site directory"><a href="/"${kind === 'home' ? ' aria-current="page"' : ''}>Home</a>${dir}${elsewhere}<a href="mailto:${email}">${email}</a></nav></details></div></div></header>
     <div id="route-content" class="patch-static-body" tabindex="-1">${content}</div>
     ${kind === 'article' || kind === 'writing' ? syncBlogSky : ''}
-    ${kind === 'about' ? syncAboutSky : ''}
+    ${kind === 'about' || kind === 'hire' || kind === 'contact' ? syncInteriorSky : ''}
     ${footer}
   </div></div>`;
 }

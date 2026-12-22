@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'Writing Hand';
+  src: url('/assets/build-room/fonts/handwriting.woff2') format('woff2');
+  font-display: swap;
+}
+
 @font-face { font-family: Patch Display; src: url('/assets/build-room/fonts/display-bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 @font-face { font-family: Patch Sans; src: url('/assets/build-room/fonts/body-regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: Patch Sans; src: url('/assets/build-room/fonts/body-semibold.woff2') format('woff2'); font-weight: 600; font-display: swap; }

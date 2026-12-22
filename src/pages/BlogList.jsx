@@ -1,24 +1,34 @@
-import { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useMemo, useLayoutEffect, useRef } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { getAllBlogs, getTopTags } from '../lib/blogUtils';
 import { postPath, blogPath, BLOG_NAME, BLOG_DESCRIPTION } from '../lib/content/urls.js';
-import { editionDate, groupNotesByMonth } from '../lib/content/blogEdition.js';
+import { groupNotesByMonth } from '../lib/content/blogEdition.js';
 import SEO from '../components/SEO';
-import BlogSkyHeader from '../patchbay/BlogSkyHeader';
-import { skyLabels } from '../patchbay/skyWeather';
+import Station from '../components/station/Station';
+import Cover from '../components/station/Cover';
+import Newsletter from '../components/station/Newsletter';
 import TechTree from '../components/blog/TechTree';
-import { ArrowUpRight, ChevronDown, List, GitBranch, Search, X } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, LayoutGrid, List, GitBranch, Search, X } from 'lucide-react';
 
 const dateLabel = (date) => new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
-export default function BlogList({ sky }) {
+export default function BlogList({ sky, openWithCloud }) {
   const allBlogs = getAllBlogs();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTag = searchParams.get('tag');
   const query = searchParams.get('q') || '';
-  const [view, setView] = useState('list');
+  const view = ['tree','list'].includes(searchParams.get('view')) ? searchParams.get('view') : 'gallery';
+  const setView = next => updateFilter('view',next==='gallery'?null:next);
   const searchRef = useRef(null);
   const archiveRef = useRef(null);
+  const initialFilter = useRef(Boolean(query || activeTag) && !location.hash);
+  useLayoutEffect(()=>{
+    if (initialFilter.current && !window.scrollY) {
+      searchRef.current?.closest('.desk-tools')?.scrollIntoView({block:'start'});
+      initialFilter.current = false;
+    }
+  },[]);
   const beforeFilter = useRef(null);
   const running = useRef([]);
 
@@ -55,9 +65,9 @@ export default function BlogList({ sky }) {
       for (const animation of running.current) animation.cancel();
       running.current = [];
     };
-  }, [query, activeTag, sky.motion]);
+  }, [query, activeTag, view, sky.motion]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const shortcut = event => {
       const editing = event.target instanceof Element && event.target.closest('input, textarea, [contenteditable=true]');
       if (event.key === '/' && !editing && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -80,16 +90,14 @@ export default function BlogList({ sky }) {
     });
   }, [allBlogs, activeTag, query]);
   const updateFilter = (key, value) => {
+    if (key === 'q' && !value) searchRef.current.value = '';
     const next = new URLSearchParams(searchParams);
     if (value) next.set(key, value);
     else next.delete(key);
     measureEntries();
     setSearchParams(next, { replace: true, preventScrollReset: true });
   };
-  const featured = !activeTag && !query.trim() ? blogs[0] : null;
-  const remaining = featured ? blogs.slice(1) : blogs;
-  const groups = groupNotesByMonth(remaining);
-  const today = editionDate(new Date());
+  const groups = groupNotesByMonth(blogs);
   const schema = [{
     '@context': 'https://schema.org', '@type': 'Blog',
     '@id': 'https://abrarakhunji.com/blog/#blog', name: BLOG_NAME,
@@ -112,32 +120,13 @@ export default function BlogList({ sky }) {
     <main className="reading-desk">
       <SEO title={`${BLOG_NAME} — AI & Systems Engineering Blog | Abrar Akhunji`} description={BLOG_DESCRIPTION} path={blogPath()}
         keywords={['AI engineering blog', 'LLM inference', 'agent systems', 'model architecture', 'computer vision engineering']} schema={schema} />
-      <BlogSkyHeader sky={sky} className="blog-masthead">
-        <div className="blog-edition">
-          <time dateTime={today.day} data-edition-date>{today.label}</time>
-          <span>{skyLabels[sky.scene]}</span>
-          <span>No. {allBlogs.length}</span>
-        </div>
-        <h1>{BLOG_NAME}</h1>
-        <p>{BLOG_DESCRIPTION}</p>
-      </BlogSkyHeader>
+      {allBlogs.length>0 && <Station openWithCloud={openWithCloud} posts={allBlogs} sky={sky}/>}
       <div className="blog-paper">
-      <div className="patch-wide patch-desk-index">
-      {view === 'list' && featured && <section className="desk-feature" aria-label="Latest article">
-        <Link to={postPath(featured.slug)} className="desk-feature-sheet" data-cursor="Read">
-          <div className="patch-desk-feature-copy">
-            <div className="desk-feature-meta"><span>Latest note</span><time dateTime={featured.date}>{dateLabel(featured.date)}</time></div>
-            <h2>{featured.title}</h2>
-            <p>{featured.description}</p>
-            <span className="desk-read"><span>{featured.readingTime} min read</span><ArrowUpRight size={20} aria-hidden="true" /></span>
-          </div>
-          {featured.heroImage && <div className="patch-desk-cover"><img src={featured.heroImage} alt="" width="1200" height="675" decoding="async" fetchPriority="high" /></div>}
-        </Link>
-      </section>}
-      <div className="desk-tools">
+      <div className="iw-wrap patch-desk-index" data-view={view}>
+      <div className="desk-tools" id="articles" tabIndex={-1}>
         <div className="desk-search" role="search">
           <Search size={18} aria-hidden="true" />
-          <input aria-label="Search articles" ref={searchRef} type="search" placeholder="Search articles…" value={query}
+          <input aria-label="Search articles" ref={searchRef} type="search" placeholder="Search articles…" defaultValue={query}
             onKeyDown={event => {
               if (event.key === 'Escape' && query) {
                 event.stopPropagation();
@@ -148,6 +137,7 @@ export default function BlogList({ sky }) {
           <kbd className="desk-search-hint" aria-hidden="true">/</kbd>
         </div>
         <div className="desk-view" role="group" aria-label="Article view">
+          <button type="button" aria-pressed={view === 'gallery'} onClick={() => setView('gallery')}><LayoutGrid size={16} aria-hidden="true" /> Gallery</button>
           <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><List size={16} aria-hidden="true" /> List</button>
           <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')}><GitBranch size={16} aria-hidden="true" /> Tech Tree</button>
         </div>
@@ -164,6 +154,7 @@ export default function BlogList({ sky }) {
         <button type="button" onClick={() => {
           measureEntries();
           const next = new URLSearchParams(searchParams);
+          searchRef.current.value = '';
           next.delete('q');
           next.delete('tag');
           setSearchParams(next, { replace: true, preventScrollReset: true });
@@ -174,9 +165,10 @@ export default function BlogList({ sky }) {
           <h2 className="desk-month-label" id={`edition-${month}`}>{label}</h2>
           <div className="desk-month-notes">
             {notes.map((blog) => <article key={blog.slug} className="desk-entry" data-note={blog.slug}>
+              {view==='gallery' && <Cover post={blog} motion={sky.motion}/>}
               <div className="desk-entry-meta"><time dateTime={blog.date}>{dateLabel(blog.date)}</time><span>{blog.readingTime} min read</span></div>
-              <h3><Link to={postPath(blog.slug)} data-cursor="Read">{blog.title}<ArrowUpRight className="desk-entry-arrow" size={17} aria-hidden="true" /></Link></h3>
-              <p>{blog.description}</p>
+              <h3><Link to={postPath(blog.slug)} state={{archive:location.pathname+location.search}} data-cursor="Read">{blog.title}<ArrowUpRight className="desk-entry-arrow" size={17} aria-hidden="true" /></Link></h3>
+              {view==='list' && <p>{blog.description}</p>}
               <p className="desk-entry-topics">{blog.tags.slice(0, 2).join(' / ')}</p>
             </article>)}
           </div>
@@ -184,6 +176,7 @@ export default function BlogList({ sky }) {
       </div>}
       </div>
       </div>
+      <Newsletter/>
     </main>
   );
 }

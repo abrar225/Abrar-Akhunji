@@ -1,3 +1,4 @@
+import ConceptVisualizer from './ConceptVisualizer';
 import { lazy, Suspense, useState, useId } from 'react';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { Play, RotateCcw, CheckCircle, XCircle, Terminal, HelpCircle, Clock } from 'lucide-react';
@@ -211,7 +212,7 @@ function TimelineBlock({ config }) {
 /* ── Main InteractiveBlock Router ── */
 const InteractiveChart = lazy(() => import('./InteractiveChart'));
 const InteractiveFlashcards = lazy(() => import('./InteractiveFlashcards'));
-const ConceptVisualizer = lazy(() => import('./ConceptVisualizer'));
+
 
 function WidgetFallback() {
   return (

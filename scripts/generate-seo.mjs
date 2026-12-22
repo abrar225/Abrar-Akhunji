@@ -15,7 +15,12 @@ import { fileURLToPath } from 'node:url';
 import katex from 'katex';
 import { staticNotFound, staticRoot } from './patchbay-static.mjs';
 import { renderAbout } from './about-page.mjs';
-import { renderStaticSky } from './static-sky.mjs';
+import { contactBaseWithoutTelephone, contactBoot, renderContact } from './contact-page.mjs';
+import { renderHire } from './flight-page.mjs';
+import { loadEnv } from 'vite';
+import { coverFor } from '../src/components/station/instruments.js';
+import { newsletterEndpoint } from '../src/components/station/newsletterConfig.js';
+import { newsletterFeed } from './newsletter.mjs';
 import { editionDate, groupNotesByMonth } from '../src/lib/content/blogEdition.js';
 import { renderWork, renderProject, renderBuildHome } from './project-pages.mjs';
 import {
@@ -117,6 +122,7 @@ function readPosts() {
       sourceFile: file,
       title: String(data.title),
       date: String(data.date),
+      publishedAt: data.publishedAt,
       updated: String(data.updated || data.date),
       description: String(data.description),
       tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
@@ -248,6 +254,10 @@ function renderWidget(section) {
       </figure>`;
   }
 
+  if (widgetType === 'flashcards' && Array.isArray(config.cards)) {
+    return '<dl>' + config.cards.map(card => '<dt>'+escapeHtml(card.front)+'</dt><dd>'+escapeHtml(card.back)+'</dd>').join('') + '</dl>';
+  }
+
   if (widgetType === 'concept' && Array.isArray(config.steps)) {
     return `
       <div class="concept-breakdown-fallback">
@@ -292,25 +302,42 @@ function renderFaq(faq) {
     </section>`;
 }
 
+const newsletterAction = newsletterEndpoint(loadEnv('production',root,'VITE_NEWSLETTER_ENABLED').VITE_NEWSLETTER_ENABLED);
+
+function renderSignup() {
+  return `<section class="iw-mail" id="newsletter"><div class="iw-wrap">
+    <div class="iw-slot" aria-hidden="true"><div class="iw-letter"><strong>Inference</strong><em>Weather</em><i></i><i></i><i></i></div><div class="iw-envelope"><span>09:00 IST</span></div></div><div>
+    <h2>The morning edition</h2><p>Both editions at 9 AM IST, only on days with new articles.</p>
+    ${newsletterAction ? `<form method="post" action="${escapeHtml(newsletterAction)}">
+      <input type="email" required aria-label="Email address" name="EMAIL" placeholder="Your email address" maxlength="254">
+      <input name="email_address_check" type="text" hidden autocomplete="off"><input type="hidden" name="locale" value="en">
+      <button>Subscribe</button></form><p>Confirm by email. Unsubscribe anytime.</p>` : '<p>Email signup is coming soon. Follow the publication via RSS today.</p>'}
+    <div class="iw-policy"><a href="/feed.xml">RSS feed</a><a href="/privacy/">Privacy</a></div>
+    </div></div></section>`;
+}
+
 function renderArticle(post) {
   const canonical = postUrl(post.slug);
   return `
     <main class="patch-article">
     <article class="editorial-reader">
-      <div class="blog-sky-header blog-reader-sky" data-static-blog-sky data-weather="sunlight" data-motion="off">
-        ${renderStaticSky()}
-        <div class="blog-sky-copy"><div class="patch-article-hero">
-          <nav class="reader-toolbar" aria-label="Breadcrumb"><a class="reader-back" href="/blog/">← ${escapeHtml(BLOG_NAME)}</a></nav>
-          <header class="reader-header">
-            <div class="reader-tags">${post.tags.map(tag => `<a href="/blog/?tag=${encodeURIComponent(tag)}">${escapeHtml(tag)}</a>`).join('')}</div>
-            <h1>${escapeHtml(post.title)}</h1>
-            <p class="reader-description">${escapeHtml(post.description)}</p>
-            <div class="reader-byline"><span>By ${escapeHtml(post.author)}</span><time datetime="${post.date}">${post.date}</time><span>${post.readingTime} min read</span></div>
-          </header>
-        </div></div>
-      </div>
+      <header class="iw-wrap iw-article-head">
+        <div class="iw-front-sky" aria-hidden="true"><img src="/assets/v5/sky/cloud-bank.webp" alt=""><img src="/assets/v5/sky/cloud-puff.webp" alt=""></div>
+        <nav class="reader-toolbar" aria-label="Breadcrumb"><a class="reader-back" href="/blog/">← <span>${BLOG_NAME}</span></a>
+          <a class="iw-subscribe" href="#newsletter">Subscribe</a></nav>
+        <div class="iw-heading"><div>
+          <div class="iw-meta"><time datetime="${post.date}">${post.date}</time> / ${post.readingTime} min read</div>
+          <h1>${escapeHtml(post.title)}</h1>
+          <div class="iw-credit">By ${escapeHtml(post.author)}
+            <details><summary>Abstract &amp; topics</summary><p>${escapeHtml(post.description)}</p>
+              <div class="reader-tags">${post.tags.map(tag => `<a href="/blog/?tag=${encodeURIComponent(tag)}">${escapeHtml(tag)}</a>`).join('')}</div>
+            </details>
+          </div>
+        </div>
+        ${post.heroImage ? `<div class="iw-press"><div class="iw-roller" aria-hidden="true"><i></i><i></i></div><a class="iw-figure" href="${escapeHtml(post.heroImage)}"><img src="${escapeHtml(post.heroImage)}" alt="${escapeHtml(post.title)}" width="1200" height="675" fetchpriority="high"><span>View diagram</span></a></div>` : ''}
+        </div>
+      </header>
       <div class="blog-paper">
-        ${post.heroImage ? `<figure class="reader-hero"><img src="${escapeHtml(post.heroImage)}" alt="${escapeHtml(post.title)}" width="1200" height="675" loading="eager" decoding="async" fetchpriority="high" /></figure>` : ''}
         <div class="reader-layout"><div class="reader-column reader-content">
           <div class="markdown-body pre-rendered-blog article-body">${renderSections(post.sections)}</div>
           ${renderFaq(post.faq)}
@@ -322,6 +349,7 @@ function renderArticle(post) {
         </div></div>
       </div>
     </article>
+    ${renderSignup()}
     </main>`;
 }
 
@@ -381,36 +409,37 @@ function renderBlogList(posts) {
   const edition = editionDate(new Date());
   return `
     <main class="reading-desk">
-      <header class="blog-sky-header blog-masthead" data-static-blog-sky data-weather="sunlight" data-motion="off">
-        ${renderStaticSky()}
-        <div class="blog-sky-copy">
-          <div class="blog-edition"><time datetime="${edition.day}" data-edition-date>${edition.label}</time><span data-edition-sky>Daylight</span><span>No. ${posts.length}</span></div>
-          <h1>${escapeHtml(BLOG_NAME)}</h1>
-          <p>${escapeHtml(BLOG_DESCRIPTION)}</p>
+      <header class="iw-hero" data-static-blog-sky>
+        <div class="iw-wrap">
+          <div class="iw-strip"><span><time datetime="${edition.day}" data-edition-date>${edition.label}</time> <span data-edition-sky class="iw-weather">Daylight</span></span>
+            <a class="iw-subscribe" href="#newsletter">Subscribe</a></div>
+          <div class="iw-front"><div class="iw-copy">
+            <h1>Inference <span>Weather</span></h1>
+            <p>AI systems explained by Abrar Akhunji.</p>
+            ${latest ? `<section class="iw-report"><div class="iw-meta">Latest report / ${latest.readingTime} min read</div>
+            <h2><a href="${postPath(latest.slug)}">${escapeHtml(latest.title)} ↗</a></h2></section>` : ''}
+          </div>
+          <div class="iw-rig"><div class="iw-device"><img src="/assets/station/station.webp" width="1260" height="1050" alt=""></div></div>
+          </div>
         </div>
       </header>
-      <div class="blog-paper"><div class="patch-wide patch-desk-index">
-        ${latest ? `<section class="desk-feature" aria-label="Latest article">
-          <a class="desk-feature-sheet" href="${postPath(latest.slug)}">
-            <div class="patch-desk-feature-copy">
-              <div class="desk-feature-meta"><span>Latest note</span><time datetime="${latest.date}">${latest.date}</time></div>
-              <h2>${escapeHtml(latest.title)}</h2><p>${escapeHtml(latest.description)}</p>
-              <span class="desk-read">${latest.readingTime} min read <span aria-hidden="true">↗</span></span>
-            </div>
-            ${latest.heroImage ? `<div class="patch-desk-cover"><img src="${escapeHtml(latest.heroImage)}" alt="" width="1200" height="675" decoding="async" fetchpriority="high"></div>` : ''}
-          </a>
-        </section>` : ''}
+      <div class="blog-paper"><div class="iw-wrap patch-desk-index">
         <div class="desk-articles">
-          ${groupNotesByMonth(posts.slice(1)).map(group => `<section class="desk-month" aria-labelledby="edition-${group.month}">
+          ${groupNotesByMonth(posts).map(group => `<section class="desk-month" aria-labelledby="edition-${group.month}">
             <h2 class="desk-month-label" id="edition-${group.month}">${group.label}</h2>
-            <div class="desk-month-notes">${group.posts.map(post => `<article class="desk-entry">
+            <div class="desk-month-notes">${group.posts.map(post => {
+              const art = coverFor(post);
+              return `<article class="desk-entry">
+              <div class="iw-cover" data-color="${art.color}" style="--tilt:${art.tilt}deg"><a href="${postPath(post.slug)}" tabindex="-1" aria-hidden="true"><img class="iw-object" src="${art.src}" alt="" loading="lazy"></a></div>
               <div class="desk-entry-meta"><time datetime="${post.date}">${post.date}</time><span>${post.readingTime} min read</span></div>
-              <h3><a href="${postPath(post.slug)}">${escapeHtml(post.title)} <span aria-hidden="true">↗</span></a></h3><p>${escapeHtml(post.description)}</p>
+              <h3><a href="${postPath(post.slug)}">${escapeHtml(post.title)} ↗</a></h3>
               <p class="desk-entry-topics">${escapeHtml(post.tags.slice(0, 2).join(' / '))}</p>
-            </article>`).join('')}</div>
+            </article>`;
+            }).join('')}</div>
           </section>`).join('')}
         </div>
       </div></div>
+      ${renderSignup()}
     </main>`;
 }
 
@@ -443,50 +472,6 @@ function buildBlogListSchemas(posts) {
   }];
 }
 
-function renderHire() {
-  return `
-    <main class="pre-rendered-blog" style="max-width:1000px;margin:0 auto;padding:3rem 1.5rem;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#E8EEF6;">
-      <nav aria-label="Breadcrumb" style="font-size:0.875rem;margin-bottom:1.5rem;">
-        <a href="/" style="color:#79D0E0;">Home</a> &gt; <span>Work with me</span>
-      </nav>
-      <header style="margin-bottom:3rem;">
-        <h1 style="font-size:2.5rem;margin:0 0 1rem;">${escapeHtml(services.headline)}</h1>
-        <p style="font-size:1.125rem;color:#B8C4D4;max-width:760px;">${escapeHtml(services.intro)}</p>
-        <p style="color:#79D0E0;">${escapeHtml(services.availability)}</p>
-      </header>
-      <section>
-        <h2>Engineering services</h2>
-        ${services.services.map((service) => `
-          <article style="margin-bottom:1.75rem;">
-            <h3>${escapeHtml(service.title)}</h3>
-            <p>${escapeHtml(service.summary)}</p>
-            <ul>${service.outcomes.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
-            <p style="font-size:0.875rem;color:#9AA7B8;">${escapeHtml(service.tech.join(' · '))}</p>
-          </article>`).join('')}
-      </section>
-      <section>
-        <h2>Locations</h2>
-        <ul>${services.locations.map((location) => `<li><strong>${escapeHtml(location.city)}</strong> — ${escapeHtml(location.note)}</li>`).join('')}</ul>
-      </section>
-      <section>
-        <h2>How an engagement runs</h2>
-        <ol>${services.process.map((step) => `<li><strong>${escapeHtml(step.title)}</strong> — ${escapeHtml(step.description)}</li>`).join('')}</ol>
-      </section>
-      <section>
-        <h2>Ways to work together</h2>
-        <ul>${services.engagements.map((item) => `<li><strong>${escapeHtml(item.title)}</strong> — ${escapeHtml(item.description)}</li>`).join('')}</ul>
-      </section>
-      <section>
-        <h2>Questions</h2>
-        ${services.faq.map((item) => `<div style="margin-bottom:1.5rem;"><h3>${escapeHtml(item.question)}</h3><p>${escapeHtml(item.answer)}</p></div>`).join('')}
-      </section>
-      <footer style="margin-top:3rem;padding-top:2rem;border-top:1px solid #283446;">
-        <h2>Start a conversation</h2>
-        <p>Email <a href="mailto:${escapeHtml(services.email)}" style="color:#79D0E0;">${escapeHtml(services.email)}</a> with the problem, the team and the timeline.</p>
-      </footer>
-    </main>`;
-}
-
 function buildHireSchemas() {
   const canonical = absoluteUrl(hirePath());
   return [{
@@ -500,7 +485,7 @@ function buildHireSchemas() {
     areaServed: LOCATIONS.map((city) => ({ '@type': 'City', name: city })),
     availableLanguage: ['English', 'Hindi', 'Gujarati'],
     email: services.email,
-    telephone: services.telephone || '+91-79-4000-1234',
+    ...(services.telephone ? { telephone: services.telephone } : {}),
     hasOfferCatalog: {
       '@type': 'OfferCatalog',
       name: 'Engineering services',
@@ -545,42 +530,6 @@ function buildAboutSchemas() {
       { '@type': 'ListItem', position: 2, name: 'About', item: canonical },
     ],
   }];
-}
-
-function renderContact() {
-  const email = escapeHtml(services.email);
-  return `
-    <main class="patch-contact">
-      <header class="patch-contact-lead">
-        <div class="patch-wide patch-contact-grid">
-          <div class="patch-contact-intro">
-            <h1>Let’s talk.</h1>
-            <p>Tell me what you’re building or the kind of teammate you’re looking for. I’m open to engineering roles, projects, and collaborations.</p>
-            <a class="patch-action" href="/hire/">Ways to work together</a>
-          </div>
-          <section class="patch-contact-panel">
-            <h2>Direct email</h2>
-            <a class="patch-contact-email" href="mailto:${email}">${email}</a>
-            <p class="patch-contact-hours">Ahmedabad, India · UTC+5:30<br>Typically reply within 24 business hours.</p>
-          </section>
-        </div>
-      </header>
-      <div class="patch-wide patch-info-body patch-contact-grid patch-contact-directory">
-        <section class="patch-contact-social">
-          <h2>Find me elsewhere</h2>
-          <ul>
-            <li><a href="https://github.com/abrar225">GitHub</a></li>
-            <li><a href="https://www.linkedin.com/in/abrar-akhunji/">LinkedIn</a></li>
-            <li><a href="https://x.com/Abrarakhunji">X</a></li>
-            <li><a href="https://huggingface.co/abrar225">Hugging Face</a></li>
-          </ul>
-        </section>
-        <section>
-          <h2>Where I work</h2>
-          <ul>${services.locations.map(({ city, note }) => `<li><h3>${escapeHtml(city)}</h3><p>${escapeHtml(note)}</p></li>`).join('')}</ul>
-        </section>
-      </div>
-    </main>`;
 }
 
 function buildContactSchemas() {
@@ -661,6 +610,7 @@ function renderPrivacy() {
       </header>
       <section style="margin-bottom:2rem;">
         <h2>Commitment</h2>
+        <p>When you sign up for Inference Weather, Resend processes your email address to confirm your subscription and deliver articles. The site stores pending addresses for up to 24 hours and temporarily uses hashed addresses and IPs to limit abuse. You can unsubscribe from any edition or request deletion by emailing abrar@abrarakhunji.com.</p>
         <p>This website respects visitor privacy. No third-party ad tracking, no cross-site pixels, and no selling of user data.</p>
       </section>
       <section style="margin-bottom:2rem;">
@@ -726,6 +676,7 @@ function renderFeed(posts) {
 function renderSitemap(posts) {
   const latest = posts[0]?.updated || today;
   const urls = [
+    { loc: `${SITE_URL}/setup/`, lastmod: today, changefreq: 'monthly', priority: '0.7' },
     { loc: `${SITE_URL}/`, lastmod: latest, changefreq: 'weekly', priority: '1.0' },
     { loc: absoluteUrl(aboutPath()), lastmod: today, changefreq: 'monthly', priority: '0.8' },
     { loc: absoluteUrl(contactPath()), lastmod: today, changefreq: 'monthly', priority: '0.8' },
@@ -977,7 +928,7 @@ function main() {
       keywords: ['hire AI engineer Ahmedabad', 'computer vision engineer India', 'LLM engineer Gandhinagar', 'full-stack developer Bangalore', 'AI consultant Ahmedabad'],
       schema: buildHireSchemas(),
     })}</head>`)
-    .replace('<div id="root"></div>', staticRoot(renderHire(), 'hire'));
+    .replace('<div id="root"></div>', staticRoot(renderHire(services, escapeHtml), 'hire'));
   writePage('hire', hireHtml);
 
   // About page
@@ -990,18 +941,25 @@ function main() {
       schema: buildAboutSchemas(),
     })}</head>`)
     .replace('<div id="root"></div>', staticRoot(renderAbout(portfolio, githubContributions, posts, escapeHtml), 'about'));
+  const setupHead = headTags({
+    title: 'My Setup — Golden Gate | Abrar Akhunji',
+    description: 'Visit Abrar’s studio, explore projects, play games and listen to Strick9 in a Mac-inspired desktop.',
+    pagePath: '/setup/', image: '/assets/desk-room/projA.webp',
+  });
+  writePage('setup', cleanBaseHtml(baseHtml).replace('</head>', setupHead + '</head>')
+    .replace('<div id="root"></div>', staticRoot('<main class="patch-wide patch-status"><h1>My Setup</h1><p>Explore Golden Gate with JavaScript enabled.</p><a href="/">Portfolio</a> · <a href="/work/">Work</a></main>', 'setup')));
   writePage('about', aboutHtml);
 
   // Contact page
-  const contactHtml = cleanBaseHtml(baseHtml)
-    .replace('</head>', `${headTags({
+  const contactHtml = contactBaseWithoutTelephone(cleanBaseHtml(baseHtml))
+    .replace('</head>', `${contactBoot}${headTags({
       title: 'Contact Abrar Akhunji | AI & Full-Stack Engineer',
       description: 'Contact Abrar Akhunji for AI/ML engineering engagements, full-stack builds, architecture teardowns and technical roles.',
       pagePath: contactPath(),
       keywords: ['Contact Abrar Akhunji', 'hire AI engineer Ahmedabad', 'contact ML developer'],
       schema: buildContactSchemas(),
     })}</head>`)
-    .replace('<div id="root"></div>', staticRoot(renderContact(), 'contact'));
+    .replace('<div id="root"></div>', staticRoot(renderContact(services, escapeHtml), 'contact'));
   writePage('contact', contactHtml);
 
   // Terms page
@@ -1049,10 +1007,12 @@ function main() {
   console.log('✓ /404.html');
 
   writeFile('feed.xml', renderFeed(posts));
+  writeFile('newsletter-template.html', fs.readFileSync(path.join(root,'docs/inference-weather-email.html'),'utf8'));
+  writeFile('newsletter.xml', newsletterFeed(posts,renderWidget));
   console.log('✓ /feed.xml');
 
   writeFile('sitemap.xml', renderSitemap(posts));
-  console.log(`✓ /sitemap.xml (${posts.length + 9 + portfolio.projects.length} URLs)`);
+  console.log(`✓ /sitemap.xml (${posts.length + 10 + portfolio.projects.length} URLs)`);
 
   writeFile('llms.txt', renderLlmsTxt(posts));
   writeFile('llms-full.txt', renderLlmsFull(posts));

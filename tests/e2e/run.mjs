@@ -1,9 +1,11 @@
+import portfolio from '../../src/data/portfolio.json' with {type:'json'};
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { checkContact } from './contact.mjs';
 import { weatherEndpoint } from '../../src/patchbay/skyWeather.js';
 
-const PORT = 4173;
+const PORT = Number(process.env.PORTFOLIO_TEST_PORT || 4173);
 const BASE = `http://127.0.0.1:${PORT}`;
 const results = [];
 let server;
@@ -72,6 +74,8 @@ async function main() {
     imagesWithoutAlt: document.querySelectorAll('img:not([alt])').length,
   }));
 
+  check('original desk layout controls', await page.locator('.desk-modes button').count() === 2);
+  check('desk objects and Mac mini', await page.locator('.desk-object').count() === 7 && await page.locator('.desk-object[data-object=tools]').getAttribute('href') === '/setup/');
   check('home renders the V5 identity', /Abrar\s+Akhunji/i.test(home.h1), home.h1);
   check('home title targets Ahmedabad', /Ahmedabad/.test(home.title), home.title);
   check('home canonical is the root URL', home.canonical === 'https://abrarakhunji.com/', home.canonical);
@@ -112,7 +116,7 @@ async function main() {
     canonical: document.querySelector('link[rel=canonical]')?.href,
     postLinks: document.querySelectorAll('a[href^="/blog/"]').length,
   }));
-  check('blog list uses the Inference Weather brand', /Inference Weather/.test(blogList.h1), blogList.h1);
+  check('blog list uses the Inference Weather brand', /Inference\s+Weather/.test(blogList.h1), blogList.h1);
   check('blog list canonical has a trailing slash', blogList.canonical === 'https://abrarakhunji.com/blog/', blogList.canonical);
   check('blog list renders at least 50 posts', blogList.postLinks >= 50, `${blogList.postLinks} links`);
 
@@ -161,7 +165,7 @@ async function main() {
 
   // ── Hire ─────────────────────────────────────────────────────
   await page.goto(`${BASE}/hire/`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('h1');
+  await page.waitForSelector('.patch-route .flight-page h1');
   const hire = await page.evaluate(() => ({
     h1: document.querySelector('h1')?.innerText || '',
     canonical: document.querySelector('link[rel=canonical]')?.href,
@@ -172,6 +176,27 @@ async function main() {
   check('hire canonical is /hire/', hire.canonical === 'https://abrarakhunji.com/hire/', hire.canonical);
   check('hire page covers every target location', ['Ahmedabad', 'Gandhinagar', 'Bangalore', 'Remote'].every((city) => hire.body.includes(city)));
   check('hire page has an FAQ', hire.faqCount >= 5, `${hire.faqCount} entries`);
+  const flight = await page.locator('.flight-page').evaluate(node => ({
+    chapters: [...node.querySelectorAll('section[id]')].map(section => section.id),
+    tickets: node.querySelectorAll('.flight-ticket').length,
+    stops: node.querySelectorAll('.flight-process-stop').length,
+    passes: [...node.querySelectorAll('.flight-pass a')].map(link => link.getAttribute('href')),
+    cities: node.querySelectorAll('.flight-cities li').length,
+    firstOpen: node.querySelector('.flight-faq details')?.open,
+    questions: node.querySelectorAll('.flight-faq details').length,
+    text: node.innerText,
+  }));
+  check('Flight Plan shows all seven chapters in order',
+    flight.chapters.join(',') === 'take-off,capabilities,process,engagements,coverage,questions,landing');
+  check('Flight Plan shows four tickets, process stops, and cities', flight.tickets === 4 && flight.stops === 4 && flight.cities === 4);
+  check('The three passes link to their Contact topics',
+    flight.passes.join(',') === ['full-time-role', 'project-sprint', 'technical-advisory'].map(topic => `/contact/?topic=${topic}`).join(','));
+  check('Flight Plan opens the first of at least five native FAQs', flight.firstOpen && flight.questions >= 5);
+  const replyTime = /reply within|business hours|working days/i;
+  const staticHire = await (await page.request.get(`${BASE}/hire/`)).text();
+  const staticContact = await (await page.request.get(`${BASE}/contact/`)).text();
+  check('Hire and pre-rendered Contact have no reply-time promise',
+    !replyTime.test(flight.text) && !replyTime.test(staticHire) && !replyTime.test(staticContact));
 
   // ── 404 ──────────────────────────────────────────────────────
   await page.goto(`${BASE}/this-page-does-not-exist/`, { waitUntil: 'domcontentloaded' });
@@ -278,7 +303,7 @@ async function main() {
   await detector.waitFor();
   check('mobile opens the case study and Back restores the filter', await mobileFilter.inputValue() === 'COMPUTER VISION');
   await mobileFilter.selectOption('All');
-  await mobile.getByRole('status').filter({ hasText: '10 projects' }).waitFor();
+  await mobile.getByRole('status').filter({ hasText: portfolio.projects.length + ' projects' }).waitFor();
   check('All clears the category query', !new URL(mobile.url()).searchParams.has('category'));
   await mobileSpiral.getByRole('link', { name: 'Site links' }).tap();
   await mobile.waitForFunction(() => document.getElementById('playground').getBoundingClientRect().top < 100);
@@ -291,8 +316,8 @@ async function main() {
   const spotlight = page.locator('.work-spotlight');
   const workSpiral = page.locator('.patch-work-page[data-view="spiral"]');
   await workSpiral.waitFor();
-  check('all ten projects are available from the main stage and the index is removed',
-    await workChooser.locator('option').count() === 10 && await page.getByRole('heading', { name: 'Project index' }).count() === 0);
+  check('all projects are available from the main stage and the index is removed',
+    await workChooser.locator('option').count() === portfolio.projects.length && await page.getByRole('heading', { name: 'Project index' }).count() === 0);
   check('the 3D spiral fills the 1153 × 865 viewport', await workSpiral.locator('canvas').evaluate(canvas => {
     const gl = canvas.getContext('webgl2');
     const bounds = canvas.getBoundingClientRect();
@@ -368,7 +393,7 @@ async function main() {
     && await spotlight.getByRole('link').getAttribute('href') === '/work/framecast-studio/');
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const slug of ['fixo-flow','packetlark','framecast-studio','cattle-breed']) {
+  for (const slug of ['fixo-flow','packetlark','framecast-studio','knackhound','cattle-breed']) {
     const response = await page.goto(`${BASE}/work/${slug}/`);
     await page.waitForSelector('.patch-case-body');
     check(`${slug} case study loads directly`, response.status() === 200 && await page.locator('.patch-case-body h2').count() >= 6);
@@ -428,15 +453,15 @@ async function main() {
   await climb.locator('.climb-dock').waitFor();
   check('About keeps all four chapter anchors', await climb.locator('section:is(#take-off,#experience,#papers,#now)').evaluateAll(
     sections => sections.map(section => section.id).join(',') === 'take-off,experience,papers,now'));
-  check('The Climb lists five milestones oldest first', await climb.locator('ol .climb-milestone').evaluateAll(
-    cards => cards.map(card => card.dataset.year).join(',') === '2020,2023,2024,2025,2026'));
+  check('The Climb lists six milestones oldest first', await climb.locator('ol .climb-milestone').evaluateAll(
+    cards => cards.map(card => card.dataset.year).join(',') === '2020,2023,2024,2025,2026,2026'));
   const credentials = await climb.locator('.climb-stub, .climb-paper').evaluateAll(cards => cards.map(card => ({
     title: card.querySelector('h3, a, strong')?.textContent.trim(),
     link: card.querySelector('a')?.getAttribute('href'),
   })));
-  check('About shows every credential once and links only the five with certificates',
-    credentials.length === 6 && new Set(credentials.map(credential => credential.title)).size === 6
-    && new Set(credentials.filter(credential => credential.link).map(credential => credential.link)).size === 5
+  check('About shows every credential once and links only those with certificates',
+    credentials.length === portfolio.certifications.length && new Set(credentials.map(credential => credential.title)).size === portfolio.certifications.length
+    && new Set(credentials.filter(credential => credential.link).map(credential => credential.link)).size === portfolio.certifications.filter(item => item.driveLink).length
     && credentials.find(credential => credential.title === 'Smart India Hackathon')?.link === undefined);
   check('About starts in motion without a local Pause or Zero Gravity switch',
     await climb.locator('.climb-paper-field[data-gravity="on"]').count() === 1
@@ -451,6 +476,9 @@ async function main() {
   await page.getByRole('button', { name: 'Pause motion' }).click();
   await footer.getByRole('link', { name: 'Contact Abrar' }).click();
   await page.waitForURL('**/contact/');
+  await page.locator('.crew-main').waitFor();
+  check('paused Contact arrives complete with no Crew controls or block states',
+    await page.getByRole('group', { name: 'Crew controls' }).count() === 0 && await page.locator('.crew-main [data-state]').count() === 0);
   check('the shared footer stays paused after client navigation',
     await footer.locator('.footer-directory').innerHTML() === homeFooter
     && await page.locator('.patch-shell[data-sky-motion="off"]').count() === 1
@@ -501,19 +529,21 @@ async function main() {
     }));
   await sharedSky.goto(`${BASE}/contact/`);
   await sharedSky.locator('.patch-shell[data-sky-mode="auto"][data-sky-season="winter"][data-sky-scene="rainy-night"]').waitFor();
-  await sharedSky.locator('.patch-contact-lead').waitFor();
+  await sharedSky.locator('.crew-lead[data-weather="rainy-night"]').waitFor();
   check('the saved homepage setting applies on a direct visit to another route',
     await sharedSky.locator('meta[name="theme-color"]').getAttribute('content') === '#172639'
-    && await sharedSky.locator('.patch-contact-lead').evaluate(lead => getComputedStyle(lead).backgroundImage.includes('rgb(17, 29, 50)')));
+    && await sharedSky.locator('.crew-lead').evaluate(lead => getComputedStyle(lead).backgroundImage.includes('rgb(17, 29, 50)')));
   await skyContext.close();
+
+  await checkContact(browser, BASE, check);
 
   const fallbackContext = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   const fallback = await fallbackContext.newPage();
   await fallback.goto(`${BASE}/`);
   const still = fallback.locator('.sky-hero[data-motion="off"]');
   await still.getByRole('button', { name: 'Next project' }).click();
-  await still.locator('[data-project="fixo-cli"][aria-current="true"]').waitFor();
-  check('reduced motion keeps projects browsable', await still.locator('.sky-project-card').count() === 10);
+  await still.locator('[data-project="knackhound"][aria-current="true"]').waitFor();
+  check('reduced motion keeps projects browsable', await still.locator('.sky-project-card').count() === portfolio.projects.length);
   await still.getByRole('button', { name: 'Sky controls' }).click();
   await still.locator('#sky-settings').getByText('Midnight', { exact: true }).click();
   check('reduced motion keeps the sky controls available without a running canvas',
@@ -553,8 +583,8 @@ async function main() {
   await staticPage.goto(`${BASE}/work/`);
   await staticPage.locator('.work-static-projects summary').click();
   const staticWork = staticPage.getByRole('list', { name: 'Project case studies' });
-  check('all ten case study links are available within the stage without JavaScript',
-    await staticWork.getByRole('link').count() === 10
+  check('all case study links are available within the stage without JavaScript',
+    await staticWork.getByRole('link').count() === portfolio.projects.length
     && await staticWork.getByRole('link', { name: 'PacketLark' }).getAttribute('href') === '/work/packetlark/');
   await staticContext.close();
 

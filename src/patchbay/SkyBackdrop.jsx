@@ -13,16 +13,20 @@ function Birds() {
   </div>;
 }
 
-export default function SkyBackdrop({ canvas }) {
+export default function SkyBackdrop({ canvas, weatherOnly = false }) {
   return <div className="sky-backdrop" aria-hidden="true">
-    <div className="sky-rain-color" /><div className="sky-night-color" />
-    <div className="sky-haze" /><div className="sky-sun" /><div className="sky-moon" />
+    {!weatherOnly && <>
+      <div className="sky-rain-color" /><div className="sky-night-color" />
+      <div className="sky-haze" /><div className="sky-sun" /><div className="sky-moon" />
+    </>}
     <div className="sky-stars" />
-    <div className="sky-clouds">
-      {skyClouds.map(({ name, width, height }, index) => <img className={`sky-cloud sky-cloud-${index + 1}`}
-        key={index} src={cloudPath(name)} alt="" width={width} height={height} decoding="async" />)}
-    </div>
-    <Birds />
+    {!weatherOnly && <>
+      <div className="sky-clouds">
+        {skyClouds.map(({ name, width, height }, index) => <img className={`sky-cloud sky-cloud-${index + 1}`}
+          key={index} src={cloudPath(name)} alt="" width={width} height={height} decoding="async" />)}
+      </div>
+      <Birds />
+    </>}
     <div className="sky-rain-still" />
     {canvas && <canvas className="sky-atmosphere" ref={canvas} />}
   </div>;
