@@ -406,7 +406,7 @@
         "Ollama"
       ],
       "image": "/images/fixo.svg",
-      "github": "https://github.com/abrar225/FixO",
+      "github": "https://github.com/abrar225/FIXO_CLI",
       "demo": "https://fixo.firehox.com/",
       "embeddable": true,
       "id": "fixo-cli",
@@ -452,7 +452,7 @@
       "evidence": [
         {
           "label": "Project source",
-          "url": "https://github.com/abrar225/FixO",
+          "url": "https://github.com/abrar225/FIXO_CLI",
           "detail": "Implementation and setup instructions."
         }
       ],
@@ -624,7 +624,7 @@
         "TensorFlow/PyTorch"
       ],
       "image": "/images/real-vs-ai.webp",
-      "github": "https://github.com/abrar225/Real-vs-AI-Image-Detector",
+      "github": null,
       "demo": null,
       "id": "real-vs-ai",
       "slug": "real-vs-ai",
@@ -664,13 +664,12 @@
       ],
       "limitations": [
         "This is a portfolio study. No independently verified performance or accuracy benchmark is claimed.",
-        "Repository availability and external demonstrations can change; consult the source for current setup and limitations."
+        "The source code is not public at the moment, so the implementation can't be reviewed here."
       ],
       "evidence": [
         {
           "label": "Project source",
-          "url": "https://github.com/abrar225/Real-vs-AI-Image-Detector",
-          "detail": "Implementation and setup instructions."
+          "detail": "The code is not public at the moment."
         }
       ],
       "media": null
@@ -692,7 +691,7 @@
         "Vision Transformer"
       ],
       "image": "/images/cattle-breed.webp",
-      "github": "https://github.com/abrar225/AI_cattle_vison",
+      "github": "https://github.com/abrar225/Cattel_Breed_AI",
       "demo": "https://huggingface.co/spaces/abrar225/BreedAI",
       "embeddable": true,
       "id": "cattle-breed",
@@ -737,9 +736,14 @@
       ],
       "evidence": [
         {
-          "label": "Project source",
-          "url": "https://github.com/abrar225/AI_cattle_vison",
-          "detail": "Implementation and setup instructions."
+          "label": "Project notes",
+          "url": "https://github.com/abrar225/Cattel_Breed_AI",
+          "detail": "What the project covers, the 41 breeds and how to get the application."
+        },
+        {
+          "label": "Application files",
+          "url": "https://huggingface.co/spaces/abrar225/BreedAI/tree/main",
+          "detail": "The app, its models and sample photos."
         }
       ],
       "media": null
@@ -830,7 +834,7 @@
         "Java"
       ],
       "image": "/images/kids_space.webp",
-      "github": "https://github.com/abrar225/Kids-Space-Android",
+      "github": null,
       "demo": null,
       "id": "kids-space",
       "slug": "kids-space",
@@ -870,13 +874,12 @@
       ],
       "limitations": [
         "This is a portfolio study. No independently verified performance or accuracy benchmark is claimed.",
-        "Repository availability and external demonstrations can change; consult the source for current setup and limitations."
+        "The source code is not public at the moment, so the implementation can't be reviewed here."
       ],
       "evidence": [
         {
           "label": "Project source",
-          "url": "https://github.com/abrar225/Kids-Space-Android",
-          "detail": "Implementation and setup instructions."
+          "detail": "The code is not public at the moment."
         }
       ],
       "media": null
