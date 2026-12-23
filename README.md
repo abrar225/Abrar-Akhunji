@@ -1,93 +1,78 @@
-<img src=".github/project-cover.svg" width="100%" alt="Abrar Akhunji · Engineering projects, writing and Inference Weather.">
+<h1 align="center">
+<a href="https://abrarakhunji.com"><picture><source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/hero-still.webp"><img src=".github/readme/hero.webp" width="100%" alt="abrarakhunji.com, moving through selected projects under a night sky"></picture></a>
+</h1>
 
-[Live portfolio](https://abrarakhunji.com/) · [Source](src/) · [Deployment](DEPLOY.md)
+<p align="center">
+The portfolio of Abrar Akhunji, an AI and full-stack engineer in Ahmedabad.
+</p>
 
-# Abrar Akhunji — Portfolio & Inference Weather
+<p align="center">
+<a href="https://abrarakhunji.com"><b>Visit the site</b></a> ·
+<a href="https://abrarakhunji.com/work/"><b>Work</b></a> ·
+<a href="https://abrarakhunji.com/blog/"><b>Writing</b></a> ·
+<a href="https://abrarakhunji.com/setup/"><b>3D studio</b></a> ·
+<a href="https://abrarakhunji.com/contact/"><b>Contact</b></a>
+</p>
 
-The production site at [abrarakhunji.com](https://abrarakhunji.com): a portfolio, a daily-ish engineering blog, and a hire page for AI/ML and full-stack work.
+## Look around
 
-Built with React 19 and Vite 6. Content is markdown in git. The deploy target is static hosting on Hostinger; there is no application server, database, CMS or API key.
+- **[Home](https://abrarakhunji.com):** a sky that changes with the time and weather, and 12 projects with full case studies.
+- **[About](https://abrarakhunji.com/about/):** a zero-gravity scene, then the story in chapters.
+- **[Hire](https://abrarakhunji.com/hire/):** follow a paper plane through services, process and questions.
+- **[Contact](https://abrarakhunji.com/contact/):** write a letter, sign it, and watch it fold into a plane and leave.
+- **[Studio](https://abrarakhunji.com/setup/):** a 3D desk with a working computer on it, built around the Golden Gate Bridge.
+- **[Inference Weather](https://abrarakhunji.com/blog/):** a blog with 98 posts on AI systems. Many can be read as a simple explanation or in full technical depth.
 
-## What is in the site
+Open **Boardwalk** on the studio computer for four full-screen games:
 
-- **Portfolio** — the V5 Signal Field homepage, interactive selected work, engineering evidence, experience, writing and contact. Earlier designs, including the 3D Build Room, are available through the version archive.
-- **Inference Weather** — 57 AI/systems posts with ELI5 and Developer reading modes, interactive widgets, topic filters, a prerequisite tech tree and related posts.
-- **Hire** — services, engagement models, process, FAQ and location coverage for Ahmedabad, Gandhinagar, Bangalore and remote work.
-- **Static SEO layer** — per-post semantic HTML, canonical URLs, Person/WebSite/Article/FAQ schema, sitemap, RSS, `llms.txt`, `llms-full.txt` and explicit AI crawler rules.
-- **Error handling** — app-level error boundary, branded recovery screen, custom client 404 and static `404.html`.
+| Game | What you do |
+|---|---|
+| **Skyward** | Run through five worlds and find the 12 projects hidden in them |
+| **Fogline** | Outlast 15 rivals on a 3D island with a paint launcher |
+| **Desk Circuit** | Race toy cars around the studio desk |
+| **Neural Defense** | Stop the noise with the layers of a neural network |
 
-## Stack
+The site works with a keyboard, on phones, and with reduced motion.
 
-- React 19, React Router 7, Vite 6
-- Tailwind CSS 4
-- Framer Motion, GSAP, Lenis, Three.js
-- `marked` for markdown, KaTeX for math, Recharts for interactive charts
-- Vitest? No — `node:test` for units, Playwright for browser E2E
-- Hostinger (Apache/LiteSpeed) for static hosting
+## Run it
 
-## Quick start
+You need Node.js 20 or newer. Nothing else has to be set up.
 
 ```bash
+git clone https://github.com/abrar225/Abrar-Akhunji.git
+cd Abrar-Akhunji
 npm install
 npm run dev
 ```
 
-`predev` builds the content index from `src/content/blogs/*.md`. No environment variables are required.
+Open <http://localhost:5173>.
 
-Production:
+## Useful commands
 
-```bash
-npm run build
-npm run preview
-```
-
-## Commands
-
-| Command | Purpose |
+| Command | What it does |
 |---|---|
-| `npm run dev` | Dev server |
-| `npm run build` | Current site, generated SEO pages, and pinned version archives |
-| `npm run preview` | Preview the built site |
-| `npm run lint` | ESLint |
-| `npm run validate:content` | Validate every post |
-| `npm test` | Unit tests |
-| `npm run test:e2e` | Build + Playwright browser checks |
-| `npm run deploy:hostinger` | Build and deploy `dist/` |
+| `npm run build` | Builds the site, its search pages and the archived versions |
+| `npm run preview` | Serves the finished build |
+| `npm run lint` | Checks the code |
+| `npm test` | Runs the unit tests, which also play all four games |
+| `npm run validate:content` | Checks every blog post |
+| `npm run test:e2e` | Builds the site and tests it in a browser |
+| `npm run test:studio` | Tests the studio, its apps and the games |
 
-Full setup, authoring and troubleshooting: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+## How it's built
 
-## Architecture in one minute
+React 19 and Vite 6 make the site. Three.js, GSAP and WebGL handle the 3D and motion, and they only load on the pages that use them.
 
-```
-src/content/blogs/*.md
-  ├─ build-blog-index.mjs → src/generated/blog-index.json (metadata, ~80KB)
-  └─ generate-seo.mjs     → dist/blog/<slug>/index.html + sitemap + feed + llms
-```
+Every page is also written as plain HTML during the build, so search engines and people without JavaScript can read it. The result is static files, plus small PHP scripts for the newsletter and the contact letter.
 
-`src/lib/blogUtils.js` loads one post body on demand; the full corpus never enters the entry bundle. The parser is split into `frontmatter.js` (no renderer) and `markdown.js` (marked) so the homepage does not ship markdown tooling. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+| Path | What it holds |
+|---|---|
+| [`src/pages/`](src/pages/) | One file per page |
+| [`src/patchbay/`](src/patchbay/) | The current design |
+| [`src/components/desk-os/`](src/components/desk-os/) | The studio and its computer |
+| [`src/games/`](src/games/) | The four games |
+| [`src/data/`](src/data/) | Projects, experience and services |
+| [`src/content/blogs/`](src/content/blogs/) | Blog posts in Markdown |
+| [`scripts/`](scripts/) | Build, search and deploy scripts |
 
-## Content
-
-Add a markdown file with frontmatter, a hero image and optional `:::eli5`, `:::dev` and `:::interactive` blocks. The build validates dates, slugs, prerequisites, images, JSON and unsafe HTML. Detailed authoring rules: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-## SEO / AEO / GEO
-
-The canonical policy is trailing-slash URLs. Legacy date-prefixed URLs are 301s in `.htaccess`, not redirect pages. Every article is pre-rendered for crawlers, has Article/Breadcrumb/FAQ schema, and is included in the sitemap and RSS feed. `llms.txt` and `llms-full.txt` expose the archive to AI crawlers.
-
-Read [docs/SEO_GUIDELINES.md](docs/SEO_GUIDELINES.md) and the keyword/location plan in [docs/KEYWORD_STRATEGY.md](docs/KEYWORD_STRATEGY.md).
-
-## Tests
-
-- Unit tests cover frontmatter, custom blocks, markdown/math, URL normalization, content-index integrity and hosting configuration.
-- E2E covers the home page, blog list, article, reading-mode toggle, tech tree, hire page, 404, theme, mobile navigation and console errors.
-- CI runs lint, content validation, unit tests and the production build on every push and pull request.
-
-## Deploy
-
-See [DEPLOY.md](DEPLOY.md). The short version: `npm run deploy:hostinger`, then verify canonical tags, the sitemap, the custom 404 and security headers.
-
-## Repo notes
-
-- `dist/` and `src/generated/` are build artifacts and ignored.
-- No secrets are required. If an old `.env` with `FREELLM_*` keys remains, rotate those keys and delete it; the AI proxy was removed.
-- Reference clones and analysis output directories are local-only and ignored.
+Read more in [Architecture](docs/ARCHITECTURE.md), [Development](docs/DEVELOPMENT.md) and [Deployment](DEPLOY.md). Four earlier designs are kept in the [version archive](versions/README.md).
