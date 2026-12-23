@@ -24,6 +24,16 @@
   border-color: var(--patch-lime);
   transform: scale(1.55);
 }
+.patch-global-cursor :is(b, img) { position: absolute; opacity: 0; transition: opacity .18s, transform .36s cubic-bezier(.2, 1.4, .4, 1); }
+.patch-global-cursor b { left: 17px; top: 17px; padding: 8px 14px; border-radius: 999px; color: #f7fbff; background: #202eb0; box-shadow: 0 6px 16px #0f2c4a40; font: 700 .92rem/1 var(--patch-body); white-space: nowrap; transform: scale(.4); transform-origin: 0 0; }
+.patch-global-cursor img { left: 24px; top: 24px; width: 230px; height: 157px; max-width: none; object-fit: cover; border: 6px solid #f7fbff; border-radius: 12px; box-shadow: 0 18px 38px #0f2c4a47; transform: scale(.6) rotate(-7deg); transform-origin: 0 0; }
+.patch-global-cursor[data-side='left'] b { left: auto; right: 17px; transform-origin: 100% 0; }
+.patch-global-cursor[data-side='left'] img { left: auto; right: 24px; transform-origin: 100% 0; }
+.patch-global-cursor[data-visible='true'][data-label='true'] b { opacity: 1; transform: none; }
+.patch-global-cursor[data-visible='true'][data-preview='true'] img { opacity: 1; transform: none; }
+.patch-global-cursor[data-preview='true'] b { transform: translate(18px, 132px); }
+.patch-global-cursor[data-visible='true'][data-preview='true'][data-label='true'] b { transform: translate(18px, 132px); }
+.patch-global-cursor[data-side='left'][data-visible='true'][data-preview='true'][data-label='true'] b { transform: translate(-18px, 132px); }
 .patch-global-cursor[data-visible='false'] i { opacity: 0; }
 
 [data-sky-motion='on'] .patch-status .patch-mark { animation: patch-route-signal .65s var(--patch-ease) infinite alternate; }
@@ -38,10 +48,10 @@
 
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    [data-sky-motion='on'] :is(.patch-info-body section, .patch-case-body section, .desk-feature) {
+    [data-sky-motion='on'] :is(.patch-info-body section, .desk-feature) {
       position: relative;
     }
-    [data-sky-motion='on'] :is(.patch-info-body section, .patch-case-body section, .desk-feature)::after {
+    [data-sky-motion='on'] :is(.patch-info-body section, .desk-feature)::after {
       content: '';
       position: absolute;
       inset: 0 auto auto 0;

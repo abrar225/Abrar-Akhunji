@@ -31,7 +31,7 @@
     "assets:optimize": "uv run --with pillow --with fonttools --with brotli python scripts/prepare-room-assets.py && uv run --with pillow python scripts/asset-manifest.py",
     "build:versions": "node scripts/build-versions.mjs",
     "build:release": "node scripts/build-release.mjs",
-    "test:studio": "node tests/e2e/desk-os.mjs && node tests/e2e/studio-apps.mjs && node tests/e2e/studio-sound.mjs",
+    "test:studio": "node tests/e2e/desk-os.mjs && node tests/e2e/studio-apps.mjs && node tests/e2e/studio-sound.mjs && node tests/e2e/games.mjs",
     "test:versions": "node tests/e2e/versions.mjs"
   },
   "dependencies": {

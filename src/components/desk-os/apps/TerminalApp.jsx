@@ -1,26 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_APPS } from '../WindowManager';
+import { DEFAULT_APPS, findApp } from '../WindowManager';
 import portfolio from '../../../data/portfolio.json';
 
 const HELP = [
-  'Available commands:',
-  '  help            Show this command list',
   '  whoami          About Abrar Akhunji',
-  '  projects        List all 11 projects',
+  '  projects        List every project',
   '  skills          List technical skills',
-  '  certs           List certifications & internships',
-  '  knackhound      Quick summary of knackhound.online',
-  '  open <name>     Launch an app or project by name or slug',
-  '  glass <0-100>   Adjust Golden Gate Liquid Glass opacity',
-  '  snow            Toggle falling frost crystals',
-  '  room            Step back out to the 3D desk room',
-  '  clear           Clear terminal output',
+  '  certs           List certificates and internships',
+  '  apps            List the places on the bridge',
+  '  open <name>     Open an app or a project',
+  '  time <0-24>     Move the sun, or `time live`',
+  '  fog <0-100>     Roll the fog in or out',
+  '  glass <0-100>   Make windows clearer or more solid',
+  '  room            Step back into the studio',
+  '  clear           Clear the screen',
 ];
+const percent = (text) => (/^\d{1,3}$/.test(text) && Number(text) <= 100 ? Number(text) / 100 : null);
 
-export default function TerminalApp({ onOpenApp, onSetGlass, onToggleSnow, onExitToRoom }) {
+export default function TerminalApp({ onOpenApp, onSetGlass, onSetMist, onSetHour, onExitToRoom }) {
   const [history, setHistory] = useState([
-    'Golden Gate Shell · Abrar Akhunji (Mac mini M4)',
-    'Type `help` to explore apps, projects, or tweak the OS glass.',
+    'Engine Room, under the bridge.',
+    'Type `help` to see what it can do.',
   ]);
   const [input, setInput] = useState('');
   const endRef = useRef(null);
@@ -34,7 +34,7 @@ export default function TerminalApp({ onOpenApp, onSetGlass, onToggleSnow, onExi
     if (!cmd) return;
     const [head, ...rest] = cmd.split(/\s+/);
     const arg = rest.join(' ').toLowerCase();
-    const out = [`abrar@mac-mini ~ % ${cmd}`];
+    const out = [`bay % ${cmd}`];
 
     switch (head.toLowerCase()) {
       case 'help':
@@ -42,10 +42,10 @@ export default function TerminalApp({ onOpenApp, onSetGlass, onToggleSnow, onExi
         break;
       case 'whoami':
         out.push('Abrar Akhunji — AI/ML & Full-Stack Engineer in Ahmedabad, India.');
-        out.push('Builds local AI tools, MCP routers, developer software, and native apps.');
+        out.push('I build local AI tools, developer software, and native apps.');
         break;
       case 'ls':
-        out.push('projects/   resume.pdf   inference-weather/   arcade/   settings.app');
+        out.push('projects/   articles/   resume.pdf   music/');
         break;
       case 'projects':
         out.push(...portfolio.projects.map((p) => `  ${p.slug.padEnd(20)} ${p.category} · ${p.year}`));
@@ -56,40 +56,50 @@ export default function TerminalApp({ onOpenApp, onSetGlass, onToggleSnow, onExi
       case 'certs':
         out.push(...portfolio.certifications.map((c) => `  - ${c.title} (${c.desc})`));
         break;
-      case 'knackhound':
-        out.push('KnackHound (https://knackhound.online) — Open-source skill router & MCP server.');
-        out.push('368 curated + 2,824 verified community skills · 237 Motion Playbook entries.');
+      case 'apps':
+        out.push(...DEFAULT_APPS.map(({ title, about }) => `  ${title.padEnd(14)} ${about}`));
         break;
       case 'vinyl':
         onOpenApp('music');
         out.push('Side A · Strick9');
         break;
       case 'open': {
-        const app = DEFAULT_APPS.find((a) => a.id === arg || a.title.toLowerCase() === arg);
+        const app = findApp(arg);
         const project = portfolio.projects.find((p) => p.slug === arg || p.title.toLowerCase() === arg);
-        if (app) onOpenApp(app.id);
-        else if (project) onOpenApp('projects', { slug: project.slug });
-        else out.push('Try open Finder, open Music or open knackhound.');
+        if (project) onOpenApp('projects', { slug: project.slug });
+        else if (app) onOpenApp(app.id);
+        else out.push('Try `open shipyard`, `open music` or `open packetlark`.');
         break;
       }
       case 'glass': {
-        const val = Number(arg);
-        if (Number.isFinite(val) && val >= 0 && val <= 100) {
-          onSetGlass(0.38 + (val / 100) * 0.5);
-          out.push(`Liquid Glass opacity set to ${val}%.`);
-        } else {
-          out.push('Usage: glass <0-100>');
+        const amount = percent(arg);
+        if (amount === null) out.push('Usage: glass <0-100>');
+        else {
+          onSetGlass(0.62 + amount * 0.38);
+          out.push(`Window glass at ${arg}%.`);
         }
         break;
       }
-      case 'snow':
-        if (!onToggleSnow) {
-          out.push('Frost needs Cinematic mode with motion enabled.');
-          break;
+      case 'fog': {
+        const amount = percent(arg);
+        if (amount === null) out.push('Usage: fog <0-100>');
+        else {
+          onSetMist(amount);
+          out.push(amount > 0.6 ? 'Foghorns on.' : 'Visibility is good.');
         }
-        onToggleSnow();
-        out.push('Toggled frost crystal atmosphere.');
         break;
+      }
+      case 'time': {
+        const hour = Number(arg);
+        if (arg === 'live') {
+          onSetHour(null);
+          out.push('Following the clock in Ahmedabad.');
+        } else if (arg && hour >= 0 && hour <= 24) {
+          onSetHour(hour % 24);
+          out.push(`The bay is at ${arg}:00.`);
+        } else out.push('Usage: time <0-24>, or `time live`');
+        break;
+      }
       case 'room':
         onExitToRoom();
         return;
@@ -97,7 +107,7 @@ export default function TerminalApp({ onOpenApp, onSetGlass, onToggleSnow, onExi
         setHistory([]);
         return;
       default:
-        out.push(`zsh: command not found: ${head}. Type \`help\`.`);
+        out.push(`No such command: ${head}. Type \`help\` for the list.`);
     }
 
     setHistory((prev) => [...prev, ...out]);
@@ -119,14 +129,14 @@ export default function TerminalApp({ onOpenApp, onSetGlass, onToggleSnow, onExi
       </div>
       <form className="gg-terminal-form" onSubmit={submit}>
         <label htmlFor="gg-term-in" className="gg-term-prompt">
-          abrar@mac-mini ~ %
+          bay %
         </label>
         <input
           id="gg-term-in"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="try: help, projects, glass 85"
+          placeholder="help"
           autoComplete="off"
           spellCheck={false}
         />

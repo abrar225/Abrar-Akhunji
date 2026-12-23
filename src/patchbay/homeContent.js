@@ -18,6 +18,7 @@ const projectNotes = {
   'fixo-flow': 'Local voice dictation for everyday apps',
   packetlark: 'A local workspace for building and testing API requests',
   'framecast-studio': 'Screen recording for portrait and landscape video',
+  'get-vanished': 'Hand-gesture vanishing effects for Google Meet',
   knackhound: 'A skill router and MCP server for AI coding agents',
   'fixo-cli': 'An open-source AI coding assistant for the terminal',
   gourmetgo: 'Food ordering, vendor management and delivery tracking',

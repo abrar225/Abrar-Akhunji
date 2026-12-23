@@ -3,6 +3,7 @@ import { matchPath, matchRoutes, Route, Routes, useLocation, useNavigationType }
 import ErrorBoundary from './components/ErrorBoundary';
 import Home from './pages/Home';
 import NotFound from './pages/NotFound';
+import { pageLoaders } from './routes';
 import { PatchFooter, PatchHeader, PatchStatus } from './patchbay/Chrome';
 import { useRouteArrival } from './patchbay/useRouteArrival';
 import { useSkyExperience } from './patchbay/useSkyExperience';
@@ -10,7 +11,7 @@ import { useCloudTransition } from './patchbay/useCloudTransition';
 import './patchbay/sky-palette.css';
 const PortfolioMotion = lazy(() => import('./patchbay/PortfolioMotion'));
 
-function lazyPage(path, load) {
+function lazyPage([path, load]) {
   let promise;
   const preload = () => (promise ??= load());
   return { path, Page: lazy(preload), preload };
@@ -18,16 +19,7 @@ function lazyPage(path, load) {
 
 const pages = [
   { path: '/', Page: Home },
-  lazyPage('/about', () => import('./pages/About')),
-  lazyPage('/contact', () => import('./pages/Contact')),
-  lazyPage('/setup', () => import('./pages/Setup')),
-  lazyPage('/terms', () => import('./pages/Terms')),
-  lazyPage('/privacy', () => import('./pages/Privacy')),
-  lazyPage('/blog', () => import('./pages/BlogList')),
-  lazyPage('/blog/:slug', () => import('./pages/BlogPost')),
-  lazyPage('/hire', () => import('./pages/Hire')),
-  lazyPage('/work', () => import('./pages/Work')),
-  lazyPage('/work/:slug', () => import('./pages/CaseStudy')),
+  ...Object.entries(pageLoaders).map(lazyPage),
   { path: '/404.html', Page: NotFound },
   { path: '*', Page: NotFound },
 ];

@@ -12,7 +12,7 @@ const archiveSlugs = new Set(versions.filter(version => !version.current).map(ve
 // the site's entry points and media, never arbitrary documents or dotfiles.
 const siteFiles = [
   '.htaccess', '.well-known/security.txt', '.well-known/mcp.json', '.well-known/mcp/server-card.json',
-  'api/edition.php', 'api/newsletter.php', 'favicon.svg', 'humans.txt', 'sitemap.xsl',
+  'api/contact.php', 'api/edition.php', 'api/newsletter.php', 'favicon.svg', 'humans.txt', 'sitemap.xsl',
 ]
 
 async function copySiteFiles({ dir }) {

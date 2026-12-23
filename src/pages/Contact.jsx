@@ -1,6 +1,6 @@
-import { Link, useLocation, useNavigationType } from 'react-router-dom';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Mail } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
 import SEO from '../components/SEO';
 import { PERSON_ID, absoluteUrl, contactPath } from '../lib/content/urls.js';
 import services from '../data/services.json';
@@ -8,199 +8,148 @@ import { SkyMasthead } from '../patchbay/InnerSky';
 import SkyBackdrop from '../patchbay/SkyBackdrop';
 import { useSkyMotion } from '../patchbay/useSkyMotion';
 import { cloudPath } from '../patchbay/skyContent';
-import { CrewBlock, CrewControls, TypedText } from '../patchbay/ContactCrew';
-import { useCrew } from '../patchbay/useCrew';
 import ContactClocks from '../patchbay/ContactClocks';
-import { contactBrief, contactDraftPrompt, contactIntro, contactMailto, contactSchemaWithoutTelephone, contactSocial, contactTopics } from '../patchbay/contactContent';
+import SignaturePad from '../patchbay/SignaturePad';
+import { flyLetter } from '../patchbay/letterFlight';
+import {
+  contactIntro, contactMailto, contactSchemaWithoutTelephone, contactSocial, contactTopics, letterCopy, letterEndpoint, letterErrors,
+} from '../patchbay/contactContent';
+import { checkLetter, deliverLetter } from '../patchbay/letterDelivery';
 
-const copyMessages = {
-  email: ['Email address copied.', 'Couldn’t copy. You can select the address or open it in your mail app.'],
-  draft: ['Draft copied.', 'Couldn’t copy. Select the text above, or open it in your mail app.'],
-};
+const postmarkDate = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
-function useCopy(kind) {
+function CopyEmail() {
   const [message, setMessage] = useState('');
-  const request = useRef(0);
-  useLayoutEffect(() => () => { request.current += 1; }, []);
-
-  function clear() {
-    request.current += 1;
-    setMessage('');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(services.email);
+      setMessage('Copied.');
+    } catch { setMessage('Couldn’t copy. Select the address instead.'); }
   }
-  async function copy(text) {
-    const current = ++request.current;
-    let index = 0;
-    try { await navigator.clipboard.writeText(text); }
-    catch { index = 1; }
-    if (request.current === current) setMessage(copyMessages[kind][index]);
-  }
-  return { message, copy, clear };
+  return <><button type="button" className="post-copy" onClick={copy}>Copy address</button>
+    <span className="post-copied" role="status">{message}</span></>;
 }
 
-function MailAction({ href, children }) {
-  return <a className="crew-button crew-primary" href={href}>{children}<ArrowUpRight size={16} aria-hidden="true" /></a>;
+function Stamp({ topic }) {
+  return <div className="post-stamp" data-topic={topic} aria-hidden="true">
+    <img src="/assets/v5/about/abrar-portrait-small.webp" width="540" height="960" alt="" decoding="async" />
+    <svg key={topic} className="post-mark" viewBox="0 0 190 100">
+      <circle cx="50" cy="50" r="45" /><circle cx="50" cy="50" r="33" />
+      <text x="50" y="47">{postmarkDate.format(new Date())}</text><text x="50" y="61">Ahmedabad</text>
+      {[26, 38, 50, 62, 74].map(y => <path key={y} d={`M98 ${y}q11-9 22 0t22 0 22 0 22 0`} />)}
+    </svg>
+  </div>;
 }
 
-function EmailPanel({ boot }) {
-  const email = useCopy('email');
-  const dot = services.email.lastIndexOf('.');
-  return <CrewBlock boot={boot} order={4} name="the email panel" code="<EmailPanel />" kind="card" agent="Zephyr" className="crew-email">
-    <h2 id="direct-email" className="crew-label"><Mail size={15} aria-hidden="true" /> Direct email</h2>
-    <span className="crew-address">{services.email.slice(0, dot + 1)}<wbr />{services.email.slice(dot + 1)}</span>
-    <div className="crew-actions">
-      <MailAction href={contactMailto(services.email)}>Open in mail app</MailAction>
-      <button type="button" className="crew-button" onClick={() => email.copy(services.email)}>Copy email</button>
-    </div>
-    <p className="crew-status" role="status">{email.message}</p>
-  </CrewBlock>;
+function Field({ name, label, error, as: Tag = 'input', ...props }) {
+  return <div className={`post-field post-field-${name}`}>
+    <label htmlFor={`letter-${name}`}>{label}</label>
+    <Tag id={`letter-${name}`} name={name} required aria-invalid={error ? true : undefined}
+      aria-describedby={error ? `letter-${name}-error` : undefined} {...props} />
+    {error && <p id={`letter-${name}-error`} className="post-error">{error}</p>}
+  </div>;
 }
 
-function ContactLead({ sky, boot }) {
-  const lead = useRef(null);
-  const canvas = useRef(null);
-  const rainy = sky.scene === 'rainy' || sky.scene === 'rainy-night';
-  useSkyMotion(lead, canvas, null, rainy && sky.motion, sky.scene);
+function Letter({ motion }) {
+  const { search } = useLocation();
+  const asked = contactTopics.find(({ slug }) => slug === new URLSearchParams(search).get('topic'))?.slug ?? '';
+  const form = useRef(null);
+  const paper = useRef(null);
+  const sky = useRef(null);
+  const signature = useRef(null);
+  const flight = useRef(null);
+  const ending = useRef(null);
+  const [slug, setSlug] = useState(asked);
+  const [state, setState] = useState('writing');
+  const [errors, setErrors] = useState({});
+  const [problem, setProblem] = useState(null);
+  const topic = contactTopics.find(item => item.slug === slug);
 
-  return <section ref={lead} id="hello" className="crew-lead climb-grid" aria-labelledby="crew-heading" data-crew-section=""
-    data-weather={sky.scene} data-season={sky.season.toLowerCase()} data-motion={sky.motion ? 'on' : 'off'}>
-    <SkyBackdrop canvas={rainy ? canvas : undefined} weatherOnly />
-    <img className="crew-cloud" src={cloudPath('bank')} alt="" width="1000" height="333" decoding="async" />
-    <div className="crew-wrap">
-      <SkyMasthead label="Contact" scene={sky.scene} className="crew-strip" />
-      <CrewBlock boot={boot} order={1} name="the headline" code="<h1>" kind="heading" agent="Cirrus" className="crew-headline">
-        <TypedText as="h1" id="crew-heading">Let’s talk.</TypedText>
-      </CrewBlock>
-      <div className="crew-lead-grid">
-        <CrewBlock boot={boot} order={2} name="the intro paragraph" code="<p>" className="crew-intro"><p>{contactIntro}</p></CrewBlock>
-        <EmailPanel boot={boot} />
-        <ContactClocks boot={boot} />
-        <CrewBlock boot={boot} order={3} name="the Hire link" code={'<Link to="/hire/" />'} className="crew-hire">
-          <Link to="/hire/">Ways to work together <ArrowUpRight size={17} aria-hidden="true" /></Link>
-        </CrewBlock>
-      </div>
-    </div>
-  </section>;
-}
+  useEffect(() => () => flight.current?.stop(), []);
+  useEffect(() => { if (state === 'sent') ending.current.focus({ preventScroll: true }); }, [state]);
 
-function TopicChip({ topic, index, boot, chosen, onChoose, activeIndex }) {
-  return <CrewBlock boot={boot} order={9 + index} name={`the ${topic.title} topic`} kind="chip"
-    code={`<TopicChip topic="${topic.slug}" />`} className="crew-chip">
-    <button className="crew-chip-control" type="button" role="radio" data-topic={topic.slug} aria-checked={chosen}
-      tabIndex={index === activeIndex ? 0 : -1} onClick={() => onChoose(index)}>
-      <strong>{topic.title}</strong><span>{topic.line}</span>
-    </button>
-  </CrewBlock>;
-}
-
-function ContactBrief({ boot, engine, search, announcement, onDraftDone }) {
-  const compose = useRef(null);
-  const pendingTopic = useRef(null);
-  const lastSearch = useRef(search);
-  const [choice, setChoice] = useState(null);
-  const copy = useCopy('draft');
-  const slug = choice?.search === search ? choice.slug : new URLSearchParams(search).get('topic');
-  const selectedIndex = contactTopics.findIndex(item => item.slug === slug);
-  const selected = contactTopics[selectedIndex];
-
-  useLayoutEffect(() => {
-    if (lastSearch.current !== search) {
-      pendingTopic.current = null;
-      engine.current?.cancelDraft();
-      lastSearch.current = search;
-    }
-    if (!pendingTopic.current) return;
-    const { chip, title } = pendingTopic.current;
-    pendingTopic.current = null;
-    const draft = compose.current.querySelector('.crew-draft');
-    if (!engine.current?.draft(chip, draft, title)) onDraftDone(title);
-  }, [choice, engine, onDraftDone, search]);
-
-  function choose(index, focus = false) {
-    const topic = contactTopics[index];
-    const button = compose.current.querySelector(`[data-topic="${topic.slug}"]`);
-    if (focus) button.focus({ preventScroll: true });
-    if (selectedIndex === index) return;
-    engine.current?.cancelDraft();
-    pendingTopic.current = { chip: button.closest('[data-block]'), title: topic.title };
-    copy.clear();
-    onDraftDone('');
-    setChoice({ search, slug: topic.slug });
+  function show(found) {
+    setErrors(found);
+    const first = ['message', 'name', 'email'].find(name => found[name]);
+    if (first) form.current.elements[first].focus();
   }
 
-  function arrowTopic(event) {
-    const directions = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-    const direction = directions[event.key];
-    if (!direction) return;
+  async function send(event) {
     event.preventDefault();
-    const current = Math.max(0, contactTopics.findIndex(topic => topic.slug === event.target.dataset.topic));
-    choose((current + direction + contactTopics.length) % contactTopics.length, true);
+    if (state !== 'writing') return;
+    const fields = Object.fromEntries(new FormData(form.current));
+    const found = checkLetter(fields);
+    setProblem(null);
+    if (Object.keys(found).length) return show(found);
+    setErrors({});
+    setState('sending');
+    const request = deliverLetter({ ...fields, signature: signature.current.image() });
+    if (motion) flight.current = flyLetter({ canvas: sky.current, letter: paper.current });
+    const result = await request;
+    if (flight.current) {
+      const landing = result.sent ? flight.current.leave() : flight.current.comeBack();
+      if (await landing === 'stopped') return;
+      flight.current = null;
+    }
+    if (result.sent) {
+      form.current.reset();
+      signature.current.clear();
+      return setState('sent');
+    }
+    setState('writing');
+    if (result.errors) requestAnimationFrame(() => show(result.errors));
+    else setProblem({ text: letterErrors[result.problem], href: contactMailto(services.email, topic, fields) });
   }
 
-  return <section id="brief" className="crew-brief crew-wrap" data-crew-section="" aria-labelledby="crew-topic-heading">
-    <div className="crew-brief-copy">
-      <CrewBlock boot={boot} order={7} name="the brief heading" code="<h2>" kind="heading" className="crew-brief-title">
-        <p className="crew-label">Brief the crew</p><TypedText as="h2" id="crew-topic-heading">What brings you here?</TypedText>
-      </CrewBlock>
-      <CrewBlock boot={boot} order={8} name="the brief instructions" code="<p>" className="crew-brief-description"><p>{contactBrief}</p></CrewBlock>
-    </div>
-    <div className="crew-compose" ref={compose}>
-      <div className="crew-topics" role="radiogroup" aria-labelledby="crew-topic-heading" onKeyDown={arrowTopic}>
-        {contactTopics.map((topic, index) => <TopicChip key={topic.slug} topic={topic} index={index} boot={boot}
-          chosen={selectedIndex === index} activeIndex={Math.max(0, selectedIndex)} onChoose={choose} />)}
-      </div>
-      <CrewBlock boot={boot} order={13} name="the draft card" code="<CrewBlock>" kind="card" agent="Mistral" className="crew-draft">
-        <div className="crew-draft-header">
-          <p>To {services.email}</p>
-          {selected && <p>Subject <TypedText as="span">{selected.subject}</TypedText></p>}
-        </div>
-        <div className="crew-draft-inner">
-          {selected ? <TypedText as="p" className="crew-draft-body">{selected.body}</TypedText>
-            : <p className="crew-draft-placeholder">{contactDraftPrompt}</p>}
-          <div className="crew-actions">
-            <MailAction href={contactMailto(services.email, selected)}>Open in my mail app</MailAction>
-            <button type="button" className="crew-button" disabled={!selected}
-              onClick={() => copy.copy(`Subject: ${selected.subject}\n\n${selected.body}`)}>Copy draft</button>
-          </div>
-          <p className="crew-status" role="status">{copy.message || (announcement ? `Draft written for ${announcement}.` : '')}</p>
-        </div>
-      </CrewBlock>
-    </div>
-  </section>;
-}
+  function writeAnother() {
+    setState('writing');
+    setSlug('');
+    requestAnimationFrame(() => form.current.elements.message.focus());
+  }
 
-function ContactDirectory({ boot }) {
-  return <section id="elsewhere" className="crew-directory crew-wrap" data-crew-section="" aria-label="Profiles and locations">
-    <section className="crew-social" aria-labelledby="crew-social-heading">
-      <CrewBlock boot={boot} order={14} name="the profiles heading" code="<h2>" kind="heading" className="crew-directory-title">
-        <TypedText as="h2" id="crew-social-heading">Find me elsewhere</TypedText>
-      </CrewBlock>
-      <ul className="crew-social-list">{contactSocial.map(([name, url], index) =>
-        <CrewBlock as="li" key={name} boot={boot} order={15 + index} name={`the ${name} link`} code={`<a href="${url}" />`} className="crew-social-row">
-          <a href={url} target="_blank" rel="noreferrer">{name}<span className="crew-sr-only"> (opens in a new tab)</span>
-            <ArrowUpRight size={17} aria-hidden="true" /></a>
-        </CrewBlock>)}</ul>
-    </section>
-    <section className="crew-locations" aria-labelledby="crew-locations-heading">
-      <CrewBlock boot={boot} order={19} name="the locations heading" code="<h2>" kind="heading" className="crew-directory-title">
-        <TypedText as="h2" id="crew-locations-heading">Where I work</TypedText>
-      </CrewBlock>
-      <ul className="crew-city-list">{services.locations.map(({ city, note }, index) =>
-        <CrewBlock as="li" key={city} boot={boot} order={20 + index} name={`the ${city} card`} code="<li>" kind="card" className="crew-city">
-          <h3>{city}</h3><p>{note}</p>
-        </CrewBlock>)}</ul>
-    </section>
+  return <section className="post-letter" data-state={state} aria-labelledby="letter-heading">
+    <div className="post-paper" ref={paper} inert={state !== 'writing'}>
+      <Stamp topic={slug} />
+      <h2 id="letter-heading">{letterCopy.greeting}</h2>
+      <form ref={form} method="post" action={letterEndpoint} onSubmit={send} noValidate
+        onInput={event => errors[event.target.name] && setErrors({ ...errors, [event.target.name]: undefined })}>
+        <fieldset className="post-topics">
+          <legend>{letterCopy.topic}</legend>
+          {contactTopics.map(item => <label key={item.slug}>
+            <input type="radio" name="topic" value={item.slug} checked={slug === item.slug} onChange={() => setSlug(item.slug)} />
+            <span>{item.title}</span>
+          </label>)}
+        </fieldset>
+        <Field name="message" as="textarea" label={letterCopy.message} rows={5} maxLength={5000} error={errors.message} />
+        <p className="post-hint">{topic?.hint ?? letterCopy.hint}</p>
+        <div className="post-pair">
+          <Field name="name" label={letterCopy.name} autoComplete="name" maxLength={100} error={errors.name} />
+          <Field name="email" type="email" label={letterCopy.email} autoComplete="email" maxLength={254} error={errors.email} />
+        </div>
+        <SignaturePad ref={signature} label={letterCopy.signature} />
+        <div className="post-trap" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
+        <div className="post-send">
+          <button type="submit">{letterCopy.send}</button>
+          <div role="alert">{problem && <p>{problem.text} <a href={problem.href}>Open my mail app</a></p>}</div>
+          <p id="letter-returned" className="post-target">{letterCopy.returned}</p>
+        </div>
+      </form>
+    </div>
+    <p className="post-sending" role="status">{state === 'sending' ? letterCopy.sending : ''}</p>
+    {state === 'sent' && <div className="post-sent">
+      <h2 ref={ending} tabIndex={-1}>{letterCopy.sentTitle}</h2>
+      <p>{letterCopy.sent}</p>
+      <button type="button" className="post-again" onClick={writeAnother}>Write another</button>
+    </div>}
+    <canvas ref={sky} className="post-flight" hidden aria-hidden="true" />
   </section>;
 }
 
 export default function Contact({ sky }) {
   const location = useLocation();
-  const navigation = useNavigationType();
-  const main = useRef(null);
-  const cursors = useRef(null);
-  const [announcement, setAnnouncement] = useState('');
-  const onDraftDone = useCallback(title => setAnnouncement(title), []);
-  const crew = useCrew({ root: main, layer: cursors, sky, location, navigation, onDraftDone });
-  const { boot } = crew;
+  const lead = useRef(null);
+  const canvas = useRef(null);
+  useSkyMotion(lead, canvas, null, sky.motion, sky.scene);
   useLayoutEffect(() => {
     const changed = [];
     for (const script of document.head.querySelectorAll('script[type="application/ld+json"]:not([data-rh])')) {
@@ -231,18 +180,32 @@ export default function Contact({ sky }) {
     ],
   }];
 
-  return <div className="crew-page">
+  return <main className="post-page" ref={lead} data-weather={sky.scene} data-season={sky.season.toLowerCase()} data-motion={sky.motion ? 'on' : 'off'}>
     <SEO title="Contact Abrar Akhunji | AI & Full-Stack Engineer"
       description="Contact Abrar Akhunji for AI/ML engineering engagements, full-stack contracts, technical architecture reviews, or full-time roles."
       path={contactPath()} schema={schemas} keywords={['Contact Abrar Akhunji', 'hire AI engineer', 'contact ML consultant Ahmedabad']} />
-    <main ref={main} className="crew-main" data-crew-mode={sky.motion ? crew.mode : undefined} aria-busy={crew.isBuilding && sky.motion ? 'true' : undefined}>
-      <ContactLead sky={sky} boot={boot} />
-      <div className="crew-body paper-grid">
-        <ContactBrief boot={boot} engine={crew.engine} search={location.search} announcement={announcement} onDraftDone={onDraftDone} />
-        <ContactDirectory boot={boot} />
+    <SkyBackdrop canvas={canvas} weatherOnly />
+    <img className="post-cloud post-cloud-a" src={cloudPath('bank')} alt="" width="1000" height="333" decoding="async" />
+    <img className="post-cloud post-cloud-b" src={cloudPath('tower')} alt="" width="860" height="579" decoding="async" />
+    <div className="post-wrap">
+      <SkyMasthead label="Contact" scene={sky.scene} />
+      <div className="post-grid">
+        <div className="post-lead">
+          <h1>Let’s talk.</h1>
+          <p className="post-intro">{contactIntro}</p>
+          <div className="post-email">
+            <a href={contactMailto(services.email)}>{services.email.split('@')[0]}<wbr />@{services.email.split('@')[1]}</a>
+            <CopyEmail />
+          </div>
+          <ContactClocks />
+          <ul className="post-links">
+            {contactSocial.map(([name, url]) => <li key={name}><a href={url} target="_blank" rel="noreferrer">{name}<span className="sr-only"> (opens in a new tab)</span></a></li>)}
+            <li><Link to="/hire/">Ways to work together <ArrowUpRight size={16} aria-hidden="true" /></Link></li>
+          </ul>
+        </div>
+        <Letter key={location.search} motion={sky.motion} />
       </div>
-    </main>
-    <div ref={cursors} className="crew-cursors" aria-hidden="true" />
-    <CrewControls crew={crew} sky={sky} />
-  </div>;
+      <p id="letter-sent" className="post-target post-target-sent">{letterCopy.sentTitle} {letterCopy.sent}</p>
+    </div>
+  </main>;
 }

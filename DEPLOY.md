@@ -129,3 +129,11 @@ Use PHP 8.1+ with PDO SQLite, SimpleXML and cURL on the production host. Keep th
 3. Build with VITE_NEWSLETTER_ENABLED=true only for the PHP host. Publish the generated site including api/newsletter.php and api/edition.php. Keep the private directory across deployments. Back up state.sqlite privately. It stores pending addresses, temporary rate limits and delivery history.
 4. Run php public_html/api/newsletter.php initialize once from the domain directory before accepting subscribers. This records the current feed without sending. Schedule php public_html/api/newsletter.php deliver daily at 03:30 UTC (09:00 Kolkata) using absolute paths. Monitor errors and retry failed jobs with the same command. Check queued broadcasts in Resend for delivery failures.
 5. Keep slugs stable and rebuild on publication. The feed holds 25 entries. Run the job before more than 25 new posts accumulate. Confirm signup and unsubscribe with a controlled inbox before opening signup publicly.
+
+## Letters from the Contact page
+
+`api/contact.php` emails each letter to abrar@abrarakhunji.com, with the writer's address as reply-to. It reads the same private `inference-weather/config.php` as the newsletter, so it needs no new key. It creates `letters.sqlite` in that folder for hourly limits, which holds hashed addresses only. Letters themselves are not stored.
+
+After deploying, send one letter from `/contact/` and check that it arrives and that replying goes to the writer. Failures are in the PHP error log as "Letter failure".
+
+Vite does not run PHP, so sending from `npm run dev` or `npm run preview` always shows the "didn't go through" message.

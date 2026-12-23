@@ -1,3 +1,6 @@
+import portfolio from '../src/data/portfolio.json' with { type: 'json' };
+import { caseContent, caseFacts, demoLabel } from '../src/patchbay/caseContent.js';
+import { RESUME } from '../src/patchbay/chromeContent.js';
 import { cloudPath, defaultSkyProject, orderSkyProjects, skyBio, skyCardPosition, skyClouds, skyName } from '../src/patchbay/skyContent.js';
 import {
   homeAbout, homeAboutGreeting, homeAboutLocation, homeAboutName, homeAboutRole, deskRecords, homePortrait, homeSnapshots,
@@ -7,7 +10,6 @@ import { skyLabels } from '../src/patchbay/skyWeather.js';
 
 const esc = (v = '') => String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const link = p => `/work/${p.slug}/`;
-const shell = body => `<main class="patch-wide patch-static-project">${body}</main>`;
 const syncHero = `<script>(() => {
   const home = document.currentScript.parentElement;
   const shell = home.closest('.patch-shell');
@@ -30,7 +32,42 @@ export function renderWork(projects) {
    </section></div></main>`;
 }
 export function renderProject(p) {
- return shell(`<a class="text-link" href="/work/">Back to all work</a><header class="case-header"><p class="project-category">${esc(p.category)} / ${esc(p.status)}</p><h1>${esc(p.title)}</h1><p class="case-lead">${esc(p.summary)}</p><div class="button-row">${p.demo?`<a class="button-primary" href="${esc(p.demo)}">View project</a>`:''}${p.github?`<a class="button-secondary" href="${esc(p.github)}">Source on GitHub</a>`:''}</div></header><figure class="case-preview"><img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" width="1200" height="750"><figcaption>Actual project interface / ${esc(p.status)}</figcaption></figure><div class="case-body"><section><h2>The problem.</h2><p>${esc(p.problem)}</p></section><section><h2>My contribution.</h2><p>${esc(p.contribution)}</p></section><section><h2>How the parts connect.</h2><ol class="case-layers">${p.layers.map(l=>`<li><h3>${esc(l.title)}</h3><p>${esc(l.detail)}</p></li>`).join('')}</ol></section><section><h2>The decisions.</h2>${p.decisions.map(d=>`<article class="decision"><h3>${esc(d.title)}</h3><p>${esc(d.detail)}</p></article>`).join('')}</section><section><h2>Build, test, deliver.</h2>${p.evidence.map(e=>`<article class="decision">${e.url?`<a href="${esc(e.url)}">${esc(e.label)}</a>`:`<h3>${esc(e.label)}</h3>`}<p>${esc(e.detail)}</p></article>`).join('')}</section><section><h2>What to keep in mind.</h2>${p.limitations.map(l=>`<p>${esc(l)}</p>`).join('')}</section></div>`);
+ const { steps, decisions, features } = caseContent(p);
+ const next = portfolio.projects[(portfolio.projects.findIndex(({ slug }) => slug === p.slug) + 1) % portfolio.projects.length];
+ const action = (href, label, primary = '') => href ? `<a class="case-button${primary}" href="${esc(href)}">${esc(label)} <span aria-hidden="true">↗</span></a>` : '';
+ return `<main class="patch-case" data-motion="off">
+  <header class="case-hero">
+    <img class="case-cloud case-cloud-tower" src="${cloudPath('tower')}" width="860" height="579" alt="" decoding="async">
+    <img class="case-cloud case-cloud-bank" src="${cloudPath('bank')}" width="1000" height="333" alt="" decoding="async">
+    <div class="patch-wide case-hero-inner">
+      <a class="case-back" href="/work/"><span aria-hidden="true">←</span> All work</a>
+      <div class="case-title-mask"><h1 class="case-title">${esc(p.title)}</h1></div>
+      <p class="case-deck">${esc(p.summary)}</p>
+      <div class="case-actions">${action(p.demo, demoLabel(p), ' case-button-primary')}${action(p.github, 'Source on GitHub')}${action(p.release, 'Release packages')}</div>
+      <dl class="case-facts">${caseFacts(p).map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>
+    </div>
+  </header>
+  <figure class="case-media patch-wide">
+    <div class="case-screen"><div class="case-screen-bar" aria-hidden="true"><i></i><i></i><i></i><span>${esc(p.title)}</span></div>
+      <img src="${esc(p.image)}" alt="${esc(p.imageAlt)}" width="1200" height="750" fetchpriority="high"></div>
+    <figcaption><span>${esc(p.title)} · product interface</span></figcaption>
+  </figure>
+  <div class="patch-case-body">
+    <section id="problem" class="patch-wide case-section"><h2>The problem</h2><p class="case-statement">${esc(p.problem)}</p></section>
+    <section id="contribution" class="patch-wide case-section"><h2>My contribution</h2><div><p class="case-lead">${esc(p.contribution)}</p>
+      <ul class="case-tech" aria-label="Built with">${p.tech.map(tech => `<li>${esc(tech)}</li>`).join('')}</ul></div></section>
+    <section id="architecture" class="case-architecture" style="--case-steps:${steps.length}"><div class="case-stage"><div class="patch-wide"><h2>How it works</h2>
+      <ol class="case-flow" style="--case-step:${steps.length - 1}">${steps.map(({ title, detail }) => `<li data-reached="true"><i aria-hidden="true"></i><h3>${esc(title)}</h3>${detail ? `<p>${esc(detail)}</p>` : ''}</li>`).join('')}</ol></div></div></section>
+    <section id="decisions" class="patch-wide case-section"><h2>${decisions.length ? 'Decisions' : 'What it does'}</h2>${decisions.length
+    ? `<div class="case-decisions">${decisions.map(({ title, detail }) => `<article><h3>${esc(title)}</h3><p>${esc(detail)}</p></article>`).join('')}</div>`
+    : `<ul class="case-features">${features.map(feature => `<li>${esc(feature)}</li>`).join('')}</ul>`}</section>
+    <section id="delivery" class="patch-wide case-section"><h2>Proof</h2><ul class="case-proof">${p.evidence.map(({ label, url, detail }) =>
+      `<li><h3>${url ? `<a href="${esc(url)}">${esc(label)} <span aria-hidden="true">↗</span></a>` : esc(label)}</h3><p>${esc(detail)}</p></li>`).join('')}</ul></section>
+    <section id="limitations" class="patch-wide case-section"><h2>Limits</h2><ul class="case-limits">${p.limitations.map(item => `<li>${esc(item)}</li>`).join('')}</ul></section>
+  </div>
+  <a class="case-next" href="${esc(link(next))}"><span class="patch-wide case-next-inner"><span class="case-next-copy"><small>Next project</small><strong>${esc(next.title)}</strong><span>${esc(next.summary)}</span></span>
+    <img src="${esc(next.image)}" alt="" width="640" height="400" loading="lazy" decoding="async"></span></a>
+ </main>`;
 }
 
 function renderDeskIndex(portfolio, github) {
@@ -82,6 +119,7 @@ export function renderBuildHome(portfolio, posts, github) {
           <div class="sky-forms" aria-hidden="true"><i class="sky-form sky-form-ring"></i><i class="sky-form sky-form-pebble"></i><i class="sky-form sky-form-lens"></i></div>
         </div>
         <p class="sky-role">AI <span>&amp;</span> full-stack engineer</p><p class="sky-bio">${skyBio}</p><p class="sky-location">Ahmedabad, India</p>
+        <div class="sky-actions"><a class="sky-action sky-action-primary" href="${RESUME}">View résumé <span aria-hidden="true">↗</span></a><a class="sky-action" href="/contact/">Get in touch</a></div>
       </header>
       <section class="sky-projects" aria-labelledby="sky-projects-title">
         <div class="sky-projects-head"><h2 id="sky-projects-title">Selected work</h2></div>

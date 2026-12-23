@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import katex from 'katex';
 import { staticNotFound, staticRoot } from './patchbay-static.mjs';
 import { renderAbout } from './about-page.mjs';
-import { contactBaseWithoutTelephone, contactBoot, renderContact } from './contact-page.mjs';
+import { contactBaseWithoutTelephone, renderContact } from './contact-page.mjs';
 import { renderHire } from './flight-page.mjs';
 import { loadEnv } from 'vite';
 import { coverFor } from '../src/components/station/instruments.js';
@@ -606,7 +606,7 @@ function renderPrivacy() {
       <header style="margin-bottom:2.5rem;">
         <p style="font-size:0.75rem;color:#79D0E0;text-transform:uppercase;letter-spacing:0.1em;font-family:monospace;margin-bottom:0.5rem;">Data Protection</p>
         <h1 style="font-size:2.5rem;margin:0 0 1rem;line-height:1.2;">Privacy Policy</h1>
-        <p style="font-size:0.875rem;color:#9AA7B8;">Last updated: November 2026</p>
+        <p style="font-size:0.875rem;color:#9AA7B8;">Last updated: December 2026</p>
       </header>
       <section style="margin-bottom:2rem;">
         <h2>Commitment</h2>
@@ -615,6 +615,7 @@ function renderPrivacy() {
       </section>
       <section style="margin-bottom:2rem;">
         <h2>Data Collected</h2>
+        <p>When you send a letter from the contact page, your name, email address, message and optional signature are emailed to me through Resend. This site does not keep a copy. It temporarily stores hashed versions of your address and IP to limit abuse.</p>
         <p>Email correspondence is kept solely to respond to inquiries. Standard web server logs are retained transiently for security and abuse prevention.</p>
         <p>If you allow location for the homepage sky, your browser sends rounded coordinates to <a href="https://docs.api.met.no/doc/TermsOfService.html">MET Norway</a> for a forecast. The provider can log your IP address and the rounded coordinates. Your sky mode and season are saved in this browser across visits. Pausing motion is saved only for the current tab. Sky preferences do not contain your location.</p>
       </section>
@@ -952,7 +953,7 @@ function main() {
 
   // Contact page
   const contactHtml = contactBaseWithoutTelephone(cleanBaseHtml(baseHtml))
-    .replace('</head>', `${contactBoot}${headTags({
+    .replace('</head>', `${headTags({
       title: 'Contact Abrar Akhunji | AI & Full-Stack Engineer',
       description: 'Contact Abrar Akhunji for AI/ML engineering engagements, full-stack builds, architecture teardowns and technical roles.',
       pagePath: contactPath(),

@@ -2,7 +2,10 @@ import portfolio from '../../src/data/portfolio.json' with {type:'json'};
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { checkAbout } from './about.mjs';
 import { checkContact } from './contact.mjs';
+import { checkCursor } from './cursor.mjs';
+import { checkHire } from './hire.mjs';
 import { weatherEndpoint } from '../../src/patchbay/skyWeather.js';
 
 const PORT = Number(process.env.PORTFOLIO_TEST_PORT || 4173);
@@ -178,20 +181,20 @@ async function main() {
   check('hire page has an FAQ', hire.faqCount >= 5, `${hire.faqCount} entries`);
   const flight = await page.locator('.flight-page').evaluate(node => ({
     chapters: [...node.querySelectorAll('section[id]')].map(section => section.id),
-    tickets: node.querySelectorAll('.flight-ticket').length,
-    stops: node.querySelectorAll('.flight-process-stop').length,
-    passes: [...node.querySelectorAll('.flight-pass a')].map(link => link.getAttribute('href')),
-    cities: node.querySelectorAll('.flight-cities li').length,
-    firstOpen: node.querySelector('.flight-faq details')?.open,
-    questions: node.querySelectorAll('.flight-faq details').length,
+    tickets: node.querySelectorAll('.fly-service').length,
+    stops: node.querySelectorAll('.fly-steps li').length,
+    passes: [...node.querySelectorAll('a.fly-pass')].map(link => link.getAttribute('href')),
+    cities: node.querySelectorAll('.fly-cities li').length,
+    firstOpen: node.querySelector('.fly-faq details')?.open,
+    questions: node.querySelectorAll('.fly-faq details').length,
     text: node.innerText,
   }));
-  check('Flight Plan shows all seven chapters in order',
-    flight.chapters.join(',') === 'take-off,capabilities,process,engagements,coverage,questions,landing');
-  check('Flight Plan shows four tickets, process stops, and cities', flight.tickets === 4 && flight.stops === 4 && flight.cities === 4);
+  check('Hire shows all six chapters in order',
+    flight.chapters.join(',') === 'take-off,capabilities,process,engagements,coverage,questions');
+  check('Hire shows four services, steps and places', flight.tickets === 4 && flight.stops === 4 && flight.cities === 4);
   check('The three passes link to their Contact topics',
     flight.passes.join(',') === ['full-time-role', 'project-sprint', 'technical-advisory'].map(topic => `/contact/?topic=${topic}`).join(','));
-  check('Flight Plan opens the first of at least five native FAQs', flight.firstOpen && flight.questions >= 5);
+  check('Hire opens the first of at least five native FAQs', flight.firstOpen && flight.questions >= 5);
   const replyTime = /reply within|business hours|working days/i;
   const staticHire = await (await page.request.get(`${BASE}/hire/`)).text();
   const staticContact = await (await page.request.get(`${BASE}/contact/`)).text();
@@ -212,28 +215,23 @@ async function main() {
   // Header branding and version navigation.
   await page.goto(`${BASE}/`);
   const header = page.locator('.patch-header-inner');
-  const versionMenu = header.locator('.version-switcher');
-  const versionsTrigger = versionMenu.locator('summary');
   const favicon = await page.locator('link[rel="icon"]').getAttribute('href');
   const brand = header.getByRole('link', { name: 'Abrar Akhunji, home' }).locator('img');
   check('the header logo and favicon use the same artwork', await brand.getAttribute('src') === favicon
     && await brand.evaluate(async image => { await image.decode(); return image.naturalWidth > 0; }));
-  check('the header has a version control in place of the theme control',
-    await versionsTrigger.isVisible() && await header.locator('.patch-theme-button').count() === 0);
-  await versionsTrigger.press('Enter');
-  const versionLinks = versionMenu.getByRole('link');
-  check('the version dropdown labels the current site and all four archives',
-    await versionLinks.count() === 5 && await versionMenu.locator('a[aria-current="true"]').getAttribute('href') === '/');
-  await versionLinks.last().focus();
-  await versionLinks.last().press('Escape');
-  check('Escape closes the version dropdown and restores focus',
-    await versionMenu.getAttribute('open') === null && await versionsTrigger.evaluate(node => node === document.activeElement));
-  await versionsTrigger.click();
-  await page.mouse.click(12, 100);
-  check('clicking outside closes the version dropdown', await versionMenu.getAttribute('open') === null);
+  const primary = header.getByRole('navigation', { name: 'Primary' });
+  check('the header links straight to Work, About and Contact',
+    (await primary.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href')))).join() === '/work/,/about/,/contact/');
+  const heroActions = page.locator('.sky-actions a');
+  check('the hero offers the résumé and a contact link',
+    /^https:\/\/drive\.google\.com\//.test(await heroActions.first().getAttribute('href'))
+    && await heroActions.last().getAttribute('href') === '/contact/');
   await header.getByRole('button', { name: 'Open menu' }).click();
   const drawer = page.getByRole('dialog', { name: 'Portfolio menu' });
   check('the site menu has no independent theme switch', await drawer.getByRole('button', { name: /Switch to .* theme/ }).count() === 0);
+  const versionLinks = drawer.getByRole('navigation', { name: 'Portfolio versions' }).getByRole('link');
+  check('the menu lists the current site and all four archives',
+    await versionLinks.count() === 5 && await versionLinks.and(page.locator('[aria-current="true"]')).getAttribute('href') === '/');
   await drawer.getByRole('button', { name: 'Close menu' }).click();
 
   // ── Mobile ───────────────────────────────────────────────────
@@ -375,7 +373,7 @@ async function main() {
     button.matches(':focus-visible') && getComputedStyle(button).outlineStyle === 'solid'));
   await spotlight.getByRole('link', { name: 'View case study' }).press('Enter');
   await page.waitForURL('**/work/packetlark/');
-  const zoom = page.getByRole('button', { name: 'Inspect interface' });
+  const zoom = page.getByRole('button', { name: 'Look closer' });
   await zoom.click();
   const dialog = page.getByRole('dialog', { name: 'PacketLark interface' });
   await dialog.waitFor();
@@ -393,10 +391,13 @@ async function main() {
     && await spotlight.getByRole('link').getAttribute('href') === '/work/framecast-studio/');
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const slug of ['fixo-flow','packetlark','framecast-studio','knackhound','cattle-breed']) {
+  for (const slug of ['fixo-flow','packetlark','framecast-studio','get-vanished','knackhound','cattle-breed']) {
     const response = await page.goto(`${BASE}/work/${slug}/`);
     await page.waitForSelector('.patch-case-body');
     check(`${slug} case study loads directly`, response.status() === 200 && await page.locator('.patch-case-body h2').count() >= 6);
+    check(`${slug} explains its problem, architecture and proof`,
+      await page.locator('.case-flow li').count() >= 3 && await page.locator('.case-proof li').count() >= 1
+      && !/Part of the project architecture/.test(await page.locator('.patch-case-body').innerText()));
     check(`${slug} has the canonical URL`, await page.locator('link[rel=canonical]').getAttribute('href') === `https://abrarakhunji.com/work/${slug}/`);
   }
   await page.goto(`${BASE}/work/not-a-project/`);
@@ -421,8 +422,8 @@ async function main() {
 
   check('the closed navigation is a compact centered pill', await page.locator('.patch-header-inner').evaluate(header => {
     const { left, right, width } = header.getBoundingClientRect();
-    return width <= 340 && Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2) <= 2;
-  }) && await page.getByRole('navigation', { name: 'Primary' }).count() === 0);
+    return width <= 400 && Math.abs((left + right) / 2 - document.documentElement.clientWidth / 2) <= 2;
+  }));
   await page.getByRole('button', { name: 'Open menu' }).press('Enter');
   const navigation = page.getByRole('navigation', { name: 'Site directory' });
   await navigation.getByRole('link', { name: 'Work' }).click();
@@ -448,37 +449,18 @@ async function main() {
       && await footer.locator('.footer-directory').innerHTML() === homeFooter);
   }
 
-  await page.goto(`${BASE}/about/`);
-  const climb = page.locator('.about-climb');
-  await climb.locator('.climb-dock').waitFor();
-  check('About keeps all four chapter anchors', await climb.locator('section:is(#take-off,#experience,#papers,#now)').evaluateAll(
-    sections => sections.map(section => section.id).join(',') === 'take-off,experience,papers,now'));
-  check('The Climb lists six milestones oldest first', await climb.locator('ol .climb-milestone').evaluateAll(
-    cards => cards.map(card => card.dataset.year).join(',') === '2020,2023,2024,2025,2026,2026'));
-  const credentials = await climb.locator('.climb-stub, .climb-paper').evaluateAll(cards => cards.map(card => ({
-    title: card.querySelector('h3, a, strong')?.textContent.trim(),
-    link: card.querySelector('a')?.getAttribute('href'),
-  })));
-  check('About shows every credential once and links only those with certificates',
-    credentials.length === portfolio.certifications.length && new Set(credentials.map(credential => credential.title)).size === portfolio.certifications.length
-    && new Set(credentials.filter(credential => credential.link).map(credential => credential.link)).size === portfolio.certifications.filter(item => item.driveLink).length
-    && credentials.find(credential => credential.title === 'Smart India Hackathon')?.link === undefined);
-  check('About starts in motion without a local Pause or Zero Gravity switch',
-    await climb.locator('.climb-paper-field[data-gravity="on"]').count() === 1
-    && await climb.getByRole('button', { name: /Pause motion|Zero gravity/i }).count() === 0);
-  const paper = climb.locator('.climb-paper').first();
-  await paper.focus();
-  await paper.press('ArrowRight');
-  check('The floating papers are keyboard reachable', await paper.getAttribute('tabindex') === '0');
+  await Promise.all([
+    checkAbout(browser, BASE, check), checkHire(browser, BASE, check),
+    checkContact(browser, BASE, check), checkCursor(browser, BASE, check, slug),
+  ]);
 
   await page.goto(`${BASE}/`);
   await page.getByRole('button', { name: 'Sky controls' }).click();
   await page.getByRole('button', { name: 'Pause motion' }).click();
   await footer.getByRole('link', { name: 'Contact Abrar' }).click();
   await page.waitForURL('**/contact/');
-  await page.locator('.crew-main').waitFor();
-  check('paused Contact arrives complete with no Crew controls or block states',
-    await page.getByRole('group', { name: 'Crew controls' }).count() === 0 && await page.locator('.crew-main [data-state]').count() === 0);
+  await page.locator('.post-page').waitFor();
+  check('paused Contact arrives with its letter ready', await page.locator('.post-letter[data-state="writing"]').count() === 1);
   check('the shared footer stays paused after client navigation',
     await footer.locator('.footer-directory').innerHTML() === homeFooter
     && await page.locator('.patch-shell[data-sky-motion="off"]').count() === 1
@@ -519,9 +501,9 @@ async function main() {
   await sharedSky.evaluate(() => dispatchEvent(new Event('focus')));
   await sharedSky.locator('.work-stage[data-weather="rainy-night"]').waitFor();
   await sharedSky.getByRole('link', { name: 'View case study' }).click();
-  await sharedSky.locator('.patch-case .patch-page-lead').waitFor();
+  await sharedSky.locator('.patch-route .patch-case .case-hero').waitFor();
   check('Auto night and rain propagate to the case-study palette without another fetch', weatherLookups === 1
-    && await sharedSky.locator('.patch-case .patch-page-lead').evaluate(lead => {
+    && await sharedSky.locator('.patch-case .case-hero').evaluate(lead => {
       const shell = lead.closest('.patch-shell');
       return shell.dataset.skyScene === 'rainy-night' && getComputedStyle(shell).colorScheme === 'dark'
         && getComputedStyle(shell).backgroundColor === 'rgb(23, 38, 57)'
@@ -529,20 +511,34 @@ async function main() {
     }));
   await sharedSky.goto(`${BASE}/contact/`);
   await sharedSky.locator('.patch-shell[data-sky-mode="auto"][data-sky-season="winter"][data-sky-scene="rainy-night"]').waitFor();
-  await sharedSky.locator('.crew-lead[data-weather="rainy-night"]').waitFor();
+  await sharedSky.locator('.post-page[data-weather="rainy-night"]').waitFor();
   check('the saved homepage setting applies on a direct visit to another route',
     await sharedSky.locator('meta[name="theme-color"]').getAttribute('content') === '#172639'
-    && await sharedSky.locator('.crew-lead').evaluate(lead => getComputedStyle(lead).backgroundImage.includes('rgb(17, 29, 50)')));
+    && await sharedSky.locator('.post-page').evaluate(lead => getComputedStyle(lead).backgroundImage.includes('rgb(17, 29, 50)')));
   await skyContext.close();
 
-  await checkContact(browser, BASE, check);
+  for (const path of ['about/', 'hire/', 'contact/', 'work/', 'work/packetlark/']) {
+    const shiftContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const shiftPage = await shiftContext.newPage();
+    await shiftPage.addInitScript(() => {
+      window.layoutShift = 0;
+      new PerformanceObserver(list => { for (const entry of list.getEntries()) window.layoutShift += entry.value; })
+        .observe({ type: 'layout-shift', buffered: true });
+    });
+    await shiftPage.goto(`${BASE}/${path}`);
+    await shiftPage.waitForTimeout(2500);
+    const settled = await shiftPage.evaluate(() => ({ shift: window.layoutShift, y: window.scrollY }));
+    check(`/${path} loads without jumping or scrolling itself`, settled.shift < 0.1 && settled.y === 0, JSON.stringify(settled));
+    await shiftContext.close();
+  }
+
 
   const fallbackContext = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
   const fallback = await fallbackContext.newPage();
   await fallback.goto(`${BASE}/`);
   const still = fallback.locator('.sky-hero[data-motion="off"]');
   await still.getByRole('button', { name: 'Next project' }).click();
-  await still.locator('[data-project="knackhound"][aria-current="true"]').waitFor();
+  await still.locator('[data-project="get-vanished"][aria-current="true"]').waitFor();
   check('reduced motion keeps projects browsable', await still.locator('.sky-project-card').count() === portfolio.projects.length);
   await still.getByRole('button', { name: 'Sky controls' }).click();
   await still.locator('#sky-settings').getByText('Midnight', { exact: true }).click();
@@ -570,11 +566,8 @@ async function main() {
   const staticFooter = staticPage.getByRole('contentinfo');
   await staticPage.goto(`${BASE}/`);
   const staticHomeFooter = await staticFooter.innerHTML();
-  const staticVersions = staticPage.locator('.version-switcher');
-  await staticVersions.locator('summary').click();
-  check('all version links are available without JavaScript', await staticVersions.getByRole('link').count() === 5);
-  await staticPage.locator('.patch-static-menu summary').click();
-  check('opening the static site menu closes the version dropdown', await staticVersions.getAttribute('open') === null);
+  check('archived versions are linked without JavaScript',
+    await staticFooter.getByRole('navigation', { name: 'Versions' }).getByRole('link').count() === 4);
   for (const path of ['privacy/', `blog/${slug}/`, '404.html']) {
     await staticPage.goto(`${BASE}/${path}`);
     check(`/${path} keeps the illustrated footer without JavaScript`, await staticFooter.count() === 1

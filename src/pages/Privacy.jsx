@@ -54,6 +54,7 @@ export default function Privacy() {
             </h2>
             <ul className="list-disc pl-6 space-y-2">
               <li>When you sign up for Inference Weather, Resend processes your email address to confirm your subscription and deliver articles. The site stores pending addresses for up to 24 hours and temporarily uses hashed addresses and IPs to limit abuse. You can unsubscribe from any edition or request deletion by emailing abrar@abrarakhunji.com.</li>
+              <li><strong className="text-fg">Letters:</strong> When you send a letter from the contact page, your name, email address, message and optional signature are emailed to me through Resend. This site does not keep a copy. It temporarily stores hashed versions of your address and IP to limit abuse.</li>
               <li><strong className="text-fg">Direct Inquiries:</strong> When you email us at <a href="mailto:abrar@abrarakhunji.com" className="text-accent hover:underline">abrar@abrarakhunji.com</a>, we retain your email address and message history solely to reply to your inquiry.</li>
               <li><strong className="text-fg">Server Logs:</strong> Standard web server access logs (IP address, user agent, requested URL, timestamp) are kept temporarily for security diagnostics and abuse prevention.</li>
               <li><strong className="text-fg">Local Storage:</strong> We store minimal preferences locally in your browser (such as your chosen light/dark color scheme) using browser <code className="text-xs font-mono">localStorage</code>. This data never leaves your device.</li>

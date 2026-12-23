@@ -19,11 +19,7 @@ function initialVolume() {
 }
 function controlCue(target) {
   if (target.dataset.cue) return target.dataset.cue;
-  if (target.matches('.gg-dot-close')) return 'close';
-  if (target.matches('.gg-dot-min')) return 'minimize';
-  if (target.matches('.gg-dot-max')) return 'expand';
-  if (target.matches('.gg-dock-item,.gg-desktop-icon,[role=option]')) return 'open';
-  if (target.matches('.gg-menu-btn,[aria-haspopup]')) return 'pop';
+  if (target.matches('.gg-dock-item,[role=option]')) return 'open';
   if (target.matches('[type=checkbox],[aria-pressed]')) return 'toggle';
   return 'click';
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
+import versions from '../../versions/manifest.json';
 import { EMAIL, RESUME } from '../lib/projects';
 import { footerAvailability, footerGroups, footerName, footerNameParts, footerScene, footerTitle } from './homeFooterContent';
 import './sky-footer.css';
 
-const groups = footerGroups(RESUME);
+const groups = footerGroups(RESUME, versions);
 
 function FooterLandscape({ motion }) {
   const landscape = useRef(null);
@@ -97,7 +98,7 @@ export default function HomeFooter({ motion, mark }) {
       {groups.map(({ heading, links }) => <nav key={heading} className="footer-link-group" aria-label={heading}>
         <h3>{heading}</h3>
         <ul>{links.map(([label, url]) => <li key={url}>
-          {url.startsWith('/') ? <Link id={url === '/hire/' ? 'services' : undefined} to={url}>{label}</Link> : <a href={url}>{label}</a>}
+          {url.startsWith('/') && !url.startsWith('/versions/') ? <Link id={url === '/hire/' ? 'services' : undefined} to={url}>{label}</Link> : <a href={url}>{label}</a>}
         </li>)}</ul>
       </nav>)}
     </div>

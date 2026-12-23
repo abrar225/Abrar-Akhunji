@@ -1,28 +1,13 @@
-import { useImperativeHandle, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  FileText,
-  Folder,
-  Gamepad2,
-  Maximize2,
-  Minus,
-  NotebookPen,
-  Search,
-  SlidersHorizontal,
-  Music,
-  Mail,
-  Compass,
-  Images,
-  Bell,
-  PanelsTopLeft,
-  Monitor,
-  Terminal,
-  X,
-} from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useReducer, useRef, useState } from 'react';
+import { ArrowLeft, Bell, LayoutGrid, Monitor, Search, SlidersHorizontal, X } from 'lucide-react';
 import portfolio from '../../data/portfolio.json';
 import { getAllBlogs } from '../../lib/blogUtils';
-import { createInitialWindowState, DEFAULT_APPS, windowReducer } from './WindowManager';
-import { FrostSnowLayer } from './FrostTransition';
+import { createInitialWindowState, DEFAULT_APPS, isCompact, overviewTiles, windowReducer, zoneRect } from './WindowManager';
+import { isDeepSky, isNight, partOfDay } from './gateShader';
+import { settle } from './windowMotion';
+import GateWallpaper from './GateWallpaper';
+import OSWindow from './OSWindow';
+import Dock from './Dock';
 import ProjectsApp from './apps/ProjectsApp';
 import ResumeApp from './apps/ResumeApp';
 import WeatherNotesApp from './apps/WeatherNotesApp';
@@ -30,628 +15,231 @@ import TerminalApp from './apps/TerminalApp';
 import SettingsApp from './apps/SettingsApp';
 import GamesApp from './apps/GamesApp';
 import Spotlight from './apps/Spotlight';
-
 import MusicApp from './apps/MusicApp';
 import MailApp from './apps/MailApp';
 import SafariApp from './apps/SafariApp';
 import PhotosApp from './apps/PhotosApp';
 
-const APP_ICONS = {
-  music: Music,
-  compass: Compass,
-  photos: Images,
-  mail: Mail,
-  folder: Folder,
-  file: FileText,
-  radio: NotebookPen,
-  terminal: Terminal,
-  gamepad: Gamepad2,
-  sliders: SlidersHorizontal,
-};
-
-// Keep the monochrome menu icons small. The larger desktop and Dock tiles
-// have their own artwork, with the same proportions in both locations.
-function AppTile({ app }) {
-  const Icon = APP_ICONS[app.icon];
-  let artwork;
-  switch (app.id) {
-    case 'projects':
-      artwork = (
-        <>
-          <path fill="#a1edff" d="M5 13q0-3 3-3h9l4 4h15q3 0 3 3v15H5z" />
-          <rect x="8" y="16" width="28" height="14" rx="2" fill="white" />
-          <path d="M4 21q0-2 2-2h32q2 0 2 2l-1 11q0 3-3 3H8q-3 0-3-3Z" fill="#5bceff" stroke="#bceaff" />
-        </>
-      );
-      break;
-    case 'safari':
-      artwork = (
-        <>
-          <circle
-            cx="22"
-            cy="22"
-            r="15"
-            stroke="white"
-            strokeWidth="2.8"
-            strokeDasharray="1 2.927"
-            fill="none"
-          />
-          <path d="M33 10 19 19 25 25Z" fill="#ff3c35" />
-          <path d="M11 34 19 19 25 25Z" fill="#fff" />
-          <circle cx="22" cy="22" r="1.5" fill="#fff" />
-        </>
-      );
-      break;
-    case 'photos':
-      artwork = ['#ffb000', '#fb5930', '#ec3373', '#8847d6', '#1989dc', '#00bba2', '#6dc738', '#f5df00'].map(
-        (color, i) => (
-          <rect
-            key={color}
-            x="17"
-            y="4"
-            width="10"
-            height="17"
-            rx="5"
-            transform={'rotate(' + i * 45 + ' 22 22)'}
-            fill={color}
-            opacity=".82"
-          />
-        ),
-      );
-      break;
-    case 'mail':
-      artwork = (
-        <>
-          <rect x="6" y="11" width="32" height="23" rx="4" fill="#fff" />
-          <path
-            d="m7 13 13 11q2 1.5 4 0l13-11M7 33l11-10m8 0 11 10"
-            fill="none"
-            stroke="#3198f5"
-            strokeWidth="1.55"
-          />
-        </>
-      );
-      break;
-    case 'weather':
-      artwork = <path d="M7 15h30M7 22h30M7 29h30M7 36h30" stroke="#bdc9d6" strokeWidth="1.2" />;
-      break;
-  }
-  return (
-    <span className="gg-app-glyph" data-app={app.id} aria-hidden="true">
-      {artwork ? (
-        <svg viewBox="0 0 44 44" width="100%" height="100%">
-          {artwork}
-        </svg>
-      ) : (
-        <Icon size={25} strokeWidth={2.25} />
-      )}
-    </span>
-  );
-}
-
-function wallpaperFromSky(scene) {
-  if (scene === 'sunlight') return 'dusk';
-  if (scene === 'moonlight' || scene === 'rainy-night') return 'midnight';
-  return 'frost';
-}
+const GameShell = lazy(() => import('../../games/GameShell'));
+const abouts = Object.fromEntries(DEFAULT_APPS.map(({ id, about }) => [id, about]));
+const ahmedabad = new Intl.DateTimeFormat('en-GB', { weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' });
+const arrows = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'full' };
 
 function useClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 30_000);
+    const id = window.setInterval(() => setNow(new Date()), 15_000);
     return () => window.clearInterval(id);
   }, []);
-  return new Intl.DateTimeFormat('en-GB', {
-    weekday: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'Asia/Kolkata',
-  }).format(now);
+  const parts = Object.fromEntries(ahmedabad.formatToParts(now).map(({ type, value }) => [type, value]));
+  return { day: parts.weekday, time: `${parts.hour}:${parts.minute}`, hour: Number(parts.hour) + Number(parts.minute) / 60 };
 }
 
-function OSWindow({
-  win,
-  active,
-  visible,
-  paused,
-  mode,
-  onMode,
-  dispatch,
-  onOpenApp,
-  onSetGlass,
-  onToggleSnow,
-  onExitToRoom,
-  glassOpacity,
-  wallpaper,
-  onChangeWallpaper,
-  snowEnabled,
-  onActivity,
-}) {
-  const dragRef = useRef(null);
-  const Icon = APP_ICONS[win.icon] || Folder;
+const timeLabel = (hour) => `${String(Math.floor(hour) % 24).padStart(2, '0')}:${String(Math.round((hour % 1) * 60) % 60).padStart(2, '0')}`;
+const size = () => ({ width: window.innerWidth, height: window.innerHeight });
 
-  function onTitlePointerDown(e) {
-    if (
-      matchMedia('(max-width:720px),(max-height:540px)').matches ||
-      win.maximized ||
-      e.button !== 0 ||
-      e.target.closest('button')
-    )
-      return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dispatch({ type: 'focus', id: win.id });
-    dragRef.current = {
-      pointerId: e.pointerId,
-      mode: 'move',
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: win.x,
-      originY: win.y,
-    };
+function Overview({ windows, tiles, onPick, onClose }) {
+  const first = useRef(null);
+  const open = windows.filter((win) => tiles[win.id]);
+  useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
+  return (
+    <div className="gg-overview" role="dialog" aria-label="Open windows" onClick={(event) => { if (event.target === event.currentTarget) onPick(null); }}>
+      {!open.length && <p>Nothing is open. Pick a place from the bridge below.</p>}
+      {open.map((win, index) => {
+        const { x, y, width, height } = tiles[win.id];
+        return (
+          <div key={win.id} className="gg-overview-tile" style={{ left: x, top: y, width, height }}>
+            <button type="button" ref={index ? undefined : first} data-cue="open" aria-label={`Show ${win.title}`} onClick={() => onPick(win.id)} />
+            <strong aria-hidden="true">{win.title}</strong>
+            <button type="button" className="gg-overview-close" data-cue="close" aria-label={`Close ${win.title}`} onClick={() => onClose(win.id)}><X size={16} aria-hidden="true" /></button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export default function MonitorOS({ sky, company, visible, mode, onMode, ref, onExitToRoom, onBackToPortfolio, audio }) {
+  const [state, dispatch] = useReducer(windowReducer, undefined, () => createInitialWindowState(size()));
+  const [glass, setGlass] = useState(0.84);
+  const [mist, setMist] = useState(() => (sky?.scene?.startsWith('rainy') ? 0.85 : 0.4));
+  const [chosenHour, setChosenHour] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [overview, setOverview] = useState(false);
+  const [panel, setPanel] = useState(null);
+  const [zone, setZone] = useState(null);
+  const [game, setGame] = useState(null);
+  const [alerts, setAlerts] = useState(['Welcome to Golden Gate']);
+  const dock = useRef(null);
+  const swipe = useRef(null);
+  const clock = useClock();
+  const hour = chosenHour ?? clock.hour;
+  const calm = sky?.motion === false;
+  // The bay rests while a game has the whole screen.
+  const moving = visible && !calm && !game;
+  const compact = isCompact(state.viewport);
+  const notify = useCallback((message) => setAlerts((list) => [message, ...list].slice(0, 12)), []);
+
+  const posts = useMemo(() => getAllBlogs(), []);
+  const searchData = useMemo(() => ({
+    apps: DEFAULT_APPS, projects: portfolio.projects, posts, certifications: portfolio.certifications, skills: portfolio.skills,
+  }), [posts]);
+  const tiles = useMemo(() => (overview ? overviewTiles(state.windows, state.viewport) : {}), [overview, state.windows, state.viewport]);
+
+  useEffect(() => {
+    const sync = () => dispatch({ type: 'viewport', viewport: size() });
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, []);
+
+  const openApp = useCallback((appId, args) => {
+    setPanel(null);
+    setOverview(false);
+    dispatch({ type: 'open', appId, args });
+    dock.current?.hop(appId);
+    const app = DEFAULT_APPS.find(({ id }) => id === appId);
+    if (app) notify(`${app.title} opened`);
+  }, [notify]);
+  useImperativeHandle(ref, () => ({ openApp }), [openApp]);
+
+  function show(next) {
+    setPanel(next === panel ? null : next);
+    setOverview(false);
+  }
+  function toggleOverview() {
+    setPanel(null);
+    setSearching(false);
+    setOverview((open) => !open);
   }
 
-  function onResizePointerDown(e) {
-    if (matchMedia('(max-width:720px),(max-height:540px)').matches || win.maximized || e.button !== 0) return;
-    e.stopPropagation();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dispatch({ type: 'focus', id: win.id });
-    dragRef.current = {
-      pointerId: e.pointerId,
-      mode: 'resize',
-      startX: e.clientX,
-      startY: e.clientY,
-      originW: win.width,
-      originH: win.height,
-    };
-  }
+  useEffect(() => {
+    function onKey(event) {
+      if (!visible || game) return;
+      if (event.key === 'Escape') {
+        setPanel(null);
+        setSearching(false);
+        setOverview(false);
+      } else if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.code === 'KeyK' || event.code === 'Space')) {
+        event.preventDefault();
+        setPanel(null);
+        setOverview(false);
+        setSearching((open) => !open);
+      } else if (event.ctrlKey && event.altKey && event.code === 'KeyO') {
+        event.preventDefault();
+        setPanel(null);
+        setOverview((open) => !open);
+      } else if (event.ctrlKey && event.altKey && state.activeId && arrows[event.key]) {
+        event.preventDefault();
+        dispatch({ type: 'snap', id: state.activeId, zone: arrows[event.key] });
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible, game, state.activeId]);
 
-  function onPointerMove(e) {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
-    if (drag.mode === 'move') {
-      dispatch({ type: 'move', id: win.id, x: drag.originX + dx, y: drag.originY + dy });
-    } else {
-      dispatch({ type: 'resize', id: win.id, width: drag.originW + dx, height: drag.originH + dy });
+  function content(win) {
+    switch (win.appId) {
+      case 'projects': return <ProjectsApp key={win.revision} args={win.args} />;
+      case 'safari': return <SafariApp />;
+      case 'mail': return <MailApp />;
+      case 'photos': return <PhotosApp />;
+      case 'music': return <MusicApp key={win.revision} libraryId={win.args?.library} visible={visible && !win.minimized} />;
+      case 'resume': return <ResumeApp key={win.revision} args={win.args} />;
+      case 'weather': return <WeatherNotesApp key={win.revision} args={win.args} />;
+      case 'terminal': return <TerminalApp onOpenApp={openApp} onSetGlass={setGlass} onSetMist={setMist} onSetHour={setChosenHour} onExitToRoom={onExitToRoom} />;
+      case 'games': return <GamesApp onPlay={setGame} />;
+      default: return <SettingsApp {...{ mode, onMode, glass, mist, hour }} following={chosenHour === null} onGlass={setGlass} onMist={setMist} onHour={setChosenHour} />;
     }
   }
 
-  function onPointerUp(e) {
-    if (dragRef.current?.pointerId === e.pointerId) dragRef.current = null;
-  }
-
-  const section = useRef(null);
-  useEffect(() => {
-    if (active && visible && !section.current?.contains(document.activeElement))
-      section.current?.focus({ preventScroll: true });
-  }, [active, visible]);
-
-  const style = win.maximized
-    ? { zIndex: win.z }
-    : {
-        left: `${win.x}px`,
-        top: `${win.y}px`,
-        width: `${win.width}px`,
-        height: `${win.height}px`,
-        zIndex: win.z,
-      };
-
+  const covered = searching || overview;
   return (
-    <section
-      className="gg-window"
-      tabIndex={-1}
-      ref={section}
-      hidden={win.minimized}
-      onFocus={() => {
-        if (!active) dispatch({ type: 'focus', id: win.id });
+    <>
+    <div
+      className="gg-os"
+      inert={Boolean(game)}
+      data-tone={isNight(hour) ? 'night' : 'day'}
+      data-moving={moving}
+      data-overview={overview || undefined}
+      style={{ '--glass': glass, '--spring': settle().easing, '--spring-time': `${settle().duration}ms` }}
+      onPointerDown={(event) => { if (!event.target.closest('.gg-menubar, .gg-popover')) setPanel(null); }}
+      onTouchStart={(event) => {
+        const { clientY } = event.touches[0];
+        swipe.current = clientY > window.innerHeight - 78 ? clientY : null;
       }}
-      style={style}
-      data-active={active}
-      data-maximized={win.maximized}
-      aria-label={win.title}
-      onPointerDown={() => {
-        if (!active) dispatch({ type: 'focus', id: win.id });
+      onTouchEnd={(event) => {
+        if (swipe.current !== null && swipe.current - event.changedTouches[0].clientY > 55) toggleOverview();
+        swipe.current = null;
       }}
     >
-      <header
-        className="gg-titlebar"
-        onPointerDown={onTitlePointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        onDoubleClick={() => dispatch({ type: 'toggleMaximize', id: win.id })}
-      >
-        <div className="gg-lights" role="group" aria-label="Window controls">
-          <button
-            type="button"
-            className="gg-dot gg-dot-close"
-            aria-label={`Close ${win.title}`}
-            onClick={() => dispatch({ type: 'close', id: win.id })}
-          >
-            <X size={9} strokeWidth={3} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="gg-dot gg-dot-min"
-            aria-label={`Minimize ${win.title}`}
-            onClick={() => dispatch({ type: 'minimize', id: win.id })}
-          >
-            <Minus size={9} strokeWidth={3} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="gg-dot gg-dot-max"
-            aria-label={win.maximized ? `Restore ${win.title}` : `Maximize ${win.title}`}
-            onClick={() => dispatch({ type: 'toggleMaximize', id: win.id })}
-          >
-            <Maximize2 size={8} strokeWidth={2.5} aria-hidden="true" />
-          </button>
+      <GateWallpaper hour={hour} mist={mist} moving={moving} />
+
+      <header className="gg-menubar" inert={searching}>
+        <div className="gg-bar">
+          <button type="button" onClick={onBackToPortfolio}><ArrowLeft size={16} aria-hidden="true" /> Portfolio</button>
         </div>
-        <div className="gg-title">
-          <Icon size={13} aria-hidden="true" />
-          <span>{win.title}</span>
+        <div className="gg-bar">
+          <button type="button" data-cue="none" aria-label="Back to room" onClick={() => { setPanel(null); setOverview(false); onExitToRoom(); }}>
+            <Monitor size={17} aria-hidden="true" /><span>Studio</span>
+          </button>
+          <button type="button" data-cue="pop" aria-label="Overview" aria-pressed={overview} onClick={toggleOverview}><LayoutGrid size={17} aria-hidden="true" /></button>
+          <button type="button" data-cue="pop" aria-label="Search" onClick={() => { setPanel(null); setOverview(false); setSearching(true); }}><Search size={17} aria-hidden="true" /></button>
+          <button type="button" data-cue="pop" aria-label="Controls" aria-expanded={panel === 'Controls'} onClick={() => show('Controls')}><SlidersHorizontal size={17} aria-hidden="true" /></button>
+          <button type="button" data-cue="pop" aria-label="Notices" aria-expanded={panel === 'Notices'} onClick={() => show('Notices')}><Bell size={17} aria-hidden="true" /></button>
         </div>
-        <div className="gg-titlebar-spacer" aria-hidden="true" />
       </header>
 
-      <div className="gg-window-body">
-        {win.appId === 'photos' && <PhotosApp />}
-        {win.appId === 'mail' && <MailApp />}
-        {win.appId === 'safari' && <SafariApp />}
-        {win.appId === 'music' && (
-          <MusicApp key={win.revision} libraryId={win.args?.library} visible={visible && !win.minimized} />
-        )}
-        {win.appId === 'projects' && <ProjectsApp key={win.revision} args={win.args} />}
-        {win.appId === 'resume' && <ResumeApp key={win.revision} args={win.args} />}
-        {win.appId === 'weather' && <WeatherNotesApp key={win.revision} args={win.args} />}
-        {win.appId === 'terminal' && (
-          <TerminalApp
-            onOpenApp={onOpenApp}
-            onSetGlass={onSetGlass}
-            onToggleSnow={onToggleSnow}
-            onExitToRoom={onExitToRoom}
-          />
-        )}
-        {win.appId === 'games' && <GamesApp active={visible && active && !paused} onActivity={onActivity} />}
-        {win.appId === 'settings' && (
-          <SettingsApp
-            mode={mode}
-            onMode={onMode}
-            glassOpacity={glassOpacity}
-            onChangeGlass={onSetGlass}
-            wallpaper={wallpaper}
-            onChangeWallpaper={onChangeWallpaper}
-            snowEnabled={snowEnabled}
-            onToggleSnow={onToggleSnow}
-          />
-        )}
+      <div className="gg-skyline" data-deep={isDeepSky(hour) || undefined}>
+        <time>{clock.time}</time>
+        <p>{clock.day} in Ahmedabad</p>
+        {company && <aside className="gg-tag-note" aria-label="Greeting note"><strong>Hi {company}</strong> Thanks for stepping in. My projects are in the Shipyard, and my résumé is in the Passport.</aside>}
       </div>
 
-      {!win.maximized && (
-        <div
-          className="gg-resize-handle"
-          role="presentation"
-          onPointerDown={onResizePointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        />
-      )}
-    </section>
-  );
-}
-
-export default function MonitorOS({
-  sky,
-  company,
-  visible,
-  mode,
-  onMode,
-  ref,
-  onExitToRoom,
-  onBackToPortfolio,
-  audio,
-}) {
-  const hostRef = useRef(null);
-  const [state, dispatch] = useReducer(windowReducer, undefined, () =>
-    createInitialWindowState({ width: window.innerWidth, height: window.innerHeight }),
-  );
-  const [glassOpacity, setGlassOpacity] = useState(0.64);
-  const [wallpaper, setWallpaper] = useState(() => wallpaperFromSky(sky?.scene));
-  const canAnimate = mode !== 'instant' && sky?.motion !== false;
-  const [snowEnabled, setSnowEnabled] = useState(false);
-  const [spotlightOpen, setSpotlightOpen] = useState(false);
-  const [panel, setPanel] = useState(null);
-  const [alerts, setAlerts] = useState(['Welcome to Golden Gate']);
-  const startTouch = useRef(null);
-  const notify = useCallback((message) => setAlerts((list) => [message, ...list].slice(0, 12)), []);
-  const play = audio.play;
-  const gameEvent = useCallback(
-    (message, cue) => {
-      if (cue) play(cue);
-      notify(message);
-    },
-    [notify, play],
-  );
-  function toggle(name) {
-    setPanel((current) => (current === name ? null : name));
-  }
-  const clock = useClock();
-
-  const posts = useMemo(() => getAllBlogs(), []);
-  const spotlightData = useMemo(
-    () => ({
-      apps: DEFAULT_APPS,
-      projects: portfolio.projects,
-      posts,
-      certifications: portfolio.certifications,
-      skills: portfolio.skills,
-    }),
-    [posts],
-  );
-
-  useEffect(() => {
-    const syncViewport = () => {
-      dispatch({ type: 'viewport', viewport: { width: window.innerWidth, height: window.innerHeight } });
-    };
-    window.addEventListener('resize', syncViewport);
-    return () => window.removeEventListener('resize', syncViewport);
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (!visible) return;
-      if (e.key === 'Escape') {
-        setPanel(null);
-        setSpotlightOpen(false);
-      }
-      if ((e.metaKey || e.ctrlKey) && e.code === 'Space') {
-        e.preventDefault();
-        setPanel(null);
-        setSpotlightOpen((open) => !open);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [visible]);
-
-  const openApp = useCallback(
-    (appId, args) => {
-      setPanel(null);
-      dispatch({ type: 'open', appId, args });
-      const app = DEFAULT_APPS.find((a) => a.id === appId);
-      if (app) notify(app.title + ' opened');
-    },
-    [notify],
-  );
-  useImperativeHandle(ref, () => ({ openApp }), [openApp]);
-
-  const activeWindow = state.windows.find((w) => w.id === state.activeId);
-
-  return (
-    <div
-      ref={hostRef}
-      onPointerDown={(e) => {
-        if (!e.target.closest('.gg-menubar, .gg-popover')) setPanel(null);
-      }}
-      onTouchStart={(e) => {
-        const t = e.touches[0];
-        startTouch.current = t.clientY > window.innerHeight - 72 ? t.clientY : null;
-      }}
-      onTouchEnd={(e) => {
-        if (startTouch.current - e.changedTouches[0].clientY > 55) toggle('Apps');
-        startTouch.current = null;
-      }}
-      className="gg-os"
-      data-wallpaper={wallpaper}
-      style={{ '--gg-glass-opacity': String(glassOpacity) }}
-    >
-      <div className="gg-wallpaper" aria-hidden="true" onDoubleClick={() => openApp('music')} />
-      {visible && snowEnabled && canAnimate && <FrostSnowLayer active density={36} intensity={0.48} />}
-
-      <header className="gg-menubar" inert={spotlightOpen}>
-        <div className="gg-menu-left">
-          <button type="button" className="gg-menu-pill" onClick={onBackToPortfolio}>
-            <ArrowLeft size={13} aria-hidden="true" /> Portfolio
-          </button>
-          <span className="gg-menu-brand">Golden Gate</span>
-          <span className="gg-menu-active">{activeWindow?.title || 'Desktop'}</span>
-        </div>
-
-        <div className="gg-menu-right">
-          <button
-            className="gg-menu-btn"
-            onClick={() => {
-              setPanel(null);
-              onExitToRoom();
-            }}
-            data-cue="none"
-            aria-label="Back to room"
-          >
-            <Monitor size={16} /> <span className="gg-hide-sm">Studio</span>
-          </button>
-          <button className="gg-menu-btn" onClick={() => toggle('Apps')} aria-label="App switcher">
-            <PanelsTopLeft size={16} />
-          </button>
-          <button
-            className="gg-menu-btn"
-            onClick={() => {
-              setPanel(null);
-              setSpotlightOpen(true);
-            }}
-            aria-label="Spotlight"
-          >
-            <Search size={16} />
-          </button>
-          <button
-            className="gg-menu-btn"
-            onClick={() => toggle('Control Center')}
-            aria-label="Control Center"
-          >
-            <SlidersHorizontal size={16} />
-          </button>
-          <button
-            className="gg-menu-btn"
-            onClick={() => toggle('Notification Center')}
-            aria-label="Notification Center"
-          >
-            <Bell size={15} />
-          </button>
-          <time className="gg-clock gg-hide-sm">{clock} IST</time>
-        </div>
-      </header>
       {panel && (
         <aside className="gg-popover" aria-label={panel}>
-          <h3>
-            {panel}
-            <button aria-label="Dismiss" onClick={() => setPanel(null)}>
-              <X size={17} />
-            </button>
-          </h3>
-          {panel === 'Control Center' && (
+          <header><h3>{panel}</h3><button type="button" aria-label="Dismiss" onClick={() => setPanel(null)}><X size={17} aria-hidden="true" /></button></header>
+          {panel === 'Controls' ? (
             <>
-              <label>
-                Interface sounds
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step=".05"
-                  value={audio.volume}
-                  onChange={(e) => audio.change(Number(e.target.value))}
-                  onPointerUp={() => audio.play('pop')}
-                />
-              </label>
-              <button onClick={audio.toggle} data-cue="none">
-                {audio.volume ? 'Mute interface' : 'Unmute interface'}
-              </button>
-              <button onClick={audio.speak} data-cue="none">
-                {audio.caption ? 'Stop welcome' : 'Hear welcome'}
-              </button>
-              <label>
-                Glass opacity
-                <input
-                  type="range"
-                  min=".38"
-                  max=".88"
-                  step=".02"
-                  value={glassOpacity}
-                  onChange={(e) => setGlassOpacity(Number(e.target.value))}
-                />
-              </label>
-              <label>
-                Wallpaper
-                <select value={wallpaper} onChange={(e) => setWallpaper(e.target.value)}>
-                  {['frost', 'midnight', 'daylight', 'dusk'].map((w) => (
-                    <option key={w}>{w}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Instant entry
-                <input
-                  type="checkbox"
-                  checked={mode === 'instant'}
-                  onChange={() => onMode(mode === 'instant' ? 'cinematic' : 'instant')}
-                />
-              </label>
-              <button onClick={() => openApp('settings')}>System Settings</button>
+              <label>Time of day<small>{chosenHour === null ? 'Live' : timeLabel(hour)}, {partOfDay(hour).toLowerCase()}</small>
+                <input type="range" min="0" max="23.75" step=".25" value={hour} onChange={(event) => setChosenHour(Number(event.target.value))} /></label>
+              {chosenHour !== null && <button type="button" onClick={() => setChosenHour(null)}>Follow Ahmedabad time</button>}
+              <label>Fog<input type="range" min="0" max="1" step=".05" value={mist} onChange={(event) => setMist(Number(event.target.value))} /></label>
+              <label>Interface sounds
+                <input type="range" min="0" max="1" step=".05" value={audio.volume} onChange={(event) => audio.change(Number(event.target.value))} onPointerUp={() => audio.play('pop')} /></label>
+              <div className="gg-popover-row">
+                <button type="button" onClick={audio.toggle} data-cue="none">{audio.volume ? 'Mute interface' : 'Unmute interface'}</button>
+                <button type="button" onClick={audio.speak} data-cue="none">{audio.caption ? 'Stop welcome' : 'Hear welcome'}</button>
+              </div>
+              <label className="gg-check">Instant entry
+                <input type="checkbox" checked={mode === 'instant'} onChange={() => onMode(mode === 'instant' ? 'cinematic' : 'instant')} /></label>
+              <button type="button" onClick={() => openApp('settings')}>All settings</button>
+            </>
+          ) : (
+            <>
+              {alerts.map((alert, index) => <p key={index}>{alert}</p>)}
+              {alerts.length ? <button type="button" onClick={() => setAlerts([])}>Clear notices</button> : <p>No notices.</p>}
             </>
           )}
-          {panel === 'Notification Center' && (
-            <>
-              {alerts.map((a, i) => (
-                <p key={i}>{a}</p>
-              ))}
-              {alerts.length ? (
-                <button onClick={() => setAlerts([])}>Clear notifications</button>
-              ) : (
-                <p>No notifications</p>
-              )}
-            </>
-          )}
-          {panel === 'Apps' &&
-            DEFAULT_APPS.map(({ id, title }) => (
-              <button key={id} onClick={() => openApp(id)}>
-                {title}
-                <small>
-                  {state.activeId === id ? 'Active' : state.windows.some((w) => w.appId === id) ? 'Open' : ''}
-                </small>
-              </button>
-            ))}
         </aside>
       )}
 
-      {company && (
-        <aside className="gg-sticky-note" aria-label="Greeting note">
-          <strong>Hi {company} 👋</strong>
-          <p>Thanks for stepping into my workspace. Press ⌘Space to jump straight to projects or résumé.</p>
-        </aside>
-      )}
-
-      <div inert={spotlightOpen} className="gg-desktop-icons" aria-label="Desktop shortcuts">
-        {DEFAULT_APPS.slice(0, 4).map((app) => {
-          return (
-            <button key={app.id} type="button" className="gg-desktop-icon" onClick={() => openApp(app.id)}>
-              <AppTile app={app} />
-              <span>{app.title}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div inert={spotlightOpen} className="gg-windows" role="region" aria-label="Open application windows">
+      <div className="gg-windows" role="region" aria-label="Open application windows" inert={searching}>
+        {zone && <div className="gg-zone" style={(({ x, y, width, height }) => ({ left: x, top: y, width, height }))(zoneRect(zone, state.viewport))} />}
         {state.windows.map((win) => (
-          <OSWindow
-            key={win.id}
-            win={win}
-            mode={mode}
-            onMode={onMode}
-            visible={visible}
-            paused={Boolean(spotlightOpen || panel)}
-            active={win.id === state.activeId}
-            dispatch={dispatch}
-            onOpenApp={openApp}
-            onSetGlass={setGlassOpacity}
-            onToggleSnow={canAnimate ? () => setSnowEnabled((v) => !v) : undefined}
-            onExitToRoom={onExitToRoom}
-            glassOpacity={glassOpacity}
-            wallpaper={wallpaper}
-            onChangeWallpaper={setWallpaper}
-            snowEnabled={snowEnabled}
-            onActivity={gameEvent}
-          />
+          <OSWindow key={win.id} win={win} viewport={state.viewport} active={win.id === state.activeId} visible={visible} moving={moving}
+            tile={tiles[win.id]} overview={overview} about={abouts[win.appId]} dispatch={dispatch} onZone={setZone}>
+            {content(win)}
+          </OSWindow>
         ))}
       </div>
+      {overview && <Overview windows={state.windows} tiles={tiles} onClose={(id) => dispatch({ type: 'close', id })}
+        onPick={(id) => { setOverview(false); if (id) dispatch({ type: 'focus', id }); }} />}
 
-      <nav inert={spotlightOpen} className="gg-dock" aria-label="Application dock">
-        {DEFAULT_APPS.map((app) => {
-          const isOpen = state.windows.some((w) => w.appId === app.id);
-          return (
-            <button
-              key={app.id}
-              type="button"
-              className="gg-dock-item"
-              data-open={isOpen}
-              onClick={() => openApp(app.id)}
-              aria-label={`Open ${app.title}`}
-              title={app.title}
-            >
-              <AppTile app={app} />
-              <i className="gg-dock-dot" aria-hidden="true" />
-            </button>
-          );
-        })}
-      </nav>
+      <Dock ref={dock} windows={state.windows} activeId={covered ? null : state.activeId} moving={moving && !compact} inert={searching} onOpen={openApp} />
 
-      <Spotlight
-        open={spotlightOpen}
-        onClose={() => setSpotlightOpen(false)}
-        onSelect={(item) => openApp(item.appId, item.args)}
-        data={spotlightData}
-      />
+      <Spotlight open={searching} onClose={() => setSearching(false)} onSelect={(item) => openApp(item.appId, item.args)} data={searchData} />
     </div>
+    {game && <Suspense fallback={null}><GameShell key={game} id={game} volume={audio.volume} calm={calm} onLeave={() => setGame(null)} /></Suspense>}
+    </>
   );
 }

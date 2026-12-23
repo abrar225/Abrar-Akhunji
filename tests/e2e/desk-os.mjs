@@ -73,37 +73,39 @@ try {
         await page.waitForFunction(() => document.querySelector('.studio-scene video')?.currentTime >= 0.7);
         await page.waitForFunction(() => document.querySelector('.studio-take')?.width === 1152);
         await snap('camera');
-        await phase('zoom');
+        // The zoom lasts half a second, so look for it on every frame.
+        await page.waitForFunction(() => document.querySelector('[data-phase=zoom], [data-phase=desktop]'));
       }
       await phase('desktop');
       assert.deepEqual(await page.locator('.gg-os').boundingBox(), { x: 0, y: 0, width, height: 863 });
       await snap('desktop');
       console.log(width, 'desktop ready');
       for (const app of [
-        'Safari',
-        'Photos',
-        'Music',
-        'Terminal',
-        'Notes',
-        'Preview',
-        'Arcade',
-        'System Settings',
-        'Mail',
-        'Finder',
+        'Ferry',
+        'Viewfinder',
+        'Pier Radio',
+        'Engine Room',
+        'Fog Notes',
+        'Passport',
+        'Boardwalk',
+        'Helm',
+        'Gull Post',
+        'Shipyard',
       ]) {
         await click('Open ' + app);
         await page.locator('.gg-window[data-active=true][aria-label="' + app + '"]').waitFor();
-        if (['Music', 'Safari', 'Arcade', 'Mail'].includes(app)) await snap(app);
+        if (['Pier Radio', 'Ferry', 'Boardwalk', 'Gull Post'].includes(app)) await snap(app);
       }
-      await click('Open Mail');
-      await page.getByLabel('Subject', { exact: true }).fill('Hello & hi');
-      await page.getByLabel('Message', { exact: true }).fill('Golden Gate');
+      await click('Open Gull Post');
+      await page.getByLabel('Message', { exact: true }).fill('Hello & hi');
       assert.match(
         await page.getByRole('link', { name: 'Open email app' }).getAttribute('href'),
         /Hello%20%26%20hi/,
       );
-      await click('Minimize Mail');
-      await click('Open Mail');
+      await page.getByLabel('Message', { exact: true }).fill('Golden Gate');
+      await click('Minimize Gull Post');
+      await page.locator('.gg-window[aria-label="Gull Post"]').waitFor({ state: 'hidden' });
+      await click('Open Gull Post');
       await click('Back to room');
       if (mode === 'Cinematic' && engine === 'chromium') {
         await phase('returning');
@@ -113,16 +115,16 @@ try {
       await click('Open Golden Gate');
       await phase('desktop');
       assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), 'Golden Gate');
-      await click('Spotlight');
-      const search = page.getByRole('textbox', { name: 'Search or Ask' });
+      await click('Search');
+      const search = page.getByRole('textbox', { name: 'Search apps, projects and articles' });
       await search.fill('PacketLark');
       await search.press('Enter');
       await page.locator('.gg-window[data-active=true] h2').filter({ hasText: 'PacketLark' }).waitFor();
-      await click('Control Center');
+      await click('Controls');
       await page.getByLabel('Instant entry').check();
       await click('Dismiss');
-      await click('Notification Center');
-      await click('Clear notifications');
+      await click('Notices');
+      await click('Clear notices');
       await click('Dismiss');
       await click('Portfolio');
       await mac.waitFor();

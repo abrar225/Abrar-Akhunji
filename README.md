@@ -90,5 +90,4 @@ See [DEPLOY.md](DEPLOY.md). The short version: `npm run deploy:hostinger`, then 
 
 - `dist/` and `src/generated/` are build artifacts and ignored.
 - No secrets are required. If an old `.env` with `FREELLM_*` keys remains, rotate those keys and delete it; the AI proxy was removed.
-- `AGENTS.md` is agent instructions, not application code.
 - Reference clones and analysis output directories are local-only and ignored.

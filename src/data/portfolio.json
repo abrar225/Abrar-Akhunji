@@ -220,6 +220,91 @@
       "media": null
     },
     {
+      "id": "get-vanished",
+      "slug": "get-vanished",
+      "title": "Get Vanished",
+      "category": "BROWSER EXTENSION",
+      "year": "2026",
+      "status": "released",
+      "featured": false,
+      "summary": "Leave a Google Meet call with a hand gesture.",
+      "description": "A free, open-source Chrome extension that makes you vanish from your own Google Meet camera. Make one of 24 hand gestures and an effect plays, leaving an empty room. A live demo runs in the browser.",
+      "problem": "Leaving a video call is usually just a click. Making it a show means following your hands, face and outline, drawing the effect and rebuilding the room behind you on live video, without sending the camera anywhere.",
+      "contribution": "I created and published Get Vanished, working with Claude as an AI coding partner on the camera hook, gesture engine, 24 WebGL effects, website and live demo.",
+      "tech": [
+        "JavaScript",
+        "WebGL 2",
+        "MediaPipe",
+        "WebAssembly"
+      ],
+      "image": "/assets/build-room/products/get-vanished.webp",
+      "imageAlt": "Get Vanished website with the headline Leave the call like a legend beside a cartoon person opening a glowing portal",
+      "github": "https://github.com/abrar225/Get-vanished",
+      "demo": "https://get-vanished.firehox.com/",
+      "architecture": "Camera hook -> On-device tracking -> Gesture engine -> WebGL effect over the empty room -> Google Meet",
+      "layers": [
+        {
+          "title": "Camera hook",
+          "detail": "Hands Google Meet a processed copy of your camera, with the effects drawn in, instead of the plain one."
+        },
+        {
+          "title": "On-device tracking",
+          "detail": "MediaPipe finds your hands, face and outline with models that ship inside the extension."
+        },
+        {
+          "title": "Gesture engine",
+          "detail": "Poses count only when held until a ring fills. Moves such as a snap, a wave or a drawn circle fire at once."
+        },
+        {
+          "title": "Effect engine",
+          "detail": "WebGL 2 shaders play the effect and reveal a picture of your empty room, captured beforehand."
+        }
+      ],
+      "decisions": [
+        {
+          "title": "Keep video on the computer",
+          "detail": "There is no server, account or analytics. The tracking library stays on version 0.10.35 because later releases send usage logs."
+        },
+        {
+          "title": "Make accidents unlikely",
+          "detail": "Holding a pose, choosing one of three segments and a shortcut that turns gestures off keep normal hand movement from setting off an effect."
+        }
+      ],
+      "limitations": [
+        "Needs Chrome 116 or newer, or another Chromium browser, on a computer. It does not run on phones, Firefox or Safari.",
+        "It is installed by hand in Developer mode, is not on the Chrome Web Store and does not update itself.",
+        "The room behind you is a still picture while you are gone, so anything moving there freezes."
+      ],
+      "evidence": [
+        {
+          "label": "Live demo",
+          "url": "https://get-vanished.firehox.com/demo.html",
+          "detail": "Try the effects with your own camera, in your browser."
+        },
+        {
+          "label": "Source and guide",
+          "url": "https://github.com/abrar225/Get-vanished",
+          "detail": "The extension, website, install steps and all 24 gestures."
+        },
+        {
+          "label": "Gesture tests",
+          "url": "https://github.com/abrar225/Get-vanished/blob/main/tests/gestures.test.js",
+          "detail": "46 tests of the gesture rules."
+        },
+        {
+          "label": "Privacy policy",
+          "url": "https://github.com/abrar225/Get-vanished/blob/main/PRIVACY.md",
+          "detail": "What the extension reads and what it never sends."
+        }
+      ],
+      "features": [
+        "24 effects in three segments",
+        "A live demo in the browser",
+        "Video stays on your computer"
+      ],
+      "media": null
+    },
+    {
       "id": "knackhound",
       "slug": "knackhound",
       "title": "KnackHound",
@@ -401,7 +486,7 @@
       "embeddable": false,
       "id": "gourmetgo",
       "slug": "gourmetgo",
-      "summary": "A complete, online multi-portal food ordering and delivery ecosystem with four dedicated modules: Customer, Vendor, Rider, and Admin..",
+      "summary": "A complete, online multi-portal food ordering and delivery ecosystem with four dedicated modules: Customer, Vendor, Rider, and Admin.",
       "problem": "Connect customers, vendors, riders and administrators in one ordering workflow.",
       "contribution": "Designed and implemented the application described in this project, including its core workflow and supporting interface.",
       "status": "archived",
@@ -543,7 +628,7 @@
       "demo": null,
       "id": "real-vs-ai",
       "slug": "real-vs-ai",
-      "summary": "A deep-learning powered system that identifies whether an image is AI-generated or real using advanced image forensics and transformer-based feature extraction..",
+      "summary": "A deep-learning powered system that identifies whether an image is AI-generated or real using advanced image forensics and transformer-based feature extraction.",
       "problem": "Explore whether visual artifacts help distinguish generated and real images.",
       "contribution": "Designed and implemented the application described in this project, including its core workflow and supporting interface.",
       "status": "archived",
@@ -612,7 +697,7 @@
       "embeddable": true,
       "id": "cattle-breed",
       "slug": "cattle-breed",
-      "summary": "An ensemble-based AI tool capable of classifying 41 Indian cattle breeds using Vision Transformers and image preprocessing techniques..",
+      "summary": "An ensemble-based AI tool capable of classifying 41 Indian cattle breeds using Vision Transformers and image preprocessing techniques.",
       "problem": "Explore image classification across 41 Indian cattle breeds.",
       "contribution": "Designed and implemented the application described in this project, including its core workflow and supporting interface.",
       "status": "archived",
@@ -681,7 +766,7 @@
       "demo": null,
       "id": "brain-tumor",
       "slug": "brain-tumor",
-      "summary": "A Computer Vision model trained on MRI scan data to detect tumor presence using classical image processing and ML techniques..",
+      "summary": "A Computer Vision model trained on MRI scan data to detect tumor presence using classical image processing and ML techniques.",
       "problem": "Study image-processing approaches to MRI tumor classification.",
       "contribution": "Designed and implemented the application described in this project, including its core workflow and supporting interface.",
       "status": "archived",
@@ -749,7 +834,7 @@
       "demo": null,
       "id": "kids-space",
       "slug": "kids-space",
-      "summary": "An interactive educational Android app designed for kids, focused on simple UI/UX and modular Java development..",
+      "summary": "An interactive educational Android app designed for kids, focused on simple UI/UX and modular Java development.",
       "problem": "Create a straightforward educational experience for Android.",
       "contribution": "Designed and implemented the application described in this project, including its core workflow and supporting interface.",
       "status": "archived",
@@ -838,7 +923,7 @@
   "skills": [
     {
       "t": "AI & Data Science",
-      "d": "NumPy, Pandas, OpenCV, model training and evaluation",
+      "d": "PyTorch, TensorFlow, OpenCV, NumPy, Pandas, model training and evaluation",
       "icon": "cpu"
     },
     {
@@ -848,7 +933,7 @@
     },
     {
       "t": "Web Frameworks",
-      "d": "Django, Flask, React",
+      "d": "Django, Next.js, React, Flask",
       "icon": "layers"
     },
     {
@@ -865,6 +950,11 @@
       "t": "Others",
       "d": "VS Code, Android Studio, Docker",
       "icon": "monitor"
+    },
+    {
+      "t": "Used in private work",
+      "d": "FastAPI, PostgreSQL",
+      "icon": "layers"
     }
   ],
   "certifications": [

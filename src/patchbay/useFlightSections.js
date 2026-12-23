@@ -3,27 +3,25 @@ import { flightSections } from './flightContent';
 
 export function useFlightSections(page, motion) {
   const [active, setActive] = useState(flightSections[0][0]);
-  const [hidden, setHidden] = useState(false);
+  const [hidden, setHidden] = useState(true);
 
   useEffect(() => {
     const root = page.current;
-    const landing = root.querySelector('#landing');
     const footer = document.getElementById('playground');
     const takeoff = root.querySelector('#take-off');
     const dock = root.querySelector('.flight-dock');
     const sections = flightSections.map(([id]) => root.querySelector(`#${id}`));
 
     function updateDock() {
-      const landingTop = landing.getBoundingClientRect().top;
       const footerTop = footer?.getBoundingClientRect().top ?? Infinity;
-      setHidden(landingTop <= innerHeight * .6 || footerTop < innerHeight);
+      setHidden(sections[0].getBoundingClientRect().top > innerHeight * .7 || footerTop < innerHeight);
     }
 
     let trackSections;
-    let trackLanding;
+    let trackStart;
     function observeDock() {
       trackSections?.disconnect();
-      trackLanding?.disconnect();
+      trackStart?.disconnect();
       const height = window.innerHeight;
       const inReadingBand = new Set();
       // Percentage root margins are relative to the width, even on the vertical axis.
@@ -38,8 +36,8 @@ export function useFlightSections(page, motion) {
       }, { rootMargin: `${-height * .29}px 0px ${-height * .69}px 0px` });
       trackSections.observe(takeoff);
       sections.forEach(section => trackSections.observe(section));
-      trackLanding = new IntersectionObserver(updateDock, { rootMargin: `0px 0px ${-height * .4}px 0px` });
-      trackLanding.observe(landing);
+      trackStart = new IntersectionObserver(updateDock, { rootMargin: `0px 0px ${-height * .3}px 0px` });
+      trackStart.observe(sections[0]);
       updateDock();
     }
     const trackFooter = new IntersectionObserver(updateDock);
@@ -58,33 +56,14 @@ export function useFlightSections(page, motion) {
     }
     root.addEventListener('focusin', revealFocus);
 
-    let trackEffects;
-    const effects = root.querySelectorAll('.flight-hero, .flight-ticket, .flight-pass, .flight-map, .flight-landing');
-    if (motion) {
-      trackEffects = new IntersectionObserver(entries => {
-        for (const { target, isIntersecting } of entries) {
-          target.toggleAttribute('data-flight-visible', isIntersecting);
-          if (isIntersecting) target.setAttribute('data-flight-seen', '');
-        }
-      }, { threshold: .06 });
-      effects.forEach(effect => trackEffects.observe(effect));
-    }
-
-    const trackVisibility = () => root.toggleAttribute('data-flight-hidden', document.hidden);
-    document.addEventListener('visibilitychange', trackVisibility);
-    trackVisibility();
-
     return () => {
       trackSections.disconnect();
-      trackLanding.disconnect();
+      trackStart.disconnect();
       trackFooter.disconnect();
-      trackEffects?.disconnect();
       window.removeEventListener('resize', observeDock);
       root.removeEventListener('focusin', revealFocus);
-      document.removeEventListener('visibilitychange', trackVisibility);
-      for (const effect of effects) effect.removeAttribute('data-flight-visible');
     };
-  }, [motion, page]);
+  }, [page]);
 
   function navigate(event, id) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;

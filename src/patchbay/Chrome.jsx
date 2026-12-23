@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import { EMAIL, RESUME } from '../lib/projects';
-import VersionSwitcher from '../components/site/VersionSwitcher';
-import { brandIcon, siteDirectory } from './chromeContent';
+import versions from '../../versions/manifest.json';
+import { brandIcon, primaryLinks, siteDirectory, versionLinks } from './chromeContent';
 import HomeFooter from './HomeFooter';
 import './navigation.css';
 
@@ -54,8 +54,10 @@ export function PatchHeader() {
     <header className="patch-header">
       <div className="patch-header-inner">
         <Link to="/" className="patch-brand" aria-label="Abrar Akhunji, home"><Mark /></Link>
+        <nav className="patch-primary" aria-label="Primary">
+          {primaryLinks.map(([name, url]) => <NavLink to={url} key={url}>{name}</NavLink>)}
+        </nav>
         <div className="patch-header-actions patch-nav-controls">
-          <VersionSwitcher />
           <button type="button" className="patch-menu-button" ref={trigger} aria-label="Open menu" aria-haspopup="dialog" aria-controls="patch-menu" aria-expanded={expanded} onClick={() => {
             trigger.current.focus({ preventScroll: true });
             pressedOutside.current = false;
@@ -104,6 +106,12 @@ export function PatchHeader() {
                 <a href="https://github.com/abrar225">GitHub <ArrowUpRight size={16} aria-hidden="true" /></a>
                 <a href="https://www.linkedin.com/in/abrar-akhunji/">LinkedIn <ArrowUpRight size={16} aria-hidden="true" /></a>
                 <a className="patch-drawer-email" href={`mailto:${EMAIL}`}>{EMAIL} <ArrowUpRight size={16} aria-hidden="true" /></a>
+              </nav>
+              <nav className="patch-drawer-versions" aria-label="Portfolio versions">
+                <p>Site versions</p>
+                <ul>{versionLinks(versions).map(({ label, url, current }) => <li key={url}>
+                  <a href={url} aria-current={current ? 'true' : undefined}>{label}</a>
+                </li>)}</ul>
               </nav>
             </div>
           </div>

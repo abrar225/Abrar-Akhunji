@@ -35,7 +35,7 @@ const objects = [
     rect: [57.7, 24.8, 10.8, 13.7],
     app: 'music',
     args: { library: 0 },
-    label: 'Play Strick9 in Music',
+    label: 'Play Strick9',
   },
   {
     id: 'camera',
@@ -66,7 +66,7 @@ const objects = [
   {
     id: 'keys',
     title: 'Keyboard',
-    hint: 'Open Terminal',
+    hint: 'Open the terminal',
     icon: Keyboard,
     rect: [43.2, 63.2, 13.1, 3.3],
     app: 'terminal',
@@ -84,7 +84,7 @@ const objects = [
   {
     id: 'cup',
     title: 'Coffee break',
-    hint: 'Play in Arcade',
+    hint: 'Play a game',
     icon: Coffee,
     rect: [68.6, 60.4, 5.1, 5.5],
     app: 'games',

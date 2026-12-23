@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const data = JSON.parse(fs.readFileSync(new URL('../../src/data/portfolio.json', import.meta.url)));
 const root = new URL('../../public/', import.meta.url);
-test('eleven projects expose unique stable case-study slugs and complete evidence', () => {
- assert.equal(data.projects.length,11); assert.equal(new Set(data.projects.map(p=>p.slug)).size,11);
+test('twelve projects expose unique stable case-study slugs and complete evidence', () => {
+ assert.equal(data.projects.length,12); assert.equal(new Set(data.projects.map(p=>p.slug)).size,12);
  assert.deepEqual(data.projects.filter(p=>p.featured).map(p=>p.slug),['fixo-flow','packetlark','framecast-studio']);
  for (const p of data.projects) { assert.match(p.slug,/^[a-z0-9-]+$/); for (const key of ['summary','problem','contribution','status','imageAlt']) assert.ok(p[key],`${p.slug}: ${key}`); for(const key of ['layers','decisions','evidence','limitations']) assert.ok(p[key].length>0,`${p.slug}: ${key}`); assert.ok(fs.existsSync(new URL(p.image.slice(1),root)),p.image); for(const e of p.evidence) if(e.url) assert.match(e.url,/^https:\/\//); }
 });

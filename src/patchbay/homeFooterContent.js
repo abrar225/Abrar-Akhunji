@@ -1,4 +1,4 @@
-import { siteDirectory } from './chromeContent.js';
+import { siteDirectory, versionLinks } from './chromeContent.js';
 import { cloudPath, skyName } from './skyContent.js';
 
 export const footerTitle = 'Let’s make something useful.';
@@ -6,7 +6,7 @@ export const footerAvailability = 'Open to engineering roles & collaborations';
 export const footerName = skyName;
 export const footerNameParts = skyName.split(' ');
 
-export function footerGroups(resume) {
+export function footerGroups(resume, versions) {
   return [
     {
       heading: 'Explore',
@@ -16,6 +16,10 @@ export function footerGroups(resume) {
     {
       heading: 'Elsewhere',
       links: [['GitHub', 'https://github.com/abrar225'], ['LinkedIn', 'https://www.linkedin.com/in/abrar-akhunji/'], ['Résumé', resume]],
+    },
+    {
+      heading: 'Versions',
+      links: versionLinks(versions).filter(({ current }) => !current).map(({ label, url }) => [label, url]),
     },
     {
       heading: 'Legal',

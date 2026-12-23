@@ -1,14 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Cpu, Folder, Radio, Search, Sparkles } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { searchSpotlight } from '../WindowManager';
-
-const ICONS = {
-  app: Sparkles,
-  project: Folder,
-  cert: Award,
-  skill: Cpu,
-  post: Radio,
-};
+import OSIcon from '../OSIcon';
 
 function SpotlightDialog({ onClose, onSelect, data }) {
   const [query, setQuery] = useState('');
@@ -53,7 +46,8 @@ function SpotlightDialog({ onClose, onSelect, data }) {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="gg-spotlight" role="dialog" aria-modal="true" aria-label="Search or Ask">
+      <div className="gg-spotlight" role="dialog" aria-modal="true" aria-label="Search">
+        <span className="gg-sweep" aria-hidden="true" />
         <div className="gg-spotlight-input">
           <Search size={18} aria-hidden="true" />
           <input
@@ -65,17 +59,16 @@ function SpotlightDialog({ onClose, onSelect, data }) {
               setActiveIndex(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Search apps, projects and writing…"
-            aria-label="Search or Ask"
+            placeholder="Projects, articles, skills…"
+            aria-label="Search apps, projects and articles"
           />
           <kbd>Esc</kbd>
         </div>
         <ul className="gg-spotlight-list" role="listbox">
           {results.length === 0 ? (
-            <li className="gg-spotlight-empty">No matching apps, builds, or notes.</li>
+            <li className="gg-spotlight-empty">Nothing found. Try a project name or a skill.</li>
           ) : (
             results.map((item, i) => {
-              const Icon = ICONS[item.type] || Sparkles;
               return (
                 <li key={item.id}>
                   <button
@@ -89,7 +82,7 @@ function SpotlightDialog({ onClose, onSelect, data }) {
                       onClose();
                     }}
                   >
-                    <Icon size={15} aria-hidden="true" />
+                    <OSIcon app={item.appId} />
                     <div>
                       <strong>{item.title}</strong>
                       <span>{item.subtitle}</span>

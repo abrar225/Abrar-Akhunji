@@ -146,6 +146,8 @@ _reference-repos/
 
 # Claude workspace configuration
 .claude/
+CLAUDE.md
+AGENTS.md
 
 # X Autoposting session state
 x-autoposting/.auth/

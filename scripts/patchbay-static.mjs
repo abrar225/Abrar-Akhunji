@@ -1,5 +1,5 @@
 import versions from '../versions/manifest.json' with { type: 'json' };
-import { brandIcon, EMAIL as email, RESUME as resume, siteDirectory } from '../src/patchbay/chromeContent.js';
+import { brandIcon, EMAIL as email, primaryLinks, RESUME as resume, siteDirectory } from '../src/patchbay/chromeContent.js';
 import { footerAvailability, footerGroups, footerName, footerNameParts, footerScene, footerTitle } from '../src/patchbay/homeFooterContent.js';
 import { clockSky, readSkyPreferences, skyLabels, skyModes, skySeasons } from '../src/patchbay/skyWeather.js';
 
@@ -10,8 +10,7 @@ const activeSection = {
 };
 const elsewhere = `<a href="${resume}">Résumé</a><a href="https://github.com/abrar225">GitHub</a><a href="https://www.linkedin.com/in/abrar-akhunji/">LinkedIn</a>`;
 const mark = `<img class="patch-mark" src="${brandIcon}" alt="" width="28" height="28">`;
-const switcher = `<details class="version-switcher" name="portfolio-header"><summary>Versions <b aria-hidden="true">v${versions.find(entry => entry.current).version}</b></summary><ul aria-label="Portfolio versions">${[...versions].reverse().map(({ version, current, slug, name, date }) =>
-  `<li><a href="${current ? '/' : `/versions/${slug}/`}"${current ? ' aria-current="true"' : ''}><span>v${version} · ${name}</span><small>${date.slice(0, 4)} · ${current ? 'Current' : 'Archived'}</small></a></li>`).join('')}</ul></details>`;
+const primary = `<nav class="patch-primary" aria-label="Primary">${primaryLinks.map(([name, href]) => `<a href="${href}">${name}</a>`).join('')}</nav>`;
 
 function landscapeImage({ src, width, height }, className = '') {
   return `<img${className ? ` class="${className}"` : ''} src="${src}" width="${width}" height="${height}" alt="" loading="lazy" decoding="async">`;
@@ -25,7 +24,7 @@ const footer = `<footer class="patch-footer patch-home-footer" id="playground">
       <div class="footer-contact-actions"><a class="footer-contact-cta" href="/contact/">Contact Abrar <span aria-hidden="true">↗</span></a>
         <a class="footer-email" href="mailto:${email}">${email}</a></div>
     </div>
-    ${footerGroups(resume).map(({ heading, links }) => `<nav class="footer-link-group" aria-label="${heading}">
+    ${footerGroups(resume, versions).map(({ heading, links }) => `<nav class="footer-link-group" aria-label="${heading}">
       <h3>${heading}</h3><ul>${links.map(([label, href]) => `<li><a${href === '/hire/' ? ' id="services"' : ''} href="${href}">${label}</a></li>`).join('')}</ul>
     </nav>`).join('')}
   </div>
@@ -89,8 +88,8 @@ export function staticRoot(content, kind = 'page') {
   return `<div id="root"><div class="patch-shell patch-static patch-static-${kind}" data-portfolio-version="v5" data-sky-scene="sunlight" data-sky-mode="auto" data-sky-season="spring" data-sky-motion="off">
     ${bootSky}
     <a class="patch-skip" href="#route-content">Skip to content</a>
-    <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">${mark}</a>
-      <div class="patch-header-actions patch-nav-controls">${switcher}<details class="patch-static-menu" name="portfolio-header"><summary>Menu</summary><nav aria-label="Site directory"><a href="/"${kind === 'home' ? ' aria-current="page"' : ''}>Home</a>${dir}${elsewhere}<a href="mailto:${email}">${email}</a></nav></details></div></div></header>
+    <header class="patch-header"><div class="patch-header-inner"><a class="patch-brand" href="/" aria-label="Abrar Akhunji, home">${mark}</a>${primary}
+      <div class="patch-header-actions patch-nav-controls"><details class="patch-static-menu" name="portfolio-header"><summary>Menu</summary><nav aria-label="Site directory"><a href="/"${kind === 'home' ? ' aria-current="page"' : ''}>Home</a>${dir}${elsewhere}<a href="mailto:${email}">${email}</a></nav></details></div></div></header>
     <div id="route-content" class="patch-static-body" tabindex="-1">${content}</div>
     ${kind === 'article' || kind === 'writing' ? syncBlogSky : ''}
     ${kind === 'about' || kind === 'hire' || kind === 'contact' ? syncInteriorSky : ''}

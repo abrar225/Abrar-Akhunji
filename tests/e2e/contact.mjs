@@ -1,126 +1,118 @@
-import { contactTopics } from '../../src/patchbay/contactContent.js';
+import services from '../../src/data/services.json' with { type: 'json' };
+import { contactTopics, letterCopy } from '../../src/patchbay/contactContent.js';
 
-const selectors = {
-  route: '.patch-route .crew-main',
-  complete: '.crew-main [data-state="done"]',
-  working: '.crew-main[data-crew-mode="following"]',
-};
+const letter = { message: 'We are building a crop-health app and need help.\nCan we talk?', name: 'Riya Shah', email: 'riya@example.com' };
 
-function contactContext(browser, settings = {}) {
-  return browser.newContext({ viewport: { width: 1097, height: 864 }, ...settings });
-}
-
-export async function checkContact(browser, base, check) {
-  const url = `${base}/contact/`;
-  const context = await contactContext(browser);
+async function open(browser, url, { reply, ...settings } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...settings });
   await context.addInitScript(() => localStorage.setItem('patchbay-sky', JSON.stringify({ mode: 'sunlight' })));
   const page = await context.newPage();
   const errors = [];
+  const posts = [];
   page.on('pageerror', error => errors.push(error.message));
-  const controls = page.getByRole('group', { name: 'Crew controls' });
-  const skip = controls.getByRole('button', { name: 'Skip', exact: true });
-  const rebuild = controls.getByRole('button', { name: 'Rebuild' });
-  // The previous run's 23 blocks remain visible until the first clearing frame.
-  const complete = () => page.waitForFunction(selector =>
-    document.querySelector('.crew-main[data-crew-mode="done"]') && document.querySelectorAll(selector).length === 23,
-    selectors.complete, { timeout: 20_000 });
-  try {
-    await page.goto(url);
-    await page.locator(selectors.working).waitFor();
-    const start = Date.now();
-    await page.locator('.crew-email[data-state="done"]').waitFor({ timeout: 3000 });
-    check('Contact email builds within three seconds and exposes the plain mailto',
-      (Date.now() - start) < 3000 && (await page.locator('.crew-email a').getAttribute('href')).startsWith('mailto:'));
-    await complete();
-    check('the first Crew build completes all 23 blocks', await page.locator(selectors.complete).count() === 23);
+  if (reply) await page.route('**/api/contact.php', route => {
+    posts.push(new URLSearchParams(route.request().postData()));
+    return route.fulfill(reply(posts.length));
+  });
+  await page.goto(url);
+  return { context, page, errors, posts };
+}
 
-    await rebuild.click();
-    await page.locator('.crew-main[data-crew-mode="rebuilding"]').waitFor();
-    check('Rebuild preserves focus', await rebuild.evaluate(button => button === document.activeElement));
-    await skip.click();
-    await page.waitForFunction(selector => document.querySelectorAll(selector).length === 23, selectors.complete, { timeout: 1000 });
-    check('Skip reveals all the blocks in under one second', await skip.count() === 0);
+async function write(page, fields = letter) {
+  for (const [name, value] of Object.entries(fields)) await page.locator(`#letter-${name}`).fill(value);
+}
+const send = page => page.getByRole('button', { name: letterCopy.send }).click();
+const visible = locator => locator.evaluate(element => {
+  const box = element.getBoundingClientRect();
+  return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+});
 
-    await rebuild.click();
-    await page.locator('.crew-main[data-crew-mode="rebuilding"]').waitFor();
-    await complete();
-    check('a full Rebuild returns all 23 blocks to done', await page.locator(selectors.complete).count() === 23);
+async function checkSending(browser, base, check) {
+  const { context, page, errors, posts } = await open(browser, `${base}/contact/?topic=project-sprint`, {
+    reply: () => ({ json: { ok: true, result: 'sent', fields: [] } }),
+  });
+  check('the Hire topic arrives chosen', await page.getByRole('radio', { name: 'Project sprint' }).isChecked());
+  await send(page);
+  check('an empty letter names what is missing and sends nothing', posts.length === 0
+    && await page.locator('.post-error').count() === 3 && await page.evaluate(() => document.activeElement.id === 'letter-message'));
+  await write(page);
+  check('fixing a field clears its error', await page.locator('.post-error').count() === 0);
+  const pad = page.locator('.post-signature canvas');
+  await pad.scrollIntoViewIfNeeded();
+  const box = await pad.boundingBox();
+  await page.mouse.move(box.x + 40, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 200, box.y + 30, { steps: 12 });
+  await page.mouse.up();
+  await send(page);
+  await page.locator('.post-flight:not([hidden])').waitFor();
+  check('the letter folds up while the email address stays in view', await visible(page.locator('.post-email a')));
+  const heading = page.getByRole('heading', { name: letterCopy.sentTitle });
+  await heading.waitFor({ timeout: 15_000 });
+  await page.waitForTimeout(100);
+  check('the letter carries the words, topic and signature', posts.length === 1 && posts[0].get('message').replaceAll('\r\n', '\n') === letter.message
+    && posts[0].get('topic') === 'project-sprint' && posts[0].get('website') === '' && posts[0].get('signature').startsWith('data:image/png;base64,'));
+  check('the confirmation is on screen and takes focus', await visible(heading) && await heading.evaluate(item => item === document.activeElement));
+  await page.getByRole('button', { name: 'Write another' }).click();
+  await page.waitForFunction(() => document.activeElement.id === 'letter-message');
+  check('another letter starts blank', await page.locator('#letter-message').inputValue() === '');
+  check('sending runs without errors', errors.length === 0, errors.join(' | '));
+  await context.close();
+}
 
-    await rebuild.click();
-    await page.locator(selectors.working).waitFor();
-    await page.mouse.move(360, 385);
-    await page.mouse.wheel(0, 170);
-    await page.mouse.wheel(0, 170);
-    await page.locator('.crew-main[data-crew-mode="manual"]').waitFor();
-    check('deliberate wheel input hands over while offscreen blocks wait',
-      await page.locator('#elsewhere [data-state="empty"]').count() > 0);
-    await page.keyboard.press('Tab');
-    await complete();
-    check('Tab completes the in-progress build', await page.locator(selectors.complete).count() === 23);
+async function checkFailure(browser, base, check) {
+  // No PHP runs behind the preview, so this is what a visitor sees when delivery is down.
+  const { context, page } = await open(browser, `${base}/contact/`);
+  await page.getByRole('radio', { name: 'Technical advisory' }).check();
+  await write(page);
+  await send(page);
+  const fallback = page.getByRole('link', { name: 'Open my mail app' });
+  await fallback.waitFor({ timeout: 15_000 });
+  const link = new URL(await fallback.getAttribute('href'));
+  check('a failed letter unfolds with its words kept and offers the mail app', await page.locator('#letter-message').inputValue() === letter.message
+    && await page.locator('.post-paper').isVisible() && link.pathname === services.email
+    && link.searchParams.get('subject') === contactTopics[2].subject && link.searchParams.get('body').includes('crop-health app'));
+  await context.close();
 
-    await page.goto(`${url}?crew-test=pause`);
-    await page.locator(selectors.route).waitFor();
-    await rebuild.click();
-    await page.locator('.crew-main[data-crew-mode="rebuilding"]').waitFor();
-    await controls.getByRole('button', { name: 'Pause motion' }).click();
-    await page.locator('.patch-shell[data-sky-motion="off"]').waitFor();
-    check('Pause reveals the still page and leaves only the local Resume button',
-      await page.locator('.crew-main [data-state]').count() === 0 && await controls.getByRole('button').count() === 1);
-    await controls.getByRole('button', { name: 'Resume motion' }).click();
-    check('Resume enables ambient motion without replaying the build', await page.locator(selectors.working).count() === 0);
+  const busy = await open(browser, `${base}/contact/`, { reducedMotion: 'reduce', reply: count => count === 1
+    ? { status: 429, json: { ok: false, result: 'busy', fields: [] } } : { status: 422, json: { ok: false, result: 'incomplete', fields: ['email'] } } });
+  await write(busy.page);
+  await send(busy.page);
+  await busy.page.getByRole('alert').filter({ hasText: 'Too many letters' }).waitFor();
+  await send(busy.page);
+  await busy.page.locator('#letter-email-error').waitFor();
+  check('the server’s own refusals are explained in place', await busy.page.locator('#letter-email').getAttribute('aria-invalid') === 'true'
+    && await busy.page.locator('.post-flight').isHidden());
+  await busy.context.close();
+}
 
-    const brief = page.locator('#brief');
-    const first = brief.getByRole('radio', { name: /^Full-time role/ });
-    await first.focus();
-    await first.press('ArrowRight');
-    const sprint = contactTopics[1];
-    const mail = brief.getByRole('link', { name: 'Open in my mail app' });
-    const params = new URLSearchParams((await mail.getAttribute('href')).split('?')[1]);
-    check('arrow keys select a topic and the mail app receives its full draft',
-      await brief.getByRole('radio', { name: /^Project sprint/ }).getAttribute('aria-checked') === 'true'
-      && params.get('subject') === sprint.subject && params.get('body').replaceAll('\r\n', '\n') === sprint.body);
+async function checkLayout(browser, base, check) {
+  const url = `${base}/contact/`;
+  const { context, page } = await open(browser, `${url}?topic=unrecognized`, { reducedMotion: 'reduce', timezoneId: 'Asia/Kathmandu' });
+  check('unknown topics are ignored and the visitor’s time gap is shown', await page.getByRole('radio', { checked: true }).count() === 0
+    && /15 min ahead/.test(await page.locator('.post-clocks').innerText()));
+  await context.close();
 
-    await page.goto(`${url}?topic=project-sprint`);
-    await page.locator(selectors.route).waitFor();
-    check('the Hire topic query selects Project sprint and opens the finished draft',
-      await page.getByRole('radio', { name: /^Project sprint/ }).getAttribute('aria-checked') === 'true'
-      && await page.locator('.crew-draft-body').textContent() === sprint.body);
-    await rebuild.click();
-    await page.locator('.crew-main[data-crew-mode="rebuilding"]').waitFor();
-    await page.goto(`${base}/hire/`);
-    await page.locator('.patch-route .flight-page').waitFor();
-    await page.goBack();
-    await page.locator(selectors.route).waitFor();
-    await page.waitForFunction(() => !document.querySelector('.crew-cursors[data-active]'));
-    check('leaving mid-build and returning with Back settles with no active crew or page errors',
-      await page.locator('.crew-main[aria-busy="true"]').count() === 0 && errors.length === 0);
-    const markup = await (await page.request.get(url)).text();
-    check('Contact has no reply promise or Hire phone number', !/reply within|business hours|working days|\+91-79-4000-1234/i.test(markup)
-      && !/reply within|business hours|working days|\+91-79-4000-1234/i.test(await page.locator(selectors.route).innerText()));
-  } finally { await context.close(); }
+  for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1440, 900]]) {
+    const view = await open(browser, url, { viewport: { width, height } });
+    check(`Contact fits ${width}×${height}`, await view.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
+      && [...document.querySelectorAll('.post-page :is(button, a, input:not([name=website]), textarea)')].every(item => {
+        const box = item.getBoundingClientRect();
+        return !box.width || (box.left >= 0 && box.right <= innerWidth);
+      })));
+    await view.context.close();
+  }
 
-  const still = await contactContext(browser, { reducedMotion: 'reduce', timezoneId: 'Asia/Kathmandu' });
-  try {
-    const page = await still.newPage();
-    await page.goto(`${url}?topic=unrecognized`);
-    await page.locator(selectors.route).waitFor();
-    check('reduced motion shows the finished page and ignores unknown topics',
-      await page.locator('[data-block]').count() === 23 && await page.locator('[data-block][data-state]').count() === 0
-      && await page.getByRole('group', { name: 'Crew controls' }).count() === 0
-      && await page.getByRole('button', { name: 'Copy draft' }).isDisabled()
-      && /UTC\+5:45 · 15 min ahead/.test(await page.locator('.crew-clock-zone').last().innerText()));
-  } finally { await still.close(); }
+  const plain = await open(browser, `${url}#letter-sent`, { javaScriptEnabled: false });
+  const form = plain.page.locator('.post-letter form');
+  check('without JavaScript the letter is a plain form with its own confirmation', await form.getAttribute('action') === '/api/contact.php'
+    && await form.getAttribute('method') === 'post' && await plain.page.locator('.post-topics input').count() === 4
+    && await plain.page.locator('#letter-sent').isVisible() && await plain.page.locator('#letter-returned').isHidden());
+  const markup = await (await plain.page.request.get(url)).text();
+  check('Contact has no reply promise or Hire phone number', !/reply within|business hours|working days|\+91-79-4000-1234/i.test(markup));
+  await plain.context.close();
+}
 
-  const staticContext = await contactContext(browser, { javaScriptEnabled: false });
-  try {
-    const page = await staticContext.newPage();
-    await page.goto(url);
-    const staticTopics = await page.locator('#brief a.crew-chip-control').evaluateAll(links => links.map(link => link.href));
-    check('Contact’s static page keeps its layout, four draft mailto links and the Ahmedabad time zone',
-      staticTopics.length === 4 && staticTopics.every(link => link.startsWith('mailto:') && link.includes('%0D%0A'))
-      && await page.locator('.crew-clock time').count() === 0
-      && await page.locator('.crew-clock-zone').innerText() === 'IST · UTC+5:30'
-      && await page.locator('.crew-lead').evaluate(lead => getComputedStyle(lead).backgroundImage.startsWith('linear-gradient'))
-      && await page.getByRole('button', { name: /Copy (email|draft)/ }).count() === 0);
-  } finally { await staticContext.close(); }
+export async function checkContact(browser, base, check) {
+  await Promise.all([checkSending, checkFailure, checkLayout].map(run => run(browser, base, check)));
 }

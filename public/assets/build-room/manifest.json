@@ -751,6 +751,18 @@
       "theme": "product"
     },
     {
+      "path": "/assets/build-room/products/get-vanished.webp",
+      "bytes": 73890,
+      "sha256": "39f8ecfe8a99d99fa9b52ed51f3933e65a28937430561e450df17fb4016683b4",
+      "dimensions": [
+        1200,
+        750
+      ],
+      "source": "https://get-vanished.firehox.com/",
+      "purpose": "Actual product website",
+      "theme": "product"
+    },
+    {
       "path": "/assets/build-room/products/packetlark.png",
       "bytes": 95726,
       "sha256": "1cf365351b1e297222313529ccfc0593ac10b4850f4c833325858b58f1c9eea1",

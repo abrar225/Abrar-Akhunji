@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
-import { projects } from '../lib/projects';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight } from 'lucide-react';
+import { projects, RESUME } from '../lib/projects';
 import SkyProjectRail from './SkyProjectRail';
 import SkyControls from './SkyControls';
 import SkyBackdrop from './SkyBackdrop';
@@ -35,6 +37,10 @@ export default function SkyHero({ selected, skipIntro, sky }) {
         <p className="sky-role">AI <span>&amp;</span> full-stack engineer</p>
         <p className="sky-bio">{skyBio}</p>
         <p className="sky-location">Ahmedabad, India</p>
+        <div className="sky-actions">
+          <a className="sky-action sky-action-primary" href={RESUME}>View résumé <ArrowUpRight size={17} aria-hidden="true" /></a>
+          <Link className="sky-action" to="/contact/">Get in touch</Link>
+        </div>
       </header>
 
       <SkyProjectRail projects={skyProjects} selected={selected} motion={motion} />

@@ -75,12 +75,9 @@ try {
     });
     await page.goto(origin);
     await page.getByRole('button', { name: 'Open menu' }).waitFor();
-    const current = page.locator('.version-switcher');
     const headerFits = await page.locator('.patch-header-actions').evaluate(element =>
       element.getBoundingClientRect().right <= innerWidth);
     assert.ok(headerFits, `Header controls overflow at ${width}px`);
-    await checkDisclosure(current, versions.at(-1).version);
-    assert.equal(await page.getByRole('navigation', { name: 'Primary' }).count(), 0);
     if (width < 768) {
       await page.getByRole('button', { name: 'Open menu' }).tap();
       const menu = page.getByRole('dialog', { name: 'Portfolio menu' });
@@ -89,12 +86,16 @@ try {
       }
       await page.getByRole('button', { name: 'Close menu' }).tap();
     }
-    assert.equal(await current.locator('li').count(), versions.length);
+    const siteVersions = page.locator('#patch-menu .patch-drawer-versions');
+    const openVersion = async version => {
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await siteVersions.getByRole('link', { name: new RegExp(`v${version} ·`) }).click();
+    };
+    assert.equal(await siteVersions.locator('li').count(), versions.length);
     for (const { slug, version } of archives) {
       console.log(`Checking ${slug} at ${width}px`);
       const base = `${origin}/versions/${slug}/`;
-      await current.locator('summary').click();
-      await current.getByRole('link', { name: new RegExp(`v${version} ·`) }).click();
+      await openVersion(version);
       await page.waitForURL(base);
       const result = await page.goto(base, { waitUntil: 'domcontentloaded' });
       assert.equal(result.status(), 200);

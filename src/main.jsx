@@ -3,14 +3,15 @@ import { createRoot } from 'react-dom/client'
 import './patchbay/base.css'
 import './patchbay/system.css'
 import './patchbay/interior.css'
+import './patchbay/case-study.css'
 import './patchbay/blog.css'
 import './patchbay/about.css'
 import './patchbay/hire.css'
-import './patchbay/hire-process.css'
 import './patchbay/contact.css'
 import './patchbay/motion.css'
 import './patchbay/work.css'
 import App from './App.jsx'
+import { matchPage, pageLoaders } from './routes'
 
 import { BrowserRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
@@ -36,21 +37,17 @@ function mount(initialRoute) {
 
 // Leave pre-rendered pages on screen until their route is ready for the first paint.
 async function boot() {
-  const path = location.pathname.slice(import.meta.env.BASE_URL.length).replace(/\/$/, '');
-  const article = /^blog\/([^/]+)$/.exec(path);
-  if (article) {
-    const [{default: Page}, post] = await Promise.all([
-      import('./pages/BlogPost'),
-      import('./lib/blogUtils').then(({loadBlog}) => loadBlog(article[1])).catch(()=>null),
-    ]);
-    mount({path:'/blog/:slug', Page, post});
-  } else if (path === 'blog' || path === 'contact') {
-    const { default: Page } = path === 'blog' ? await import('./pages/BlogList') : await import('./pages/Contact');
-    mount({path:'/'+path, Page});
-  } else {
-    mount();
-  }
+  const pathname = location.pathname.slice(import.meta.env.BASE_URL.length - 1);
+  const route = matchPage(pathname);
+  if (!route) return mount();
+  const [{ default: Page }, post] = await Promise.all([
+    pageLoaders[route.path](),
+    route.path === '/blog/:slug'
+      ? import('./lib/blogUtils').then(({ loadBlog }) => loadBlog(route.params.slug)).catch(() => null)
+      : undefined,
+  ]);
+  mount({ path: route.path, Page, post });
 }
 boot().catch(()=>{
-  if (!root.querySelector('.crew-main,.reading-desk,.editorial-reader')) mount();
+  if (!root.querySelector('.post-page,.reading-desk,.editorial-reader')) mount();
 });

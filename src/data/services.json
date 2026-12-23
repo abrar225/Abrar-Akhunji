@@ -1,6 +1,6 @@
 {
   "headline": "AI/ML and full-stack engineering, built to ship.",
-  "intro": "I design and build production systems where models, data and the web layer meet. Based in Ahmedabad, working with teams in Gandhinagar, Bangalore and remotely.",
+  "intro": "I design and build AI tools, developer software and web apps, from the model to the interface. Based in Ahmedabad, and open to teams in Gandhinagar, Bangalore and remote.",
   "availability": "Open to full-time AI/ML and full-stack roles, plus focused contract engagements.",
   "email": "abrar@abrarakhunji.com",
   "locations": [
@@ -26,13 +26,15 @@
       "id": "ai-ml",
       "icon": "brain",
       "title": "AI/ML Engineering",
-      "summary": "Models that leave the notebook and survive production traffic, retraining and messy real-world data.",
+      "summary": "Image classifiers and on-device models, taken from raw data to an interface people can use.",
       "outcomes": [
-        "Dataset design, preprocessing and evaluation pipelines",
-        "Model training, fine-tuning and error analysis",
-        "Inference services with monitoring and rollback paths"
+        "Data preparation, preprocessing and evaluation",
+        "Model training and error analysis",
+        "Local inference inside a finished application"
       ],
-      "tech": ["Python", "PyTorch", "TensorFlow", "scikit-learn", "FastAPI"]
+      "tech": ["Python", "PyTorch", "TensorFlow", "MLX", "NumPy"],
+      "privateTech": ["FastAPI"],
+      "proof": ["fixo-flow", "real-vs-ai", "cattle-breed"]
     },
     {
       "id": "computer-vision",
@@ -40,23 +42,25 @@
       "title": "Computer Vision",
       "summary": "Vision systems for classification, detection and inspection, from MRI scans to agricultural imagery.",
       "outcomes": [
-        "Vision Transformer and CNN pipelines",
-        "Preprocessing, augmentation and annotation strategy",
-        "Accuracy, latency and failure-mode reporting"
+        "Vision Transformer classification",
+        "Image preprocessing, masking and contour analysis",
+        "Live demos that others can test"
       ],
-      "tech": ["OpenCV", "Vision Transformers", "PyTorch", "Gradio", "NumPy"]
+      "tech": ["OpenCV", "Vision Transformers", "PyTorch", "Gradio", "NumPy"],
+      "proof": ["cattle-breed", "real-vs-ai", "brain-tumor"]
     },
     {
       "id": "llm-systems",
       "icon": "sparkles",
       "title": "LLM & Agent Systems",
-      "summary": "Retrieval, tool use and evaluation for products that need reliable language-model behaviour, not demos.",
+      "summary": "Retrieval, tool use and evaluation for AI agents that need to behave predictably.",
       "outcomes": [
-        "RAG pipelines with grounded citations",
-        "Agent tooling, guardrails and evaluation harnesses",
-        "Latency, cost and context-window optimisation"
+        "Hybrid keyword and semantic retrieval",
+        "MCP servers, agent tools and guardrails",
+        "Routing benchmarks with published results"
       ],
-      "tech": ["LLM APIs", "RAG", "Vector search", "Python", "Node.js"]
+      "tech": ["Node.js", "Python", "MCP", "Hybrid search", "Ollama"],
+      "proof": ["knackhound", "fixo-cli"]
     },
     {
       "id": "full-stack",
@@ -66,9 +70,11 @@
       "outcomes": [
         "Django, Node and React application builds",
         "Relational schema and API design",
-        "Performance, accessibility and release hardening"
+        "Real-time updates, payments and admin tools"
       ],
-      "tech": ["React", "Next.js", "Django", "PostgreSQL", "Redis", "Docker"]
+      "tech": ["React", "Next.js", "Django", "Node.js", "MySQL", "Redis"],
+      "privateTech": ["PostgreSQL"],
+      "proof": ["gourmetgo", "packetlark", "library-management"]
     }
   ],
   "engagements": [
@@ -110,7 +116,7 @@
     },
     {
       "question": "Which locations do you work in?",
-      "answer": "I am based in Ahmedabad and regularly work with teams in Gandhinagar and Bangalore. I also take remote engagements across India and with teams in Europe and the United States, with overlap scheduled around IST."
+      "answer": "I am based in Ahmedabad and available to teams in Gandhinagar and Bangalore. I am also open to remote work across India, Europe and the United States, with overlap scheduled around IST."
     },
     {
       "question": "What kinds of projects do you take?",

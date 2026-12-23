@@ -2,7 +2,7 @@
 
 ## The shape of the system
 
-This is a React 19 + Vite 6 single-page application with a **build-time static SEO layer** and two small PHP CLI/HTTP endpoints for the **Inference Weather** newsletter (`public/api/newsletter.php` and CLI-only `public/api/edition.php`, backed by Resend and SQLite). Hosting runs on Hostinger (Apache/LiteSpeed).
+This is a React 19 + Vite 6 single-page application with a **build-time static SEO layer** and three small PHP endpoints backed by Resend and SQLite: `public/api/newsletter.php` and CLI-only `public/api/edition.php` for the **Inference Weather** newsletter, and `public/api/contact.php` for letters from the Contact page. Hosting runs on Hostinger (Apache/LiteSpeed).
 
 The site includes these public routes:
 
@@ -10,9 +10,11 @@ The site includes these public routes:
 - `/work/` and `/work/<slug>/` — Three.js project spiral (with still fallback) and individual case studies.
 - `/blog/` — Inference Weather station, 2D article atlas, topic filters, tech tree, and newsletter signup.
 - `/blog/<slug>/` — single article with ELI5/Developer modes, interactive widgets, KaTeX math, sources, and related posts.
-- `/about/` — The Climb timeline, interactive awards/certificates field, skills, and GitHub contribution calendar.
-- `/hire/` — Flight services, scroll-driven process route, engagement options, coverage map, and FAQ.
-- `/contact/` — multi-agent Crew page with prefilled `mailto:` drafts and dual live clocks.
+- `/about/` — Zero-gravity Three.js stage (`gravityScene.js`, with a still fallback), then stacked Study, Work, Builds and Now chapters.
+- `/hire/` — one scroll-driven paper plane flight past services, projects, process, options, places and FAQ.
+- `/contact/` — airmail letter that posts to `api/contact.php` and folds into a plane, with a mail app fallback.
+- `/setup/` — 3D studio and Golden Gate OS (`src/components/desk-os/`), with a WebGL2 wallpaper and a still fallback.
+- Games (`src/games/`) open from Boardwalk in `GameShell.jsx`, which owns menus, pause, touch buttons, sound and saved progress. Each game keeps its rules apart from its drawing (`run.js`, `match.js`, `race.js`, `net.js`), so `npm test` plays them without a browser. Three.js games share `kit/stage3d.js`.
 - `/privacy/` and `/terms/` — legal disclosures and automated agent access policies.
 
 Historical releases v1–v4 are built under `/versions/<slug>/`. Anything else resolves to the custom 404 page.
@@ -72,7 +74,7 @@ Old date-prefixed URLs (`/blog/2026-09-20-slug`) are 301-redirected to the clean
 
 - Entry JavaScript: ~245KB minified / ~66KB gzipped; CSS: ~245KB minified / ~53KB gzipped.
 - Shared vendor core: ~317KB minified / ~99KB gzipped.
-- Three.js (`~549KB`), Recharts (`~378KB`), KaTeX (`~255KB`), markdown renderers, and `DeskStudio` (`~64KB`) are lazy chunks.
+- Three.js (`~640KB`), Recharts (`~378KB`), KaTeX (`~255KB`), markdown renderers, and `DeskStudio` (`~64KB`) are lazy chunks.
 - All 97 post bodies are lazy chunks.
 - The entry HTML is not cached; hashed assets are cached for one year.
 

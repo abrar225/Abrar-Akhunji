@@ -1,38 +1,20 @@
 import { useEffect, useState } from 'react';
-import { CrewBlock } from './ContactCrew';
 
 const minute = 60_000;
 const ahmedabadOffset = 330;
 const ahmedabad = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' });
 const local = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-function offsetLabel(offset) {
-  const minutes = Math.abs(offset);
-  const hours = Math.floor(minutes / 60);
-  const fraction = minutes % 60;
-  return `UTC${offset < 0 ? '−' : '+'}${hours}${fraction ? `:${String(fraction).padStart(2, '0')}` : ''}`;
-}
-
 function relativeLabel(offset) {
   const difference = offset - ahmedabadOffset;
-  if (!difference) return 'Same time zone';
+  if (!difference) return 'Same time as you';
   const minutes = Math.abs(difference);
   const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  const duration = [hours && `${hours} h`, remainder && `${remainder} min`].filter(Boolean).join(' ');
-  return `${offsetLabel(offset)} · ${duration} ${difference < 0 ? 'behind' : 'ahead'}`;
+  const duration = [hours && `${hours} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' ');
+  return `You’re ${duration} ${difference < 0 ? 'behind' : 'ahead'}`;
 }
 
-function ClockCard({ boot, order, title, time, zone }) {
-  return <CrewBlock boot={boot} order={order} name={order === 5 ? 'the Ahmedabad clock' : 'the visitor clock'}
-    code={`<ClockCard title="${title}" />`} kind="card" className="crew-clock">
-    <p className="crew-label">{title}</p>
-    <time dateTime={time}>{time}</time>
-    <p className="crew-clock-zone">{zone}</p>
-  </CrewBlock>;
-}
-
-export default function ContactClocks({ boot }) {
+export default function ContactClocks() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     let timer;
@@ -46,8 +28,10 @@ export default function ContactClocks({ boot }) {
     document.addEventListener('visibilitychange', update);
     return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update); };
   }, []);
-  return <div className="crew-clocks">
-    <ClockCard boot={boot} order={5} title="Ahmedabad" time={ahmedabad.format(now)} zone="IST · UTC+5:30" />
-    <ClockCard boot={boot} order={6} title="Your time" time={local.format(now)} zone={relativeLabel(-now.getTimezoneOffset())} />
-  </div>;
+  const offset = -now.getTimezoneOffset();
+  return <dl className="post-clocks">
+    <div><dt>Ahmedabad</dt><dd><time dateTime={ahmedabad.format(now)}>{ahmedabad.format(now)}</time></dd></div>
+    {offset !== ahmedabadOffset && <div><dt>Your time</dt><dd><time dateTime={local.format(now)}>{local.format(now)}</time></dd></div>}
+    <div className="post-clock-gap"><dt className="sr-only">Difference</dt><dd>{relativeLabel(offset)}</dd></div>
+  </dl>;
 }

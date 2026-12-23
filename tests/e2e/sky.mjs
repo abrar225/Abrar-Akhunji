@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium, webkit } from 'playwright';
 import portfolio from '../../src/data/portfolio.json' with { type: 'json' };
 import blogIndex from '../../src/generated/blog-index.json' with { type: 'json' };
+import { writingEntries } from '../../src/patchbay/writingContent.js';
 import { weatherEndpoint } from '../../src/patchbay/skyWeather.js';
 
 const base = process.env.PREVIEW_URL || 'http://127.0.0.1:4186';
@@ -275,7 +276,7 @@ async function checkWriting(page, { animated = false } = {}) {
     assert.match(await card.getAttribute('href'), /^\/blog\/[^/]+\/$/);
     await card.scrollIntoViewIfNeeded();
     const image = card.locator('img');
-    assert.equal(await image.getAttribute('src'), blogIndex.posts[index].heroImage);
+    assert.equal(await image.getAttribute('src'), writingEntries(blogIndex.posts)[index].heroImage);
     await image.evaluate(img => img.decode());
     assert.ok(await card.locator('time').isVisible());
   }
@@ -344,7 +345,7 @@ async function checkFooter(page) {
   const footer = page.locator('#playground');
   assert.equal(await footer.getByRole('link', { name: 'Contact Abrar' }).getAttribute('href'), '/contact/');
   assert.equal(await footer.locator('#services').getAttribute('href'), '/hire/');
-  for (const group of ['Explore', 'Elsewhere', 'Legal']) {
+  for (const group of ['Explore', 'Elsewhere', 'Versions', 'Legal']) {
     assert.ok(await footer.getByRole('navigation', { name: group }).getByRole('link').count() > 0);
   }
   const scene = footer.locator('.footer-landscape');

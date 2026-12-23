@@ -104,7 +104,7 @@ try {
   assert.equal(await page.locator('.studio-index button').count(), 11);
   await page.locator('.studio-index button').filter({ hasText: 'Stereo' }).click();
   await page.locator('.gg-music audio').waitFor();
-  await click('Control Center');
+  await click('Controls');
   await page.getByLabel('Interface sounds').press('ArrowLeft');
   assert.equal(await page.evaluate(() => localStorage.getItem('abrar.studio.sound')), '0.5');
   await click('Dismiss');

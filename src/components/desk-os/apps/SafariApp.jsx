@@ -9,6 +9,7 @@ const favorites = [
   ['About', '/about/'],
   ['Fixo Flow', 'https://fixoflow.tech/'],
   ['PacketLark', 'https://abrar225.github.io/packetlark/'],
+  ['Get Vanished', 'https://get-vanished.firehox.com/'],
   ['KnackHound', 'https://knackhound.online/'],
   ['GitHub', 'https://github.com/abrar225'],
   ['Strick9', 'https://www.youtube.com/channel/UCyPo6C0l5cMKLAcF9Z76QVA'],
@@ -16,10 +17,10 @@ const favorites = [
     'v' + version + ' · ' + name,
     current ? '/' : '/versions/' + slug + '/',
   ]),
-  ...projects.map((p) => [p.title, '/work/' + p.slug + '/']),
-].map(([title, path]) => ({ title, url: new URL(path, location.origin).href }));
+  ...projects.map((p) => [p.title, '/work/' + p.slug + '/', p.image]),
+].map(([title, path, image]) => ({ title, image, url: new URL(path, location.origin).href }));
 
-const start = { title: 'Start Page', url: '' };
+const start = { title: 'New trip', url: '' };
 const blank = () => ({ entries: [start], index: 0 });
 
 // Prevent nesting another copy of Golden Gate inside the portfolio preview.
@@ -169,7 +170,7 @@ export default function SafariApp() {
       </form>
       {panel || !current.url ? (
         <div className="gg-pane">
-          <h2>{panel || 'Favourites'}</h2>
+          <h2>{panel || 'Where to?'}</h2>
           <p className="gg-meta">Web searches and external sites open in your browser.</p>
           <div className="gg-bookmarks">
             {list.map((item, i) => (
@@ -177,7 +178,7 @@ export default function SafariApp() {
                 key={i}
                 onClick={() => visit({ ...item, external: !item.url.startsWith(location.origin + '/') })}
               >
-                <b aria-hidden="true">{item.title.slice(0, 1)}</b>
+                {item.image ? <img src={item.image} alt="" loading="lazy" /> : <b aria-hidden="true">{/^v\d/.test(item.title) ? item.title.slice(0, 2) : item.title.slice(0, 1)}</b>}
                 {item.title}
               </button>
             ))}

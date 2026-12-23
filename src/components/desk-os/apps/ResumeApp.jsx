@@ -1,113 +1,42 @@
 import { useState } from 'react';
-import { ArrowUpRight, Award, Briefcase, Cpu, GraduationCap } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import portfolio from '../../../data/portfolio.json';
-import { EMAIL, RESUME } from '../../../patchbay/chromeContent';
+import { RESUME } from '../../../patchbay/chromeContent';
+import { tidyCase } from '../../../patchbay/aboutContent';
 
-const SECTIONS = [
-  { id: 'experience', label: 'Experience', icon: Briefcase, tint: 'blue' },
-  { id: 'education', label: 'Education', icon: GraduationCap, tint: 'violet' },
-  { id: 'certifications', label: 'Certs & Awards', icon: Award, tint: 'amber' },
-  { id: 'skills', label: 'Skills', icon: Cpu, tint: 'cyan' },
+const sections = [
+  { id: 'experience', label: 'Experience', items: portfolio.experience.map(({ role, date, desc }) => ({ title: role, date, detail: desc })) },
+  { id: 'education', label: 'Education', items: portfolio.education.map(({ degree, date, school }) => ({ title: degree, date, detail: school })) },
+  { id: 'certifications', label: 'Certificates', items: portfolio.certifications.map(({ title, desc, driveLink }) => ({ title, detail: desc, link: driveLink })) },
+  { id: 'skills', label: 'Skills', items: portfolio.skills.map(({ t, d }) => ({ title: t, detail: d })) },
 ];
+const yearOf = (date) => date.match(/\d{4}/)?.[0];
 
 export default function ResumeApp({ args }) {
-  const [section, setSection] = useState(
-    SECTIONS.some((s) => s.id === args?.section) ? args.section : 'experience',
-  );
+  const [chosen, setChosen] = useState(args?.section);
+  const section = sections.find(({ id }) => id === chosen) ?? sections[0];
 
   return (
-    <div className="gg-split">
-      <aside className="gg-sidebar" aria-label="Resume sections">
-        <p className="gg-side-label">Abrar Akhunji</p>
-        {SECTIONS.map(({ id, label, icon: Icon, tint }) => (
-          <button
-            key={id}
-            type="button"
-            className="gg-side-item"
-            data-active={section === id}
-            onClick={() => setSection(id)}
-          >
-            <span className="gg-side-badge" data-tint={tint}>
-              <Icon size={13} />
-            </span>
-            <span>{label}</span>
-          </button>
+    <div className="gg-split gg-passport">
+      <aside className="gg-sidebar" aria-label="Résumé sections">
+        <img className="gg-passport-photo" src="/assets/v5/about/abrar-portrait-small.webp" alt="Illustrated portrait of Abrar Akhunji" width="540" height="960" />
+        <p className="gg-passport-name">Abrar Akhunji<span>AI/ML and full-stack engineer</span></p>
+        {sections.map(({ id, label }) => (
+          <button key={id} type="button" className="gg-side-item" data-active={section.id === id} onClick={() => setChosen(id)}>{label}</button>
         ))}
-        <div className="gg-sidebar-footer">
-          <a className="gg-btn gg-btn-primary gg-btn-block" href={RESUME} target="_blank" rel="noreferrer">
-            View résumé <ArrowUpRight size={14} />
-          </a>
-          <a className="gg-btn gg-btn-block" href={`mailto:${EMAIL}`}>
-            Email Abrar
-          </a>
-        </div>
+        <a className="gg-btn gg-btn-primary" href={RESUME} target="_blank" rel="noreferrer">View résumé <ArrowUpRight size={15} aria-hidden="true" /></a>
       </aside>
-
-      <div className="gg-pane">
-        <header className="gg-pane-head">
-          <div>
-            <h2>{SECTIONS.find((s) => s.id === section)?.label}</h2>
-            <p className="gg-meta">AI/ML &amp; Full-Stack Engineer · Ahmedabad, India</p>
-          </div>
-          <a href={RESUME} className="gg-btn gg-mobile-resume" target="_blank" rel="noreferrer">
-            Résumé <ArrowUpRight size={14} />
-          </a>
-        </header>
-
-        {section === 'experience' && (
-          <div className="gg-stack">
-            {portfolio.experience.map((item) => (
-              <article key={item.role} className="gg-card">
-                <p className="gg-meta">{item.date}</p>
-                <h3>{item.role}</h3>
-                <p>{item.desc}</p>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {section === 'education' && (
-          <div className="gg-stack">
-            {portfolio.education.map((item) => (
-              <article key={item.degree} className="gg-card">
-                <p className="gg-meta">{item.date}</p>
-                <h3>{item.degree}</h3>
-                <p>{item.school}</p>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {section === 'certifications' && (
-          <div className="gg-stack">
-            {portfolio.certifications.map((item) => (
-              <article key={item.title} className="gg-card">
-                <div className="gg-card-row">
-                  <div>
-                    <h3>{item.title}</h3>
-                    <p>{item.desc}</p>
-                  </div>
-                  {item.driveLink && (
-                    <a className="gg-btn" href={item.driveLink} target="_blank" rel="noreferrer">
-                      Certificate <ArrowUpRight size={14} />
-                    </a>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {section === 'skills' && (
-          <div className="gg-layer-grid">
-            {portfolio.skills.map((item) => (
-              <article key={item.t} className="gg-card">
-                <h3>{item.t}</h3>
-                <p>{item.d}</p>
-              </article>
-            ))}
-          </div>
-        )}
+      <div className="gg-pane" key={section.id}>
+        <h2>{section.label}</h2>
+        <ol className="gg-visas">{section.items.map(({ title, date, detail, link }, index) => (
+          <li key={title} style={{ '--turn': `${[-11, 7, -5, 13][index % 4]}deg` }}>
+            {date && <i aria-hidden="true">{yearOf(date)}</i>}
+            <h3>{title}</h3>
+            {date && <p className="gg-meta">{tidyCase(date)}</p>}
+            <p>{detail}</p>
+            {link && <a href={link} target="_blank" rel="noreferrer">View certificate<span className="sr-only">: {title}</span></a>}
+          </li>
+        ))}</ol>
       </div>
     </div>
   );

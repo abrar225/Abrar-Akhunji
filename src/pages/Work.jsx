@@ -141,7 +141,7 @@ export default function Work({ sky, openWithCloud }) {
           </div>
           <a href="#playground" className="work-footer-link">Site links <ArrowDown size={14} aria-hidden="true" /></a>
         </div>
-        <canvas ref={canvas} className="work-spiral" aria-hidden="true" />
+        <canvas ref={canvas} className="work-spiral" aria-hidden="true" data-cursor="Drag" />
         {!showSpiral && <div className="work-still-art">
           <img key={selected.slug} src={selected.image} alt={selected.imageAlt} width="900" height="600" decoding="async" />
         </div>}

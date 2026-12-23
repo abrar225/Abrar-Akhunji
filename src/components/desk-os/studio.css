@@ -1,5 +1,4 @@
 .gg-page {
-  --bay: url('/assets/desk-room/golden.webp');
   isolation: isolate;
   overflow: clip;
   font-size: 15px;
@@ -127,41 +126,6 @@
 }
 [data-phase='desktop'] .studio-screen:before {
   display: none;
-}
-.gg-page .gg-mobile-resume {
-  display: none;
-}
-.gg-browser {
-  container-type: inline-size;
-}
-.gg-page .gg-os {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-}
-.gg-pane,
-.gg-sidebar,
-.gg-dock,
-.gg-popover {
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.gg-page .gg-sidebar .gg-side-item {
-  flex-shrink: 0;
-}
-.gg-pane .gg-card {
-  overflow-wrap: anywhere;
-}
-@media (min-width: 721px) and (min-height: 541px) {
-  .gg-dock-item:hover:before {
-    content: attr(title);
-    position: absolute;
-    bottom: calc(100% + 9px);
-    color: white;
-    white-space: nowrap;
-    padding: 4px 9px;
-    border-radius: 8px;
-    background: #0a1829c7;
-    font-size: 0.72rem;
-  }
 }
 /* Room chrome sits outside the optical transform so it stays reachable at any aspect ratio. */
 .studio-tools,
@@ -515,15 +479,20 @@
   display: flex;
   align-items: center;
   flex-direction: column;
-  background:
-    linear-gradient(#06152b12, #0511263d),
-    var(--bay) center/cover;
+  background: linear-gradient(#0a1c388c, #0a1c3859);
   color: white;
-  text-shadow: 0 2px 20px #15162a66;
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-family: var(--patch-body);
   line-height: 1.12;
 }
+/* The lock screen looks out on the same living bay, with the desktop still hidden. */
+.gg-page:not([data-phase='desktop'], [data-phase='zoom']) .gg-os > :not(.gg-wallpaper) {
+  opacity: 0;
+}
+:is([data-phase='zoom'], [data-phase='withdraw']) .gg-os > :not(.gg-wallpaper) {
+  transition: opacity 0.34s ease;
+}
 .studio-boot time {
+  font-family: var(--patch-display);
   font-size: 10cqw;
   font-weight: 600;
   letter-spacing: -0.06em;
@@ -658,9 +627,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-motion='cinematic'] .studio-sheet[open],
-  [data-motion='cinematic'] .gg-popover,
-  [data-motion='cinematic'] .gg-spotlight {
+  [data-motion='cinematic'] .studio-sheet[open] {
     animation: studioAppear 0.18s ease-out;
   }
   @keyframes studioAppear {
@@ -706,421 +673,9 @@
   transform: none !important;
   pointer-events: auto;
 }
-.gg-os[data-wallpaper] .gg-wallpaper {
-  background: var(--bay) center/cover;
-}
-.gg-os[data-wallpaper='midnight'] .gg-wallpaper {
-  filter: hue-rotate(-33deg) brightness(0.52) saturate(0.86);
-}
-.gg-os[data-wallpaper='frost'] .gg-wallpaper {
-  filter: hue-rotate(-24deg) saturate(0.68);
-}
-.gg-os[data-wallpaper='daylight'] .gg-wallpaper {
-  filter: brightness(1.22) saturate(1.12);
-}
-.gg-window:focus {
-  outline: none;
-}
-.gg-menubar {
-  height: 34px;
-}
-.gg-window[data-maximized='true'] {
-  inset: 34px 0 76px;
-}
-.gg-menubar .gg-menu-btn {
-  background: transparent;
-  padding: 6px;
-  height: 30px;
-}
-.gg-app-glyph {
-  position: relative;
-  overflow: hidden;
-  box-shadow:
-    0 3px 5px #0a193638,
-    0 7px 15px #02153326;
-}
-.gg-app-glyph::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 1px 1px #fffd,
-    inset 0 -1px 2px #13234844;
-  background: linear-gradient(160deg, #ffffff35, transparent 47%);
-}
-.gg-app-glyph[data-app='mail'] {
-  background: linear-gradient(#33c7ff, #0656dd);
-}
-.gg-app-glyph[data-app='safari'] {
-  background: radial-gradient(#0d85ff 54%, white 57%);
-}
-.gg-app-glyph[data-app='music'] {
-  background: linear-gradient(#ff7382, #ec073e);
-}
-.gg-app-glyph[data-app='photos'] {
-  background: linear-gradient(white, #f7f7f7);
-}
-.gg-app-glyph[data-app='weather'] {
-  background: linear-gradient(#ffbd25 27%, #fbfbfb 28%);
-}
-@media (hover: hover) and (min-width: 721px) and (min-height: 541px) and (prefers-reduced-motion: no-preference) {
-  [data-motion='cinematic'] .gg-dock-item:is(:has(+ .gg-dock-item:hover), :hover + .gg-dock-item) {
-    transform: translateY(-3px) scale(1.04);
-  }
-}
-[data-motion='instant'] .gg-dock-item:hover {
-  transform: none;
-}
-.gg-popover {
-  position: absolute;
-  right: 12px;
-  top: 42px;
-  z-index: 75;
-  background: #f8fcffeb;
-  backdrop-filter: blur(25px);
-  box-shadow: 0 10px 48px #0004;
-  border-radius: 22px;
-  padding: 18px;
-  min-width: min(290px, 90vw);
-  max-height: 75%;
-  overflow: auto;
-  font-size: 0.9rem;
-}
-.gg-popover :is(h3, button, label, p) {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 4px;
-  width: 100%;
-  border-bottom: 1px solid #1b396717;
-}
-.gg-popover h3 {
-  font-weight: 660;
-}
-.gg-popover h3 button {
-  width: auto;
-  padding: 0;
-}
-.gg-popover button:hover,
-.gg-bookmarks button:hover {
-  background: #e2efff;
-}
-.gg-popover input[type='range'] {
-  max-width: 110px;
-}
-.gg-browser,
-.gg-mail,
-.gg-photos {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  min-width: 0;
-  width: 100%;
-}
-.gg-browser iframe {
-  flex: 1;
-  border: 0;
-  width: 100%;
-  background: white;
-}
-.gg-browser :is(.gg-tabs, .gg-address),
-.gg-tabs > div {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-inline: 6px;
-}
-.gg-tabs {
-  overflow: auto;
-  flex: none;
-  padding-top: 0.4rem;
-}
-.gg-tabs > div {
-  background: #17284f12;
-  border-radius: 10px;
-  font-size: 0.83rem;
-}
-.gg-tabs > div[data-selected='true'] {
-  background: #fffd;
-}
-.gg-tabs button,
-.gg-address :is(button, a) {
-  padding: 0.48rem;
-  max-width: 140px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  flex: none;
-}
-.gg-address input,
-.gg-mail :is(input, textarea) {
-  background: #ffffffbf;
-  border-radius: 10px;
-  padding: 9px;
-  min-width: 0;
-  font: inherit;
-}
-.gg-address input {
-  flex: 1;
-  font-size: 0.85rem;
-}
-.gg-bookmarks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
-  gap: 10px;
-  margin-top: 15px;
-}
-.gg-bookmarks button {
-  padding: 12px;
-  font-size: 0.84rem;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-}
-.gg-bookmarks b {
-  background: #183459;
-  color: white;
-  width: 44px;
-  line-height: 44px;
-  border-radius: 13px;
-  font-size: 1.35rem;
-}
-.gg-bookmarks button:nth-child(3n) b {
-  background: #147573;
-}
-.gg-bookmarks button:nth-child(4n) b {
-  background: #a94829;
-}
-.gg-mail textarea {
-  flex: 1;
-  min-height: 120px;
-  resize: none;
-}
-.gg-photos {
-  padding: 14px;
-  align-items: center;
-  background: #101724;
-  color: #fcfdff;
-}
-.gg-photos > img {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
-  object-fit: contain;
-}
-.gg-photos div,
-.gg-music nav {
-  display: flex;
-  gap: 6px;
-  overflow: auto;
-  max-width: 100%;
-  flex: none;
-}
-.gg-photos button {
-  flex: none;
-  border: 2px solid transparent;
-  border-radius: 10px;
-  overflow: hidden;
-}
-.gg-photos button[aria-pressed='true'] {
-  border-color: #45adff;
-}
-.gg-photos button img,
-.gg-album button img {
-  width: 60px;
-  height: 46px;
-  object-fit: cover;
-  flex: none;
-}
-.gg-music nav {
-  margin-bottom: 16px;
-}
-.gg-music nav button {
-  flex: none;
-}
-.gg-music iframe {
-  border: none;
-  border-radius: 12px;
-  width: 100%;
-  margin-block: 0.6rem;
-}
-.gg-album {
-  display: grid;
-  grid-template-columns: 1.34fr 1fr;
-  gap: 1.2rem;
-}
-.gg-album > div {
-  position: sticky;
-  top: 0;
-  align-self: start;
-}
-.gg-album iframe {
-  aspect-ratio: 16/9;
-  min-height: 200px;
-  background: #131b26;
-}
-.gg-album li button {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px;
-  width: 100%;
-  font-size: 0.87rem;
-  text-align: left;
-  border-radius: 10px;
-}
-.gg-album img {
-  border-radius: 6px;
-}
-.gg-music button[aria-pressed='true'],
-.gg-game button[aria-pressed='true'] {
-  background: #a71f45;
-  color: white;
-}
-.gg-ambient {
-  display: grid;
-  place-items: center;
-  gap: 14px;
-  padding: 30px 0;
-  color: white;
-  background: linear-gradient(145deg, #431736, #ab3651);
-  border-radius: 18px;
-}
-.gg-ambient audio {
-  max-width: 88%;
-}
-.gg-game .gg-actions button {
-  min-width: 44px;
-  min-height: 44px;
-}
 @media (max-aspect-ratio: 1/1) {
   .studio-scene {
     width: max(122vw, 100dvh);
-  }
-}
-@media (max-width: 720px), (max-height: 540px) {
-  .gg-menu-brand,
-  .gg-titlebar .gg-dot-max,
-  .gg-desktop-icons,
-  .gg-resize-handle,
-  .gg-menu-active,
-  .gg-clock {
-    display: none;
-  }
-  .gg-menubar {
-    height: 44px;
-    padding-inline: 6px;
-  }
-  .gg-menu-right {
-    gap: 1px;
-  }
-  .gg-menubar .gg-menu-btn {
-    width: 38px;
-    height: 40px;
-    justify-content: center;
-  }
-  .gg-menu-btn span {
-    display: none;
-  }
-  .gg-window[data-active='false'] {
-    display: none;
-  }
-  .gg-window[data-active='true'] {
-    inset: 44px 0 calc(70px + env(safe-area-inset-bottom)) !important;
-    width: auto !important;
-    height: auto !important;
-    border-radius: 0;
-  }
-  .gg-page .gg-mobile-resume {
-    display: flex;
-  }
-  .gg-dot {
-    width: 28px;
-    height: 28px;
-  }
-  .gg-dot svg {
-    opacity: 1;
-    color: #122442;
-  }
-  .gg-dock {
-    max-width: 96%;
-    overflow-x: auto;
-    bottom: max(4px, env(safe-area-inset-bottom));
-    scrollbar-width: none;
-  }
-  .gg-dock-item {
-    min-width: 41px;
-  }
-  .gg-sidebar,
-  .gg-side-list {
-    min-width: 0;
-    overflow: auto;
-    max-width: 100%;
-    flex: none;
-  }
-  .gg-side-item {
-    flex: none;
-    min-height: 38px;
-  }
-  .gg-pane {
-    padding: 14px;
-  }
-  .gg-album {
-    display: block;
-  }
-  .gg-album > div {
-    position: static;
-    margin-bottom: 0.8rem;
-  }
-  .gg-address :is(button, a) {
-    padding: 5px;
-  }
-  .gg-mail input,
-  .gg-mail textarea {
-    font-size: 16px;
-  }
-  .gg-split {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  .gg-sidebar,
-  .gg-side-list {
-    flex-direction: row;
-    overflow-y: hidden;
-  }
-  .gg-sidebar {
-    border-right: 0;
-    padding: 5px;
-    align-items: center;
-  }
-  .gg-sidebar .gg-side-list {
-    display: contents;
-  }
-  .gg-side-label,
-  .gg-sidebar-footer {
-    display: none;
-  }
-  .gg-sidebar .gg-side-item {
-    width: auto;
-    max-width: 220px;
-    white-space: nowrap;
-  }
-  .gg-music nav {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .gg-music nav button {
-    padding-inline: 3px;
-  }
-  .gg-window .gg-titlebar {
-    touch-action: pan-y;
-  }
-  .gg-sidebar .gg-search-box {
-    min-width: 155px;
   }
 }
 @media (max-width: 695px) {
@@ -1132,11 +687,6 @@
   .studio-options button {
     width: min(340px, 100%);
     padding: 12px 15px;
-  }
-}
-@media (max-width: 580px) {
-  .gg-menu-left {
-    gap: 2px;
   }
 }
 @media (max-height: 550px) {
@@ -1178,32 +728,4 @@
   .studio-options span {
     font-size: 0.74rem;
   }
-}
-.gg-watch {
-  display: grid;
-  position: relative;
-  place-items: center;
-  aspect-ratio: 16/9;
-  margin-block: 0.6rem;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #14253c;
-}
-.gg-watch img {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.54;
-}
-.gg-watch span {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.9rem;
-  padding: 10px 14px;
-  color: white;
-  background: #14253ceb;
-  border-radius: 24px;
 }

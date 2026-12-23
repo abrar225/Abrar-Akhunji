@@ -58,7 +58,7 @@ export function useCloudTransition({ sky, canvas, preloadRoute }) {
         event.shiftKey || event.altKey || !sky.motion) return;
     const anchor = link(event);
     if (!anchor || anchor.closest('[data-pan-click]')) return;
-    if (anchor.origin === window.location.origin && anchor.pathname.startsWith('/versions/') && anchor.closest('.version-switcher')) {
+    if (anchor.origin === window.location.origin && anchor.pathname.startsWith('/versions/') && anchor.closest('.patch-drawer-versions, .patch-footer')) {
       event.preventDefault();
       const href = anchor.href;
       wipe.current.cover(() => depart(href));

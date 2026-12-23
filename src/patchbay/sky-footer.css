@@ -43,7 +43,7 @@
 .footer-directory {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(0, .7fr) minmax(0, .58fr) minmax(0, .42fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, .7fr) minmax(0, .5fr) minmax(0, .74fr) minmax(0, .38fr);
   align-items: start;
   gap: clamp(1.2rem, 4vw, 4.4rem);
   padding-block: clamp(2.15rem, 4.8vw, 5.25rem) clamp(1rem, 2.1vw, 1.75rem);
@@ -227,7 +227,7 @@
 .footer-rider img { display: block; width: 100%; height: auto; filter: var(--footer-rider-filter); }
 
 @media (max-width: 860px) {
-  .footer-directory { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem 1rem; }
+  .footer-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
   .footer-contact { grid-column: 1/-1; margin-bottom: .45rem; }
   .footer-contact h2 { max-width: 17ch; }
   .footer-landscape { --ground-height: clamp(9.6rem, 24vw, 14rem); }
