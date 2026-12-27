@@ -1,53 +1,11 @@
 {
   "username": "abrar225",
   "profileUrl": "https://github.com/abrar225",
-  "fetchedAt": "2026-12-26T08:45:28.404Z",
+  "fetchedAt": "2026-12-27T08:57:11.050Z",
   "source": "GitHub GraphQL contributionCalendar",
   "totalContributions": 3272,
-  "dailyTotalContributions": 3272,
+  "dailyTotalContributions": 3223,
   "days": [
-    {
-      "date": "2025-12-21",
-      "weekday": 0,
-      "count": 4,
-      "level": 1
-    },
-    {
-      "date": "2025-12-22",
-      "weekday": 1,
-      "count": 17,
-      "level": 2
-    },
-    {
-      "date": "2025-12-23",
-      "weekday": 2,
-      "count": 8,
-      "level": 1
-    },
-    {
-      "date": "2025-12-24",
-      "weekday": 3,
-      "count": 12,
-      "level": 1
-    },
-    {
-      "date": "2025-12-25",
-      "weekday": 4,
-      "count": 4,
-      "level": 1
-    },
-    {
-      "date": "2025-12-26",
-      "weekday": 5,
-      "count": 4,
-      "level": 1
-    },
-    {
-      "date": "2025-12-27",
-      "weekday": 6,
-      "count": 0,
-      "level": 0
-    },
     {
       "date": "2025-12-28",
       "weekday": 0,
@@ -2229,6 +2187,12 @@
     {
       "date": "2026-12-26",
       "weekday": 6,
+      "count": 0,
+      "level": 0
+    },
+    {
+      "date": "2026-12-27",
+      "weekday": 0,
       "count": 0,
       "level": 0
     }
