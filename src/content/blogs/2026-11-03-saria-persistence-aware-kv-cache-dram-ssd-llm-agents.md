@@ -2,6 +2,8 @@
 title: "SARIA: Persistence-Aware KV Caching with Coordinated DRAM-SSD Reload for Multi-Turn LLM Agents"
 date: "2026-11-03"
 description: "A systems engineering teardown of SARIA (arXiv:2610.31169): eliminating NVMe write burnout and PCIe reload contention in multi-turn agentic inference via selective admission, paced transfers, and opportunistic DRAM promotion."
+seoTitle: "SARIA: DRAM-SSD KV Caching for Multi-Turn LLM Agents"
+seoDescription: "How SARIA prevents NVMe write burnout and PCIe reload contention in multi-turn agents, using selective admission, paced transfers and DRAM promotion."
 tags: ["SARIA", "KV Cache", "Agentic AI", "vLLM", "Systems Engineering", "NVMe SSD", "CUDA", "GPU Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/saria-persistence-aware-kv-cache-dram-ssd-llm-agents/hero.jpg"

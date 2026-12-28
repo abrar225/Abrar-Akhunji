@@ -2,6 +2,8 @@
 title: "TriAttention: Three-Tier QK Tile Routing for Faster LLM Inference"
 date: "2026-11-30"
 description: "TriAttention (arXiv:2611.07256) unifies sparsity and mixed-precision quantization inside a single fused attention kernel. Each QK tile gets assigned to skip, 4-bit, or 8-bit execution via two compact diagonal-distance boundaries, and the quantized KV tensors carry through to decode as a compressed cache."
+seoTitle: "TriAttention: Three-Tier Tile Routing for LLM Inference"
+seoDescription: "How TriAttention routes each QK tile to skip, 4-bit or 8-bit execution inside one attention kernel, then reuses quantized KV tensors as a compressed cache."
 tags: ["LLM Inference", "Attention Optimization", "CUDA Kernels", "KV Cache", "Quantization", "Long Context"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/triattention-sparse-mixed-precision-attention-tile-routing-llm-inference/hero.jpg"

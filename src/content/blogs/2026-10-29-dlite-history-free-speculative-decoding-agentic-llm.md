@@ -2,6 +2,8 @@
 title: "DLite: History-Free Speculative Decoding and the Elimination of Drafter-Side KV Cache Bottlenecks in Agentic AI"
 date: "2026-10-29"
 description: "A systems engineering teardown of DLite (arXiv:2610.23787): eliminating drafter-side KV caches, reusing target model hidden states for local block drafting, restoring intra-block causal dependencies in hidden space, and achieving 2.74x speedups on SWE-bench."
+seoTitle: "DLite: Speculative Decoding Without a Drafter KV Cache"
+seoDescription: "How DLite reuses target model hidden states to draft blocks of tokens without a drafter-side KV cache, reaching 2.74x speedups on SWE-bench."
 tags: ["DLite", "Speculative Decoding", "LLM Inference", "Agentic AI", "KV Cache", "vLLM", "SGLang", "Systems Engineering", "GPU Optimization", "CUDA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/dlite-history-free-speculative-decoding-agentic-llm/hero.jpg"

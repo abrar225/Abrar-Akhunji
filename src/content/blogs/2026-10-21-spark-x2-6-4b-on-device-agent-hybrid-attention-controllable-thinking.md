@@ -2,6 +2,8 @@
 title: "Spark-X2.6-4B: The Pocket-Sized 4B Frontier Agent Outperforming 9B Models with 1M Hybrid Context and Controllable Thinking Budgets"
 date: "2026-10-21"
 description: "An architectural teardown of SparkLLM's Spark-X2.6-4B: dissecting the 4-billion parameter on-device model matching 9B baselines, 1:3 sliding-window hybrid attention scaling to 1,000,000 tokens, runtime controllable thinking levels (none/low/high), 2.2GB INT4 VRAM footprint, and local agentic tool orchestration on consumer hardware."
+seoTitle: "Spark-X2.6-4B: A 4B On-Device Agent with 1M Context"
+seoDescription: "Inside Spark-X2.6-4B: an on-device 4B model matching 9B baselines, with hybrid attention to 1,000,000 tokens, adjustable thinking and a 2.2GB INT4 footprint."
 tags: ["Spark-X2.6", "SparkLLM", "On-Device AI", "Small Language Models", "SLM", "Hybrid Attention", "Sliding Window", "Agentic AI", "Test-Time Compute", "Ollama", "Local LLMs", "Gen Z Tech"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/spark-x2-6-4b-on-device-agent-hybrid-attention-controllable-thinking/hero.jpg"

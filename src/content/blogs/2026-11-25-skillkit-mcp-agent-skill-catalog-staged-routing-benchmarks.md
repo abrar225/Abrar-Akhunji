@@ -2,6 +2,8 @@
 title: "SkillKit Architecture: Staged MCP Skill Routing, 317-Byte Payloads, and Honest Gap Refusal Benchmarks"
 date: "2026-11-25"
 description: "Inside SkillKit (skilllkit.vercel.app), built by Abrar Akhunji: an open catalog of 192 engineering skills and 157 web resources across 14 domains with staged find_kit/explain_match routing, 317-byte median first payloads, 95% held-out constraint adherence, and 0% confidently-wrong rate."
+seoTitle: "SkillKit: Staged MCP Routing for 192 Agent Skills"
+seoDescription: "Inside SkillKit by Abrar Akhunji: 192 engineering skills with staged MCP routing, 317-byte median first payloads, and a 0% confidently-wrong rate."
 tags: ["SkillKit", "MCP", "Agent Skills", "Prompt Routing", "Context Engineering", "Open Source", "Abrar Akhunji", "Vercel"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/skillkit-mcp-agent-skill-catalog-staged-routing-benchmarks/hero.jpg"

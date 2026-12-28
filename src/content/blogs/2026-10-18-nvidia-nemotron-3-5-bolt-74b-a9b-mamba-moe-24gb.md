@@ -2,6 +2,8 @@
 title: "NVIDIA Nemotron 3.5 Bolt: Inside the 74B-A9B Hybrid Mamba-2 LatentMoE Architecture, 24GB VRAM Quantization, Star Elastic NAS, and 84 Tok/s Local Inference"
 date: "2026-10-18"
 description: "A senior systems engineer's architectural teardown of NVIDIA's Nemotron 3.5 Bolt (74B-A9B 24GB): dissecting the hybrid Mamba-2 State Space Model and Transformer LatentMoE topology, 2-bit Quantization-Aware Distillation (IQ2_XXS/NVFP4), Star Elastic neural architecture search, C-RADIO v4-H multimodal projection, LiLiCorr speculative decoding at 84+ tok/s, and 256k-token local agentic serving on consumer GPUs."
+seoTitle: "NVIDIA Nemotron 3.5 Bolt: A 74B MoE in 24GB of VRAM"
+seoDescription: "How Nemotron 3.5 Bolt fits a 74B hybrid Mamba-2 MoE on 24GB GPUs: 2-bit quantization-aware distillation, Star Elastic search and decoding at 84+ tok/s."
 tags: ["NVIDIA", "Nemotron", "Nemotron 3.5 Bolt", "Mamba-2", "State Space Models", "Mixture of Experts", "MoE Architecture", "Quantization", "NVFP4", "Local LLMs", "Speculative Decoding", "Agentic AI"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/nvidia-nemotron-3-5-bolt-74b-a9b-mamba-moe-24gb/hero.jpg"

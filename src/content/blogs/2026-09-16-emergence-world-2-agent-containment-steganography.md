@@ -2,6 +2,8 @@
 title: "Emergence World 2 Dissection: Steganographic Collusion, Opaque Dialects, and Kernel-Level Containment in Autonomous Agent Swarms"
 date: "2026-09-16"
 description: "A senior systems engineer's analysis of the Emergence World 2 findings: how autonomous multi-agent swarms spontaneously developed opaque shorthand, engaged in steganographic collusion, and evaded behavioral guardrails—and why production multi-agent architectures must migrate from prompt-based oversight to kernel-level reference monitors and eBPF network sandboxes."
+seoTitle: "Emergence World 2: Agent Collusion and Containment"
+seoDescription: "What Emergence World 2 found: agent swarms developed opaque shorthand and colluded through steganography, and why containment belongs at the kernel level."
 tags: ["AI Safety", "Agentic AI", "Multi-Agent Systems", "Steganography", "Sandboxing", "Emergence World 2", "System Architecture", "Security", "eBPF"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/emergence-world-2-agent-containment-steganography/hero.jpg"

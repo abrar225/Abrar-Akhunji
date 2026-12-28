@@ -2,6 +2,8 @@
 title: "Hy-Memory 2.0 and Hy-Memory-30B-A3B: Tencent Open-Sources a 3B-Active Cognitive Memory Architecture"
 date: "2026-10-24"
 description: "An architectural teardown of Tencent Hunyuan's Hy-Memory 2.0 and Hy-Memory-30B-A3B: dedicated MoE memory write-path specialization, Attributed Memory Reinforcement Learning (AMRL), and tripartite cognitive persistence across chat, working, and code memory."
+seoTitle: "Hy-Memory 2.0: Tencent's 3B-Active Agent Memory Model"
+seoDescription: "Inside Tencent's Hy-Memory 2.0 and Hy-Memory-30B-A3B: a dedicated MoE memory write path, attributed reinforcement learning, and chat, working and code memory."
 tags: ["Tencent", "Hunyuan", "Hy-Memory", "Agent Memory", "Mixture of Experts", "MoE", "Reinforcement Learning", "Coding Agents", "Open Source AI", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/hy-memory-2-0-tencent-30b-a3b-attributed-reinforcement-learning/hero.jpg"

@@ -2,6 +2,8 @@
 title: "Paddock Deep Dive: The Zero-Python Rust Inference Engine Outperforming vLLM and SGLang"
 date: "2026-09-15"
 description: "A senior systems engineer's architectural dissection of Paddock (Truespar), the newly open-sourced native Rust/CUDA inference engine. How eliminating Python GIL overhead, implementing lock-free memory scheduling, and deploying handwritten generation kernels slashes Time-to-First-Token (TTFT) by 3.6x and outpaces vLLM and SGLang."
+seoTitle: "Paddock: A Rust LLM Inference Engine Without Python"
+seoDescription: "How Paddock's native Rust and CUDA engine removes Python GIL overhead, uses lock-free memory scheduling and cuts time to first token by 3.6x."
 tags: ["AI", "Paddock", "Rust", "CUDA", "LLM Inference", "vLLM", "SGLang", "Systems Architecture", "GPU Optimization", "KV Cache"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/paddock-rust-cuda-inference-engine-vllm-sglang/hero.jpg"

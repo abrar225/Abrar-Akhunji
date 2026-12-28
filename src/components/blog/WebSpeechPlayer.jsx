@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Play, Pause, Headphones, RotateCcw, SkipBack, SkipForward } from 'lucide-react';
 import { siteAudio } from '../../lib/audio/siteAudio';
 import { collectNarration, locateNarration, wordBounds } from '../../lib/content/narration';
+import { pickNarrationVoices, voiceLabel } from '../../lib/content/narrationVoices';
 
 export default function WebSpeechPlayer({ contentRef, motionEnabled }) {
   const [supported] = useState(() => 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined');
@@ -26,10 +27,8 @@ export default function WebSpeechPlayer({ contentRef, motionEnabled }) {
     if (!supported) return;
     const synth = window.speechSynthesis;
     const load = () => {
-      const available = synth.getVoices(), english = available.filter(voice => /^en\b/i.test(voice.lang));
-      const list = english.length ? english : available; setVoices(list);
-      const preferred = english.find(voice => /natural|enhanced|premium|neural/i.test(voice.name)) || english.find(voice => voice.default) || english[0] || list[0];
-      setVoiceURI(current => list.some(voice => voice.voiceURI === current) ? current : preferred?.voiceURI || '');
+      const list = pickNarrationVoices(synth.getVoices()); setVoices(list);
+      setVoiceURI(current => list.some(voice => voice.voiceURI === current) ? current : list[0]?.voiceURI || '');
     };
     load(); synth.addEventListener?.('voiceschanged', load);
     const suspend = () => { scrollUntil.current = Date.now() + 4000; };
@@ -122,9 +121,9 @@ export default function WebSpeechPlayer({ contentRef, motionEnabled }) {
   return <section className="narrator" aria-label="Article narrator">
     <div className="narrator-heading"><div><Headphones size={17}/><h2>Listen to this note</h2></div><span>{status === 'playing' ? 'Reading' : status === 'paused' ? 'Paused' : status === 'ended' ? 'Finished' : 'Article narrator'}</span></div>
     {!supported ? <p role="status">This browser does not provide speech playback. The full article is available below.</p> : <>
-      <div className="narrator-settings"><label>Voice<select aria-label="Narration voice" value={voiceURI} onChange={event => changeVoice(event.target.value)}>{!voices.length && <option value="">Browser default</option>}{voices.map(voice => <option value={voice.voiceURI} key={voice.voiceURI}>{voice.name} · {voice.lang}{voice.localService ? ' · device' : ''}</option>)}</select></label><label>Speed<select aria-label="Narration speed" value={rate} onChange={event => changeRate(Number(event.target.value))}>{[.75,1,1.25,1.5,2].map(speed => <option value={speed} key={speed}>{speed}×</option>)}</select></label></div>
+      <div className="narrator-settings"><label>Voice<select aria-label="Narration voice" value={voiceURI} onChange={event => changeVoice(event.target.value)}>{!voices.length && <option value="">Browser default</option>}{voices.map(voice => <option value={voice.voiceURI} key={voice.voiceURI}>{voiceLabel(voice)}</option>)}</select></label><label>Speed<select aria-label="Narration speed" value={rate} onChange={event => changeRate(Number(event.target.value))}>{[.75,1,1.25,1.5,2].map(speed => <option value={speed} key={speed}>{speed}×</option>)}</select></label></div>
       <div className="narrator-transport"><button type="button" className="narrator-play" onClick={() => status === 'playing' ? pause() : playFrom(session.current.position)} aria-label={status === 'playing' ? 'Pause narration' : 'Play narration'}>{status === 'playing' ? <Pause size={19}/> : <Play size={19}/>}</button><div className="narrator-timeline"><label htmlFor="narration-progress">{Math.round(progress)}% <span>{estimated ? 'Estimated progress' : 'Reading progress'}</span></label><input id="narration-progress" type="range" min="0" max="100" step="1" value={progress} onChange={event => seek(Number(event.target.value))} aria-label="Narration progress" aria-valuetext={`${Math.round(progress)} percent${estimated ? ', estimated' : ''}`}/></div><button type="button" onClick={() => section(-1)} aria-label="Previous narration section"><SkipBack size={17}/></button><button type="button" onClick={() => section(1)} aria-label="Next narration section"><SkipForward size={17}/></button><button type="button" onClick={() => { const playing = session.current.playing; cancel(); session.current.position = 0; setProgress(0); setEstimated(false); if (playing) playFrom(0); else setStatus('idle'); }} aria-label="Restart narration"><RotateCcw size={16}/></button></div>
-      <div className="narrator-foot"><label><input type="checkbox" checked={following} onChange={event => { follow.current = event.target.checked; setFollowing(event.target.checked); }}/>Follow text</label><span>Browser voices. Article text only; code and widgets stay quiet.</span></div>
+      <div className="narrator-foot"><label><input type="checkbox" checked={following} onChange={event => { follow.current = event.target.checked; setFollowing(event.target.checked); }}/>Follow text</label><span>The most natural voices on your device. Code and widgets stay quiet.</span></div>
       {message && <p className="narrator-error" role="alert">{message}</p>}
       {status === 'playing' && <button type="button" className="narrator-floating" onClick={pause} aria-label="Pause article narration"><Pause size={17}/><span>Pause reading</span></button>}
     </>}

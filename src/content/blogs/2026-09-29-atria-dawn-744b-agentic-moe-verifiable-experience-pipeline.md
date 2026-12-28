@@ -2,6 +2,8 @@
 title: "Atria Dawn 744B Deep Dive: Inside Shanghai AI Lab's Agentic MoE Architecture & The Verifiable Experience Pipeline"
 date: "2026-09-29"
 description: "A senior systems engineer's architectural teardown of Atria Dawn Preview (arXiv:2609.15818) by Shanghai Artificial Intelligence Laboratory: how this 744-billion-parameter Mixture-of-Experts model replaces scalar RLHF with the Verifiable Experience Pipeline (VEP), leverages GLM-5.2 IndexShare sparse attention across 256K contexts, and executes closed-loop tool environments across Discovery, Creation, Delivery, and Cybersecurity."
+seoTitle: "Atria Dawn 744B: Inside Shanghai AI Lab's Agentic MoE"
+seoDescription: "Inside Atria Dawn Preview, a 744B MoE from Shanghai AI Lab that replaces scalar RLHF with a Verifiable Experience Pipeline and supports 256K contexts."
 tags: ["Atria Dawn", "Shanghai AI Lab", "Mixture of Experts", "GLM-5.2", "Agentic Superintelligence", "Verifiable Experience Pipeline", "Cybersecurity", "SWE-bench", "ExploitBench", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/atria-dawn-744b-agentic-moe-verifiable-experience-pipeline/hero.jpg"

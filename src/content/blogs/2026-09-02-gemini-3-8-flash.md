@@ -2,6 +2,8 @@
 title: "Gemini 3.8 Flash: How Google Hit 73.7% on DeepSWE at One-Seventh of Opus 5's Price: The Terminal-Bench 4.0 Score That Explains the Catch"
 date: "2026-09-02"
 description: "On September 2, 2026 Google shipped Gemini 3.8 Flash and the gated 3.8 Flash Cyber, its third Flash release in 43 days. This is the senior-developer breakdown: the bounded-agency thesis behind the 14-row benchmark table, the 19.1% on Terminal-Bench 4.0 that explains where the model breaks, the long-running agentic loops used to train it, the token-economics trap hidden in the $0.75 promotional price, and what the Fairwind identity-gated distribution model means for the next wave of capability releases."
+seoTitle: "Gemini 3.8 Flash: Benchmarks, Pricing and the Catch"
+seoDescription: "Gemini 3.8 Flash hits 73.7% on DeepSWE but 19.1% on Terminal-Bench 4.0. What the benchmarks, the $0.75 promotional price and the gated Cyber model mean."
 tags: ["AI", "Gemini 3.8 Flash", "Google DeepMind", "LLM", "Agentic Coding", "Cybersecurity", "Fairwind", "Terminal-Bench", "DeepSWE", "LLM Economics", "AI Safety"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/gemini-3-8-flash/hero.jpg"

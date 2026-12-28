@@ -2,6 +2,8 @@
 title: "IsoExec: Bitwise-Identical Training and Inference Across Hopper and Blackwell for LLM RL"
 date: "2026-12-21"
 description: "A systems teardown of IsoExec (arXiv:2612.27534): expressing numerical determinism as region contracts and logical compute schedules to hit zero FP32 log-probability mismatch across vLLM, Megatron, SkyRL, veRL, Slime, and H100-to-B200 clusters while cutting RL step time by 4.1% to 28.7%."
+seoTitle: "IsoExec: Bitwise-Identical Training and Inference for RL"
+seoDescription: "How IsoExec reaches zero FP32 log-probability mismatch between training and inference across H100 and B200 clusters, cutting RL step time by 4.1% to 28.7%."
 tags: ["IsoExec", "Reinforcement Learning", "vLLM", "Megatron-LM", "CUDA", "Inference", "Systems Engineering", "Determinism"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/isoexec-bitwise-identical-training-inference-llm-rl/hero.jpg"

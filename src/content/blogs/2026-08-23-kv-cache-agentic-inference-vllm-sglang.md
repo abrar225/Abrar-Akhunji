@@ -2,6 +2,8 @@
 title: "The KV Cache Crisis: Why Multi-Turn Agents Break LLM Inference (And How SGLang & vLLM Fixed It)"
 date: "2026-08-23"
 description: "As autonomous AI agents scale to 50+ tool calls per task, standard KV caching creates massive prefill latency and VRAM bottlenecks. Here is how SGLang's RadixAttention, vLLM's Disaggregated Serving, and EAGLE-3 solved the agentic inference bottleneck."
+seoTitle: "The KV Cache Crisis: Why Agents Break LLM Inference"
+seoDescription: "Why agents making 50+ tool calls strain KV caching, and how SGLang's RadixAttention, vLLM's disaggregated serving and EAGLE-3 address the bottleneck."
 tags: ["AI", "LLM Inference", "vLLM", "SGLang", "KV Cache", "System Architecture", "Performance"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/kv-cache-agentic-inference/hero.jpg"

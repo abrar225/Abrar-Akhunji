@@ -2,6 +2,8 @@
 title: "Async Attention: Taking KV Cache Reads Off the Critical Path for 10M-Token CPU-Offloaded Decode"
 date: "2026-12-11"
 description: "Long-context LLM decode stalls because every transformer layer waits synchronously on its own KV cache read. Async Attention (arXiv:2612.13771) shifts attention outputs by one token, overlapping the attention work with the next token. In the reported sparse CPU-offload benchmark, attention’s contribution to critical-path latency fell by at least 52x to 124x over 128K to 10M tokens, using about 1.1 MB of GPU attention memory per layer per sequence."
+seoTitle: "Async Attention: KV Cache Reads Off the Critical Path"
+seoDescription: "How Async Attention shifts outputs by one token so KV reads overlap decoding, cutting critical-path attention latency at least 52x in sparse CPU-offload tests."
 tags: ["Async Attention", "KV Cache", "CPU Offloading", "HNSW", "Sparse Attention", "CUDA Streams", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/async-attention-critical-path-offload-cpu-hnsw/hero.jpg"

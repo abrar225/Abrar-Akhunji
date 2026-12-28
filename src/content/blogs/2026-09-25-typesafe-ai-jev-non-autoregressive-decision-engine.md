@@ -2,6 +2,8 @@
 title: "TypeSafe AI Jev: Non-Autoregressive 'System 1' Decision Engines, RLCD Calibration, and Why 200x Faster Typed Predictions Are Replacing LLM Function Calling"
 date: "2026-09-25"
 description: "A senior systems engineer's architectural teardown of TypeSafe AI's Jev: why using autoregressive generative decoders for JSON routing and classification introduces crippling latency and jitter, how parallel representation projections enable sub-100ms discrete decisions over typed manifolds (Choice, Score, Noul), and the Reinforcement Learning for Calibrated Decisions (RLCD) math that guarantees zero schema hallucinations."
+seoTitle: "TypeSafe AI Jev: Typed Decisions Without an LLM Decoder"
+seoDescription: "Why autoregressive decoders are slow for JSON routing, and how TypeSafe AI's Jev makes typed, calibrated decisions in under 100ms with parallel projections."
 tags: ["TypeSafe AI", "Jev", "LLM Inference", "Agentic AI", "Function Calling", "Systems Architecture", "Machine Learning", "RLCD", "AI Routing"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/typesafe-ai-jev-non-autoregressive-decision-engine/hero.jpg"

@@ -2,6 +2,8 @@
 title: "NVIDIA OpenShell Deep Dive: Inside the Rust-Based Kernel Sandbox, Landlock LSM, Seccomp-BPF & The Zero-Trust Agent Runtime"
 date: "2026-09-30"
 description: "An architectural teardown of NVIDIA OpenShell (Apache 2.0): how the newly open-sourced Rust runtime replaces brittle prompt-based guardrails with Linux Landlock LSM, Seccomp-BPF system call filtering, out-of-process credential brokering, and hardware-enforced telemetry via NVIDIA Sentry and BlueField-4 DPUs."
+seoTitle: "NVIDIA OpenShell: A Kernel Sandbox for AI Agents"
+seoDescription: "How NVIDIA OpenShell, written in Rust, replaces prompt-based guardrails with Landlock LSM, Seccomp-BPF filtering, credential brokering and hardware telemetry."
 tags: ["NVIDIA OpenShell", "Agent Security", "Rust", "Linux Kernel", "Landlock LSM", "Seccomp-BPF", "Zero Trust", "AI Containment", "Autonomous Agents", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/nvidia-openshell-kernel-sandbox-landlock-seccomp-agent-runtime/hero.jpg"

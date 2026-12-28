@@ -2,6 +2,8 @@
 title: "FlashMap: Flow Map Speculative Decoding and the Mathematical Elimination of Suffix Decay"
 date: "2026-10-26"
 description: "A systems engineering teardown of FlashMap (arXiv:2610.24365): replacing factorized discrete diffusion drafters with continuous flow matching ODEs, modeling joint inter-token dependencies, eliminating suffix decay, and hitting 6.1x lossless speculative decoding speedups in vLLM and SGLang."
+seoTitle: "FlashMap: Flow Map Speculative Decoding Explained"
+seoDescription: "How FlashMap replaces discrete diffusion drafters with flow matching to eliminate suffix decay, reaching 6.1x lossless speedups in vLLM and SGLang."
 tags: ["FlashMap", "Speculative Decoding", "Flow Matching", "LLM Inference", "vLLM", "SGLang", "GPU Optimization", "Continuous Flow", "Systems Engineering", "Deep Learning Kernels"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/flashmap-flow-map-speculative-decoding/hero.jpg"

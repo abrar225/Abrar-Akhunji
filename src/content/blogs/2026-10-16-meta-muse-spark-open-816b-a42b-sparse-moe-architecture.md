@@ -2,6 +2,8 @@
 title: "Meta Muse-Spark-Open-816B-A42B: Inside Meta's 816B Sparse MoE Titan, NVFP4 Quantization, Dual-Channel Reasoning, and Running Local Clusters on Apple Silicon M5 Ultra"
 date: "2026-10-16"
 description: "A senior systems engineer's architectural teardown of Meta's Muse-Spark-Open-816B-A42B: dissecting the 62-layer 256-expert sparse MoE topology, Top-8 routing dynamics, QK-normalized GQA attention across 1M tokens, the dual-stream Commentary Channel for verifiable agentic reasoning, NVFP4 compression kernels, and the Apple MLX cluster configuration powering local 816B inference."
+seoTitle: "Meta Muse-Spark-Open-816B: Architecture and Local Setup"
+seoDescription: "Inside Meta's Muse-Spark-Open-816B-A42B: 256-expert MoE routing, 1M-token attention, a separate Commentary Channel, and running it on Apple MLX clusters."
 tags: ["Meta AI", "Muse Spark Open", "Mixture of Experts", "MoE Architecture", "Apple Silicon", "MLX", "NVFP4", "SWE-bench", "Agentic AI", "Inference Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/meta-muse-spark-open-816b-a42b-sparse-moe-architecture/hero.jpg"

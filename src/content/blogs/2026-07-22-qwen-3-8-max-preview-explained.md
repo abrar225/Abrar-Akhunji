@@ -2,6 +2,7 @@
 title: "2.4 Trillion Parameters, Zero Benchmarks: Inside Qwen3.8-Max"
 date: "2026-07-22"
 description: "Alibaba's Qwen3.8-Max previewed at 2.4T parameters with a bold 'second only to Fable 5' claim — but no benchmarks exist yet. Here is everything confirmed so far."
+seoDescription: "Alibaba's Qwen3.8-Max previewed at 2.4T parameters with a bold 'second only to Fable 5' claim, but no benchmarks exist yet. Here is what is confirmed."
 tags: ["AI", "Qwen3.8-Max", "Alibaba", "LLM", "AI Benchmarks", "Frontier Models"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/qwen-3-8-max/hero.jpg"

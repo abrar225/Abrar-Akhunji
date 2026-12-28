@@ -2,6 +2,8 @@
 title: "Ling 3.1 Flash Deep Dive: 560B Sparse MoE, 25B Active Parameters, Hybrid Test-Time Reasoning, and Ant Group’s Enterprise Agent Engine"
 date: "2026-10-10"
 description: "An architectural breakdown of InclusionAI and Ant Group’s Ling 3.1 Flash: how a 560B-parameter granular Mixture-of-Experts (25B active tokens), hybrid test-time reasoning search, 1M context, and industrial domain pretraining achieve frontier coding and CyberGym performance at flash-tier inference economics."
+seoTitle: "Ling 3.1 Flash: Ant Group's 560B Hybrid Reasoning MoE"
+seoDescription: "Inside Ling 3.1 Flash from InclusionAI and Ant Group: a 560B MoE with 25B active parameters, hybrid test-time reasoning, 1M context and CyberGym results."
 tags: ["InclusionAI", "Ant Group", "Ling 3.1 Flash", "Mixture of Experts", "Hybrid Reasoning", "Agentic AI", "Cybersecurity", "Systems Engineering", "Inference Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/ling-3-1-flash-560b-hybrid-reasoning-moe-architecture/hero.jpg"

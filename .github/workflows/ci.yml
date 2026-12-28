@@ -4,10 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The daily contribution refresh starts this workflow after it commits.
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  verify:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,10 +30,6 @@ jobs:
       - run: npm run build
       - run: npm test
 
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:versions
-      - run: npm run test:station
-
       - name: Verify generated SEO artifacts
         run: |
           test -f dist/sitemap.xml
@@ -38,5 +40,96 @@ jobs:
           test -f dist/404.html
           test -f dist/hire/index.html
           test -f "dist/blog/index.html"
+          grep -q 'action="/api/newsletter.php"' dist/blog/index.html
           ! grep -q "/blog/2026-" dist/sitemap.xml
           ! grep -q "/versions/" dist/sitemap.xml dist/feed.xml dist/llms.txt dist/llms-full.txt
+
+      # Every job below tests or deploys this exact build.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          include-hidden-files: true
+          compression-level: 1
+          retention-days: 3
+
+  browser:
+    name: browser (${{ matrix.suite }})
+    needs: build
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: site
+            run: node tests/e2e/run.mjs
+          - suite: reader
+            run: node tests/e2e/reader.mjs
+          - suite: station
+            run: node tests/e2e/station.mjs && node tests/e2e/newsletter.mjs
+          - suite: versions
+            run: node tests/e2e/versions.mjs
+          - suite: studio
+            run: node tests/e2e/with-preview.mjs desk-os studio-apps studio-sound
+          # The games need a GPU, which only the macOS runners offer.
+          - suite: games
+            os: macos-latest
+            run: node tests/e2e/with-preview.mjs games
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: node scripts/build-blog-index.mjs
+      # Studio and games use the Chrome that is already on the runner.
+      - if: matrix.suite != 'studio' && matrix.suite != 'games'
+        run: npx playwright install --with-deps chromium
+      - run: ${{ matrix.run }}
+
+  deploy:
+    needs: [build, browser]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide whether to deploy
+        id: gate
+        env:
+          HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
+        run: |
+          if [ -z "$HOSTINGER_API_TOKEN" ]; then
+            echo "::notice::Not deployed. Add the HOSTINGER_API_TOKEN repository secret to turn on automatic deploys."
+          elif [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "::notice::Not deployed. A newer commit on main will deploy instead."
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.go
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.gate.outputs.go
+        run: npm ci --no-audit --no-fund
+      - if: steps.gate.outputs.go
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - if: steps.gate.outputs.go
+        env:
+          HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}
+        run: node scripts/deploy-hostinger.mjs
+      - if: steps.gate.outputs.go
+        run: node scripts/build-blog-index.mjs && node scripts/verify-live.mjs

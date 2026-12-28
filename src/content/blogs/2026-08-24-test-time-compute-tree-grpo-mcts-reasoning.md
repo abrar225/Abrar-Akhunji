@@ -2,6 +2,8 @@
 title: "The Test-Time Compute Blueprint: How MCTS, Tree-GRPO, and Process Reward Models Scaled Reasoning Beyond Pre-Training"
 date: "2026-08-24"
 description: "Pre-training scaling laws have collided with data walls and diminishing returns. Here is how inference-time scaling, powered by Monte Carlo Tree Search, Tree-GRPO, and Process Reward Models (PRMs), is enabling 7B and 32B models to out-reason 400B giants in production."
+seoTitle: "Test-Time Compute: MCTS, Tree-GRPO and Reward Models"
+seoDescription: "How inference-time scaling with Monte Carlo Tree Search, Tree-GRPO and Process Reward Models lets 7B and 32B models out-reason 400B giants in production."
 tags: ["AI", "Test-Time Compute", "MCTS", "Tree-GRPO", "Process Reward Models", "Reasoning", "LLM Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/test-time-compute-tree-grpo-mcts-reasoning/hero.jpg"

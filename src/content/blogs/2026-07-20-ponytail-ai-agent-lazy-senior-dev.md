@@ -2,6 +2,8 @@
 title: "The Ponytail Effect: How One GitHub Repo Stops Claude Code From Over-Building Everything"
 date: "2026-07-20"
 description: "Ponytail is the open-source tool that makes Claude Code, Codex, and Copilot CLI write the minimum code that actually works. Here's how it works and how to run it safely."
+seoTitle: "Ponytail: Stop Claude Code From Over-Building"
+seoDescription: "Ponytail is the open-source tool that makes Claude Code, Codex and Copilot CLI write the minimum code that works. How it works and how to run it safely."
 tags: ["AI", "Claude Code", "Ponytail", "Coding Assistants", "YAGNI", "Tech Debt"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/ponytail/hero.jpg"

@@ -301,11 +301,12 @@ export default function BlogPost({ sky, onRouteReady, initialPost }) {
   return (
     <>
       <SEO
-        title={`${meta.title} | Abrar Akhunji`}
-        description={meta.description}
+        title={post?.searchTitle || meta.title}
+        description={post?.searchDescription || meta.description}
         path={postPath(meta.slug)}
         type="article"
         image={meta.heroImage}
+        imageAlt={meta.title}
         publishedTime={meta.date}
         modifiedTime={post?.updated || meta.updated}
         keywords={meta.tags}
@@ -341,7 +342,7 @@ export default function BlogPost({ sky, onRouteReady, initialPost }) {
         <span className="sr-only" aria-live="polite">{shareState === 'copied' ? 'Link copied to clipboard' : shareState === 'error' ? 'Could not copy the link' : ''}</span>
         <div className="iw-heading">
           <div>
-            <div className="iw-meta"><time dateTime={meta.date}>{new Date(meta.date+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</time> / {meta.readingTime} min read</div>
+            <div className="iw-meta"><time dateTime={meta.date}>{new Date(meta.date+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</time> / {mode === 'dev' ? meta.devReadingTime : meta.readingTime} min read</div>
             <h1>{meta.title}</h1>
             <div className="iw-credit">By {meta.author}
               <details><summary>Abstract &amp; topics</summary><p>{meta.description}</p>

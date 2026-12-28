@@ -2,6 +2,8 @@
 title: "Claude Fable 5.1 vs. Meta Muse Spark 1.3: The $0.25 Cache Shift, Tool-Call Pruning, and the Real Economics of Agentic Engineering"
 date: "2026-09-04"
 description: "With Anthropic dropping Claude Fable 5.1 and Meta releasing Muse Spark 1.3 within 48 hours of each other, frontier AI has entered a decisive battle over agentic unit economics. Anthropic slashed cache read pricing by 75% down to $0.25/1M tokens while collapsing safety false-positives; Meta overhauled action dispatching to eliminate 20% of tool calls and 25% of trajectory tokens at $1.25/$4.25 per 1M tokens. Here is the senior developer breakdown: the exact mathematics of 30-turn agentic loops, why Fable 5.1 can run cheaper than Opus 5, the 'max' vs 'xhigh' benchmark realities on DeepSWE, and the definitive production routing engine."
+seoTitle: "Claude Fable 5.1 vs Meta Muse Spark 1.3: Agent Costs"
+seoDescription: "Claude Fable 5.1 or Muse Spark 1.3? The cost of a 30-turn agent loop, the effect of $0.25 cache reads and 20% fewer tool calls, and how to route between them."
 tags: ["AI", "Claude Fable 5.1", "Meta Muse Spark 1.3", "Anthropic", "Meta AI", "Agentic AI", "Prompt Caching", "DeepSWE", "Terminal-Bench", "LLM Economics", "Software Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-fable-5-1-vs-meta-muse-spark-1-3-agentic-economics/hero.jpg"

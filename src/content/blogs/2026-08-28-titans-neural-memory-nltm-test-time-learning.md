@@ -2,6 +2,8 @@
 title: "Inside Titans & Neural Long-Term Memory (NLTM): How Test-Time Memory Networks Replace Vector RAG and KV Cache Bloat in Autonomous Agents"
 date: "2026-08-28"
 description: "Why static vector RAG and quadratic KV caching collapse under multi-hour autonomous agent workflows. Here is the definitive systems teardown of Titans Neural Long-Term Memory (NLTM), leveraging surprise-driven gradient updates, fast weight programmers, and test-time weight adaptation to achieve sub-millisecond memory recall across 2M+ token horizons."
+seoTitle: "Titans and Neural Long-Term Memory for AI Agents"
+seoDescription: "How Titans Neural Long-Term Memory adapts at test time through surprise-driven updates, giving agents sub-millisecond recall across 2M+ token horizons."
 tags: ["AI", "LLM", "Agentic Systems", "Neural Memory", "Titans Architecture", "System Design", "Inference Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/titans-neural-memory-nltm-test-time-learning/hero.jpg"

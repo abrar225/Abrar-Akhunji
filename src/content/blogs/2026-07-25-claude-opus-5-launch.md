@@ -2,6 +2,7 @@
 title: "Claude Opus 5 Honestly Reviewed: What's Actually New"
 date: "2026-07-25"
 description: "Claude Opus 5 launched July 24, 2026 at the same $5/$25 per-million-token price as Opus 4.8 — but with a step change in coding and agentic performance. Full breakdown."
+seoDescription: "Claude Opus 5 launched July 24, 2026 at the same $5/$25 per-million-token price as Opus 4.8, with a step change in coding and agentic performance."
 tags: ["AI", "Claude Opus 5", "Anthropic", "LLM", "Agentic AI", "AI Benchmarks"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-opus-5/hero.png"

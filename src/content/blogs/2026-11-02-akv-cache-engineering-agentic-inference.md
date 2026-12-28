@@ -2,6 +2,8 @@
 title: "AKV: Cache Engineering for Autonomous Agents and State-Preserving Prefix Invalidation Bypass"
 date: "2026-11-02"
 description: "A systems engineering breakdown of AKV (arXiv:2610.28577): eliminating catastrophic re-prefills in long-horizon LLM agents via direct drop and repos KV cache primitives, extended radix tree matching, and segment-batch attention."
+seoTitle: "AKV: KV Cache Engineering for Long-Running LLM Agents"
+seoDescription: "How AKV avoids costly re-prefills in long-running LLM agents with direct drop and repos cache primitives, extended radix matching and segment-batch attention."
 tags: ["AKV", "Cache Engineering", "KV Cache", "vLLM", "SGLang", "Systems Engineering", "Inference", "Agentic AI"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/akv-cache-engineering-agentic-inference/hero.jpg"

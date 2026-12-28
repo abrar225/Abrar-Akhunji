@@ -33,6 +33,8 @@ npm run preview
 | `npm run validate:content` | Validate every post without writing the index |
 | `npm test` | Unit tests for parsers, URLs, index integrity and hosting config |
 | `npm run test:e2e` | Build, start preview, run browser checks (requires Playwright Chromium) |
+| `npm run test:reader` | Build, then check the article page: narrator, reading times, charts and study cards |
+| `npm run test:studio` | Desktop OS, apps, sound and games against an existing build (requires Chrome) |
 | `npm run deploy:hostinger` | Build and deploy `dist/` through the Hostinger API |
 
 Install the E2E browser once:
@@ -50,7 +52,9 @@ Create `src/content/blogs/YYYY-MM-DD-your-slug.md`. The date prefix is stripped 
 title: "A precise, specific title"
 date: "2026-10-25"
 updated: "2026-10-26"
-description: "One or two sentences that work as a meta description."
+description: "One or two sentences shown on the page, in the feed and in llms.txt."
+seoTitle: "Search title, 60 characters or fewer"
+seoDescription: "Search description, 160 characters or fewer."
 tags: ["LLM Inference", "Systems"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/your-slug/hero.jpg"
@@ -81,6 +85,7 @@ More technical detail.
 Rules enforced by the build:
 
 - `title`, `date`, `description`, `author` and at least one tag are required.
+- The search title must be 60 characters or fewer and the search description 160 or fewer. Set `seoTitle` and `seoDescription` when `title` or `description` is longer. ` | Abrar Akhunji` is added to the title when it fits.
 - Local `heroImage` and inline image paths must exist under `public/`.
 - `:::eli5`, `:::dev` and `:::interactive` blocks must be closed.
 - Interactive blocks must contain valid JSON.
@@ -125,4 +130,8 @@ Open a generated page and check that it contains exactly one `<title>`, one cano
 
 ## Environment
 
-No environment variables are needed. If an old `.env` with `FREELLM_*` keys still exists from the removed Digital Twin, rotate those keys and delete the file; nothing in the current build reads them.
+No environment variables are needed. `npm run build` turns newsletter signup on; set `VITE_NEWSLETTER_ENABLED=false` to build without it. `npm run dev` leaves it off, because Vite does not run PHP.
+
+## Design history
+
+The notes under `docs/v5/`, `docs/avi-study/` and similar folders record past design work. Their screenshots and captures are kept outside the repository, in `../abrar-portfolio-design-archive/docs/`.

@@ -2,6 +2,8 @@
 title: "MiniMax Rebuilt Its Coding Agent on Pi — Here's What Pi Actually Is"
 date: "2026-08-09"
 description: "MiniMax Code 2.0 is built on Pi, an 85K-star open-source agent framework run by two individual maintainers — with no built-in permission system. Here's the full picture."
+seoTitle: "MiniMax Code 2.0 Runs on Pi: What Pi Actually Is"
+seoDescription: "MiniMax Code 2.0 is built on Pi, an 85K-star open-source agent framework run by two maintainers, with no built-in permission system. The full picture."
 tags: ["AI", "MiniMax", "Coding Agents", "Open Source", "Security", "Pi"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/minimax-code-2-pi/hero.png"

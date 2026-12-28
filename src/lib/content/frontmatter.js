@@ -253,6 +253,37 @@ export function calculateReadingTime(text, wordsPerMinute = 200) {
   return Math.max(1, Math.ceil(words / wordsPerMinute));
 }
 
+/**
+ * Minutes for each reading mode. A post holds two versions of the same article
+ * and readers see one at a time, so the versions are never added together.
+ * `plain` is the default everywhere a single number is shown.
+ */
+export function readingTimes(sections) {
+  const minutes = (mode) => calculateReadingTime(sections
+    .filter((section) => section.type === 'neutral' || section.type === mode)
+    .map((section) => section.content || '')
+    .join(' '));
+  return { plain: minutes('eli5'), dev: minutes('dev') };
+}
+
+/* ── search result text ─────────────────────────────────────── */
+
+export const SEARCH_TITLE_MAX = 60;
+export const SEARCH_DESCRIPTION_MAX = 160;
+const TITLE_SUFFIX = ' | Abrar Akhunji';
+
+/**
+ * Title and description for search results and link previews. Headlines stay as
+ * written on the page; long ones set a shorter `seoTitle` / `seoDescription`.
+ */
+export function searchMeta({ title, description, seoTitle, seoDescription }) {
+  const text = String(seoTitle || title || '');
+  return {
+    searchTitle: text.length + TITLE_SUFFIX.length <= SEARCH_TITLE_MAX ? text + TITLE_SUFFIX : text,
+    searchDescription: String(seoDescription || description || ''),
+  };
+}
+
 /* ── safety checks used by the content build ────────────────── */
 
 const DANGEROUS_PATTERNS = [

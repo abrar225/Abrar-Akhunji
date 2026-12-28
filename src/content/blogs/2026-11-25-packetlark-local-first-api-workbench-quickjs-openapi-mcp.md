@@ -2,6 +2,8 @@
 title: "PacketLark Internals: QuickJS Script Isolation, DNS-Pinned Capability Grants, and OpenAPI 3.1 Inference"
 date: "2026-11-25"
 description: "Inside PacketLark, built by Abrar Akhunji: a zero-cloud HTTP workbench running on 127.0.0.1 with plaintext Git-friendly JSON collections, 64 MiB QuickJS worker sandboxes, TOCTOU-free DNS lookup pinning, HTTP capture proxy, OpenAPI 3.1 synthesis, and local stdio MCP."
+seoTitle: "PacketLark Internals: QuickJS Sandboxes and DNS Pinning"
+seoDescription: "Inside PacketLark by Abrar Akhunji: a local HTTP workbench with Git-friendly JSON collections, QuickJS sandboxes, DNS pinning, OpenAPI 3.1 and stdio MCP."
 tags: ["PacketLark", "API Client", "QuickJS", "OpenAPI 3.1", "MCP", "Local First", "Security", "Abrar Akhunji"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/packetlark-local-first-api-workbench-quickjs-openapi-mcp/hero.jpg"

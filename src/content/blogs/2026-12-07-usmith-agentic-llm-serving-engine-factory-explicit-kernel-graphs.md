@@ -2,6 +2,8 @@
 title: "μSmith: Replacing General-Purpose LLM Engines with Agent-Built Kernel Graphs"
 date: "2026-12-07"
 description: "General-purpose inference engines like vLLM and SGLang trade peak silicon utilization for cross-model modularity. μSmith (arXiv:2612.02898) turns coding agents into an engine factory over explicit source-compiled kernel graphs, delivering up to 16.0x throughput per GPU on NVIDIA GB300 and up to 1.72x over H100 vLLM from an older A100."
+seoTitle: "μSmith: Agent-Built Kernel Graphs Instead of LLM Engines"
+seoDescription: "How μSmith turns coding agents into an engine factory over kernel graphs, with up to 16.0x more throughput per GPU on GB300 than general-purpose engines."
 tags: ["μSmith", "Inference Systems", "CUDA Graphs", "Kernel Fusion", "vLLM", "SGLang", "NVIDIA Blackwell", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/usmith-agentic-llm-serving-engine-factory-explicit-kernel-graphs/hero.jpg"

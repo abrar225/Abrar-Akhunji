@@ -2,6 +2,8 @@
 title: "HAWK: Heterogeneity-Aware KV Cache Transfer for GPU-NPU Phase-Disaggregated LLM Inference"
 date: "2026-11-02"
 description: "A systems engineering breakdown of HAWK (arXiv:2610.29873): resolving the cross-device KV cache transfer bottleneck in GPU-NPU phase-disaggregated inference via in-flight RDMA layout transposition and zero-copy scatter-gather pipelines."
+seoTitle: "HAWK: KV Cache Transfer Between GPUs and NPUs"
+seoDescription: "How HAWK clears the KV cache transfer bottleneck in GPU-NPU phase-disaggregated inference with in-flight RDMA layout transposition and zero-copy pipelines."
 tags: ["HAWK", "Disaggregated Inference", "KV Cache", "NPU", "vLLM", "Systems Engineering", "RDMA", "GPU Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/hawk-gpu-npu-phase-disaggregated-kv-cache-transfer/hero.jpg"

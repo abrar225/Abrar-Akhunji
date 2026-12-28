@@ -7,8 +7,11 @@ export function splitNarration(text, limit = 160) {
     if (start >= text.length) break;
     let end = Math.min(text.length, start + limit);
     if (end < text.length) {
-      const sentence = [...text.slice(start, end).matchAll(/[.!?](?:\s|$)/g)].at(-1);
-      if (sentence && sentence.index > limit * .35) end = start + sentence.index + 1;
+      // Each part is spoken separately, so a break is heard as a pause. Break where a reader would breathe.
+      const slice = text.slice(start, end), last = pattern => [...slice.matchAll(pattern)].at(-1);
+      const sentence = last(/[.!?](?:\s|$)/g), clause = last(/[,;:](?:\s|$)/g), long = match => match?.index > limit * .35;
+      const pause = long(sentence) ? sentence : long(clause) ? clause : sentence;
+      if (pause) end = start + pause.index + 1;
       else { const space = text.lastIndexOf(' ', end); if (space > start) end = space; }
     }
     const spoken = text.slice(start, end).trimEnd();

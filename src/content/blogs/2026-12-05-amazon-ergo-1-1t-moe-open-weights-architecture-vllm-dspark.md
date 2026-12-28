@@ -2,6 +2,8 @@
 title: "Amazon Ergo: 1.1T MoE Open-Weights Architecture, DeepGEMM MegaMoE, and DSpark Serving"
 date: "2026-12-05"
 description: "Amazon Frontier Model Research released Amazon Ergo (1.1T total, 55B active, 1M context) on December 1, 2026 under open weights. Built with 256 non-gated ReLU-squared experts, per-expert output RMSNorm, 3:1 sliding-window to global NoPE attention, and a 3.24B DSpark speculator, Ergo hits 74.2% on DeepSWE, 301.9 tok/s single-user on 8x B300, and 2,200 tok/s on Trainium3SR."
+seoTitle: "Amazon Ergo: Inside the 1.1T Open-Weights MoE"
+seoDescription: "Inside Amazon Ergo, a 1.1T open-weights MoE with 55B active parameters and 1M context: its 256 experts, DSpark speculator, and 74.2% score on DeepSWE."
 tags: ["Amazon Ergo", "Open Weights", "MoE", "vLLM", "DSpark", "MXFP4", "DeepGEMM", "AWS Trainium3"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/amazon-ergo-1-1t-moe-open-weights-architecture-vllm-dspark/hero.jpg"

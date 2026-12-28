@@ -2,6 +2,7 @@
 title: "UlaCache: Unified Logical Addressing for Sparse LLM Serving"
 date: "2026-11-01"
 description: "A systems engineering breakdown of UlaCache (arXiv:2610.29820): virtualized unified logical address spaces for multi-tier KV caching, Parallel Bucketed LRU (PB-LRU), and tensor-parallel sparse attention serving on H200 and Blackwell B300."
+seoDescription: "How UlaCache gives multi-tier KV caches one logical address space, with Parallel Bucketed LRU and tensor-parallel sparse attention on H200 and B300."
 tags: ["UlaCache", "Sparse Attention", "KV Cache", "vLLM", "SGLang", "Systems Engineering", "CUDA", "GPU Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/ulacache-unified-logical-addressing-sparse-llm-serving/hero.jpg"

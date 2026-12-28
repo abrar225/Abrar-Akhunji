@@ -2,6 +2,8 @@
 title: "OpenAI Skydive: Continuous Desktop Streaming, Exact Plan Access, and the Real-Time Safety Stack"
 date: "2026-12-15"
 description: "A complete practitioner guide and systems teardown of OpenAI Skydive on macOS: exact Pro and Business Premium plan eligibility, setup and shortcuts, GPT-6.1 Terra continuous video/audio streaming (17x to 26x faster action speed, 5x faster on OSWorld 2.1), and its two-tier synchronous safety stack."
+seoTitle: "OpenAI Skydive: Desktop Streaming, Plan Access and Safety"
+seoDescription: "A guide to OpenAI Skydive on macOS: Pro and Business Premium access, setup and shortcuts, GPT-6.1 Terra continuous streaming, and its two-tier safety stack."
 tags: ["OpenAI", "Skydive", "Computer Use", "GPT-6.1 Terra", "macOS", "Agentic AI", "Multimodal Streaming", "AI Safety"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/openai-skydive/hero.jpg"

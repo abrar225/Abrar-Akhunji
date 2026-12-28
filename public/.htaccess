@@ -13,6 +13,11 @@ AddDefaultCharset UTF-8
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
+  # One host for every page. Certificate checks stay reachable on both.
+  RewriteCond %{HTTP_HOST} ^www\.abrarakhunji\.com$ [NC]
+  RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+  RewriteRule ^(.*)$ https://abrarakhunji.com/$1 [R=301,L]
+
   # The standalone showcase remains available only in its archived release.
   RewriteRule ^agents-at-work(?:/|$) - [G,L]
 
@@ -80,7 +85,10 @@ ErrorDocument 404 /404.html
   ExpiresByType text/markdown "access plus 1 hour"
   ExpiresByType application/json "access plus 1 hour"
   ExpiresByType text/css "access plus 1 year"
+  # The live server sends scripts as application/x-javascript.
   ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType application/x-javascript "access plus 1 year"
+  ExpiresByType text/javascript "access plus 1 year"
   ExpiresByType image/jpeg "access plus 1 year"
   ExpiresByType image/png "access plus 1 year"
   ExpiresByType image/webp "access plus 1 year"

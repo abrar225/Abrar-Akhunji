@@ -2,6 +2,8 @@
 title: "IFM K2 Horizon Deep Dive: Inside Mixture-of-Value Attention (MoVA), 2,880 Value Matrices, and the 36B-A4B Sparse Inference Frontier"
 date: "2026-10-02"
 description: "An architectural breakdown of IFM's K2 Horizon release and Mixture-of-Value Attention (MoVA): how routing tokens across 2,880 value projection matrices instead of FFN experts delivers 36B reasoning capacity with 4B active parameters, reshaping KV-cache scaling and agentic inference."
+seoTitle: "IFM K2 Horizon: Mixture-of-Value Attention Explained"
+seoDescription: "How IFM's K2 Horizon routes tokens across 2,880 value matrices instead of FFN experts, giving 36B reasoning capacity with 4B active parameters."
 tags: ["K2 Horizon", "MoVA", "Mixture of Value Attention", "MoE", "Transformer Architecture", "LLM Inference", "vLLM", "Open Source AI", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/k2-horizon-mova-mixture-of-value-attention/hero.jpg"

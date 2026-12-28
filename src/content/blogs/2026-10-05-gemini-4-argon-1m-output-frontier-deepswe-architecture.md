@@ -2,6 +2,8 @@
 title: "Gemini 4 Argon Deep Dive: 1-Million Autoregressive Output Tokens, DeepSWE 77.9%, and the Architecture of Unbounded Code Generation"
 date: "2026-10-05"
 description: "A technical architectural breakdown of Google DeepMind's Gemini 4 Argon: how speculative hierarchical chunk decoding and sparse RingAttention unlock 1-million-token single-pass outputs, smashing DeepSWE v1.1 at 77.9% and reshaping autonomous software engineering."
+seoTitle: "Gemini 4 Argon: 1M Output Tokens and 77.9% on DeepSWE"
+seoDescription: "How Gemini 4 Argon produces 1-million-token outputs in one pass with hierarchical chunk decoding and sparse RingAttention, and scores 77.9% on DeepSWE v1.1."
 tags: ["Gemini 4 Argon", "Google DeepMind", "1M Output Context", "DeepSWE", "Agent Architecture", "Cybersecurity", "Autonomous Coding", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/gemini-4-argon-1m-output-frontier-deepswe-architecture/hero.jpg"

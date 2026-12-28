@@ -2,6 +2,8 @@
 title: "Fixo Flow Architecture: Zero-Cloud Desktop Dictation on Apple MLX and CTranslate2"
 date: "2026-11-25"
 description: "Inside Fixo Flow, built by Abrar Akhunji: PortAudio bounded ring buffers, Apple Silicon MLX versus CTranslate2 CPU inference, crash-safe WAV recovery, noncascading rules, and honest LibriSpeech benchmarks against SpeakType v2 and paid cloud subscriptions."
+seoTitle: "Fixo Flow: Local Dictation on Apple MLX and CTranslate2"
+seoDescription: "Inside Fixo Flow by Abrar Akhunji: local voice dictation with Apple MLX and CTranslate2, crash-safe recording recovery, and honest LibriSpeech benchmarks."
 tags: ["Fixo Flow", "Whisper MLX", "CTranslate2", "Local AI", "Voice Dictation", "Apple Silicon", "Abrar Akhunji", "MIT Open Source"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/fixo-flow-local-whisper-mlx-desktop-voice-dictation-architecture/hero.jpg"

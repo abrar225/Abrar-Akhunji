@@ -2,6 +2,8 @@
 title: "OpenAI's Astra: What 'Cannot Rule Out Critical' Actually Means"
 date: "2026-08-09"
 description: "OpenAI says it can't rule out that its unreleased Astra model has reached the highest cyber-risk tier in its safety framework. Here's exactly what that does and doesn't mean."
+seoTitle: "OpenAI's Astra: What 'Cannot Rule Out Critical' Means"
+seoDescription: "OpenAI says it can't rule out that its unreleased Astra model has reached its highest cyber-risk tier. Here is what that does and doesn't mean."
 tags: ["AI", "OpenAI", "Cybersecurity", "Governance", "Astra", "Preparedness Framework"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/openai-astra/hero.jpg"

@@ -27,7 +27,8 @@ import {
   parseFrontmatter,
   parseContentBlocks,
   normalizeSlug,
-  calculateReadingTime,
+  readingTimes,
+  searchMeta,
 } from '../src/lib/content/frontmatter.js';
 import { markdownToHtml } from '../src/lib/content/markdown.js';
 import {
@@ -135,7 +136,8 @@ function readPosts() {
       faq: Array.isArray(data.faq) ? data.faq : null,
       sections,
       content,
-      readingTime: calculateReadingTime(text),
+      ...searchMeta(data),
+      readingTime: readingTimes(sections).plain,
       wordCount: text.split(/\s+/).filter(Boolean).length,
     };
   });
@@ -892,8 +894,8 @@ function main() {
   for (const post of posts) {
     const html = cleanBaseHtml(baseHtml)
       .replace('</head>', `${headTags({
-        title: `${post.title} | Abrar Akhunji`,
-        description: post.description,
+        title: post.searchTitle,
+        description: post.searchDescription,
         pagePath: postPath(post.slug),
         type: 'article',
         image: post.heroImageUrl,

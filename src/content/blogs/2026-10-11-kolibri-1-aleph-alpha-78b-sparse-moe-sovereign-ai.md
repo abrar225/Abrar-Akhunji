@@ -2,6 +2,8 @@
 title: "Kolibri 1 Deep Dive: Aleph Alpha’s 78.1B Apache 2.0 MoE, 3.46B Active Parameters, 384 Micro-Experts, Hybrid Attention, and Sovereign European Intelligence"
 date: "2026-10-11"
 description: "An architectural breakdown of Aleph Alpha's open-weight Kolibri 1: how 384 micro-experts (3.46B active per token), hybrid full and sliding-window attention across 1M context, and sovereign European B200 cluster pretraining deliver blazing inference speed and compliance-grade autonomy under an Apache 2.0 license."
+seoTitle: "Kolibri 1: Aleph Alpha's 78.1B Apache 2.0 MoE"
+seoDescription: "Inside Aleph Alpha's open-weight Kolibri 1: 384 micro-experts with 3.46B active parameters, hybrid attention over 1M context, and European B200 training."
 tags: ["Aleph Alpha", "Kolibri 1", "Mixture of Experts", "Open Weights", "Apache 2.0", "Systems Engineering", "Sovereign AI", "Sliding Window Attention", "Inference Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/kolibri-1-aleph-alpha-78b-sparse-moe-sovereign-ai/hero.jpg"

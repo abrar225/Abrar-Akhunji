@@ -81,6 +81,8 @@ Create a new markdown file in `src/content/blogs/` named `YYYY-MM-DD-[topic-slug
 title: "Exact Title Focused on Architecture and Concrete Engineering"
 date: "YYYY-MM-DD"
 description: "A 1-2 sentence high-density technical summary highlighting the exact mechanism, bottleneck solved, and benchmark results."
+seoTitle: "Search title, 60 characters or fewer, product name first"
+seoDescription: "Search description, 140 to 160 characters, using only facts and numbers from the post."
 tags: ["Topic", "Architecture", "Inference", "vLLM", "Systems Engineering", "CUDA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/[topic-slug]/hero.jpg"
@@ -218,7 +220,7 @@ Generate an authentic, high-density system architecture diagram in the "Research
 Execute the automated compiler checks to guarantee zero regressions:
 1. Run pre-build validation:
    `node scripts/build-blog-index.mjs --check`
-   Ensure 0 errors. If any error is reported (missing frontmatter, unclosed block, unsafe HTML tag, or invalid image path), fix it immediately.
+   Ensure 0 errors. If any error is reported (missing frontmatter, a seoTitle over 60 or seoDescription over 160 characters, unclosed block, unsafe HTML tag, or invalid image path), fix it immediately.
 2. Run full production build:
    `npm run build`
    Verify that:

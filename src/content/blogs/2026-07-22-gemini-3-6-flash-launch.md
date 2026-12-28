@@ -2,6 +2,7 @@
 title: "Google Ships Gemini 3.6 Flash While 3.5 Pro Keeps Waiting"
 date: "2026-07-22"
 description: "Google's Gemini 3.6 Flash cuts output tokens 17%, drops pricing to $7.50/1M output, and ships alongside 3.5 Flash-Lite and a restricted Flash Cyber. Full breakdown."
+seoDescription: "Google's Gemini 3.6 Flash cuts output tokens 17%, drops pricing to $7.50/1M output, and ships beside 3.5 Flash-Lite and a restricted Flash Cyber."
 tags: ["AI", "Gemini 3.6 Flash", "Google", "LLM", "Agentic AI", "Antigravity"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/gemini-3-6-flash/hero.jpg"

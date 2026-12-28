@@ -2,6 +2,8 @@
 title: "Claude Haiku 5.5 Deep Dive: 72.4% OSWorld, 39.2% Terminal-Bench, $0.10/MTok, and the Subagent Swarm Economics of Anthropic's Speed King"
 date: "2026-10-09"
 description: "An architectural breakdown of Anthropic's Claude Haiku 5.5: how a 5x leap in computer-use (72.4% OSWorld), 39.2% Terminal-Bench, adaptive reasoning effort, prompt caching at $0.025/MTok, and subagent orchestration break the cost barrier for autonomous agent swarms."
+seoTitle: "Claude Haiku 5.5: Benchmarks and Subagent Economics"
+seoDescription: "Inside Claude Haiku 5.5: 72.4% on OSWorld, 39.2% on Terminal-Bench, adaptive effort, $0.025/MTok prompt caching, and what it means for subagent swarms."
 tags: ["Anthropic", "Claude Haiku 5.5", "Subagents", "Agent Swarms", "Computer Use", "OSWorld", "Autonomous Agents", "Prompt Caching", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-haiku-5-5-architecture-subagent-swarms-benchmarks/hero.jpg"

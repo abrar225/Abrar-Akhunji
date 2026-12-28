@@ -4,7 +4,8 @@
  *
  * Requires the credentials file created by the Hostinger MCP flow:
  *   ~/.config/hostinger-mcp/credentials.json
- * Override with HOSTINGER_CREDENTIALS. The domain defaults to
+ * Override with HOSTINGER_CREDENTIALS. In CI, set HOSTINGER_API_TOKEN to an API
+ * token from hPanel instead; it takes priority over the file. The domain defaults to
  * abrarakhunji.com and can be overridden with HOSTINGER_DOMAIN.
  *
  * The archive is created locally from dist/ on every run, so there is no
@@ -42,6 +43,7 @@ async function fetchWithRetry(url, options, retries = 3, backoff = 1000) {
 }
 
 async function getValidToken() {
+  if (process.env.HOSTINGER_API_TOKEN) return process.env.HOSTINGER_API_TOKEN;
   if (!fs.existsSync(CREDENTIALS_PATH)) {
     throw new Error(`Hostinger credentials not found at ${CREDENTIALS_PATH}. Set HOSTINGER_CREDENTIALS or complete the Hostinger auth flow.`);
   }

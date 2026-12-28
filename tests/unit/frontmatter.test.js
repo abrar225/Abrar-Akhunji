@@ -5,6 +5,8 @@ import {
   parseContentBlocks,
   findUnsafeMarkdown,
   calculateReadingTime,
+  readingTimes,
+  searchMeta,
   normalizeSlug,
 } from '../../src/lib/content/frontmatter.js';
 
@@ -91,4 +93,23 @@ test('flags raw HTML/JS but not code samples', () => {
 test('calculates reading time with a one-minute floor', () => {
   assert.equal(calculateReadingTime('word '.repeat(400)), 2);
   assert.equal(calculateReadingTime('short'), 1);
+});
+
+test('reading times cover one version of the article at a time', () => {
+  const words = (count) => 'word '.repeat(count);
+  const sections = [
+    { type: 'neutral', content: words(100) },
+    { type: 'eli5', content: words(500) },
+    { type: 'interactive', config: {} },
+    { type: 'dev', content: words(1500) },
+  ];
+  assert.deepEqual(readingTimes(sections), { plain: 3, dev: 8 });
+  assert.deepEqual(readingTimes([{ type: 'neutral', content: words(400) }]), { plain: 2, dev: 2 });
+});
+
+test('search text prefers the short fields and adds the name only when it fits', () => {
+  const long = 'A headline that is far too long to be shown in full on a results page';
+  assert.deepEqual(searchMeta({ title: long, description: 'Long', seoTitle: 'Short title', seoDescription: 'Short' }),
+    { searchTitle: 'Short title | Abrar Akhunji', searchDescription: 'Short' });
+  assert.equal(searchMeta({ title: 'x'.repeat(50), description: '' }).searchTitle, 'x'.repeat(50));
 });

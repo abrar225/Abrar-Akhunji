@@ -2,6 +2,8 @@
 title: "Claude Fable 5.1: The Mythos Tier Unleashed, 75% Cache Read Slashes, and the Death of Agent Laziness"
 date: "2026-09-04"
 description: "On September 1, 2026, Anthropic officially released Claude Fable 5.1 and Claude Mythos 5.1—their most sophisticated frontier models engineered for long-horizon autonomous agency, scientific research, and complex software engineering. This is the senior developer breakdown: the shared weights of the Mythos class, the 75% cache-read price slashing down to $0.25/1M tokens, doubling Terminal-Bench-Science to 52.6%, beating GPT-6 Astra on Humanity's Last Exam with tools at 65.0%, the collapse of false-positive security refusals by 60%, the mathematical death of agentic shortcut-taking, and the definitive production deployment guide."
+seoTitle: "Claude Fable 5.1 and Mythos 5.1: Benchmarks and Pricing"
+seoDescription: "What changed in Claude Fable 5.1 and Mythos 5.1: 75% cheaper cache reads at $0.25/1M tokens, 52.6% on Terminal-Bench-Science, and a deployment guide."
 tags: ["AI", "Claude Fable 5.1", "Claude Mythos 5.1", "Anthropic", "Agentic AI", "Prompt Caching", "Terminal-Bench", "SWE-bench", "Software Engineering", "AI Safety"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-fable-5-1-mythos-frontier-deep-dive/hero.jpg"

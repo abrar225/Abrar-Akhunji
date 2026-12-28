@@ -2,6 +2,8 @@
 title: "SieveTok: Stateless, Exact GPU Tokenization via L2 Sieves and Feed-Idle SM Harvesting"
 date: "2026-12-18"
 description: "CPU tokenizers saturate host memory channels with unbounded word caches, while prior exact GPU BPE kernels stall at 7.5 GB/s because hits and looping misses share lockstep warps. SieveTok (arXiv:2612.28884) separates ~94% vocabulary hits into an offline-verified L2 sieve, deduplicates misses per batch, and harvests two-thirds of feed-idle SMs into isolated request lanes, hitting 145.6 GB/s per GPU and 326 GB/s across eight GPUs with bit-for-bit Hugging Face parity."
+seoTitle: "SieveTok: Exact, Stateless GPU Tokenization at 145.6 GB/s"
+seoDescription: "How SieveTok splits vocabulary hits from misses to tokenize at 145.6 GB/s per GPU and 326 GB/s across eight, with bit-for-bit Hugging Face parity."
 tags: ["SieveTok", "Tokenization", "CUDA", "SGLang", "Green Contexts", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/sievetok-stateless-exact-gpu-tokenization/hero.jpg"

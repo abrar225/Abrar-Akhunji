@@ -2,6 +2,8 @@
 title: "SealKV: Block-Sealed Trellis Coding and Register-Level KV Attention"
 date: "2026-12-09"
 description: "Low-bit KV cache quantizers normally trade away calibration freedom, 2-bit accuracy, or real decode throughput. SealKV (arXiv:2612.02036) pairs 16-token block-mean subtraction with short-window (L=10) trellis coding and fused register-level CUDA attention, cutting KV memory up to 6.6x while lifting 64K vLLM decode throughput to 2.81x to 3.44x BF16."
+seoTitle: "SealKV: Trellis-Coded KV Cache Compression for vLLM"
+seoDescription: "How SealKV combines block-mean subtraction, trellis coding and fused CUDA attention to cut KV memory up to 6.6x and speed up 64K vLLM decode 2.81x to 3.44x."
 tags: ["SealKV", "KV Cache", "Trellis Quantization", "vLLM", "FlashAttention", "CUDA", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/sealkv-block-sealed-trellis-kv-cache-compression-vllm/hero.jpg"

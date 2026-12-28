@@ -2,6 +2,8 @@
 title: "MLX vs. GGUF on Apple Silicon M5: Neural Accelerators, Unified Memory Zero-Copy, and the Systems Architecture Behind Ollama’s Runtime Shift"
 date: "2026-09-25"
 description: "A senior systems engineer's architectural teardown of Apple Silicon M5 local inference: how per-core Neural Accelerators and native BF16 execution shifted the performance envelope, why MLX's zero-copy array DAG outperforms llama.cpp Metal shaders by 60% on long-context agentic generation, and the engineering trade-offs behind Ollama adopting MLX on macOS."
+seoTitle: "MLX vs GGUF on Apple Silicon M5: Performance Compared"
+seoDescription: "Why MLX outperforms llama.cpp Metal shaders by 60% on long-context agent work on Apple M5, what Neural Accelerators change, and why Ollama adopted MLX."
 tags: ["Apple Silicon", "M5 Ultra", "MLX", "GGUF", "llama.cpp", "Ollama", "LLM Inference", "Unified Memory", "Systems Architecture", "Metal"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/mlx-vs-gguf-apple-silicon-m5-architecture/hero.jpg"

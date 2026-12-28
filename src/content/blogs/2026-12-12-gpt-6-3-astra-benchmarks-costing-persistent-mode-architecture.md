@@ -2,6 +2,8 @@
 title: "GPT-6.3 Astra: Effort Curves, the 272K Pricing Cliff, and Persistent Mode Economics"
 date: "2026-12-12"
 description: "An engineering and financial teardown of OpenAI's GPT-6.3 Astra (December 11, 2026): solving exact API cost and cache break-even equations, dissecting the 272K context surcharge cliff, comparing effort curves against Claude Fable 5.2 and Gemini 4 Neon, and evaluating 24-hour Persistent Mode."
+seoTitle: "GPT-6.3 Astra: Effort Curves and the 272K Pricing Cliff"
+seoDescription: "What GPT-6.3 Astra really costs: cache break-even math, the 272K context surcharge, effort curves against Claude Fable 5.2, and 24-hour Persistent Mode."
 tags: ["GPT-6.3 Astra", "OpenAI", "Benchmarks", "Token Economics", "Persistent Mode", "Claude Fable 5.2", "Gemini 4 Neon", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/gpt-6-3-astra-benchmarks-costing-persistent-mode-architecture/hero.jpg"

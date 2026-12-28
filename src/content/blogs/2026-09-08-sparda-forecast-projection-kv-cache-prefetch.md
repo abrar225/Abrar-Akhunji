@@ -2,6 +2,8 @@
 title: "SparDA Deep Dive: The 4th Transformer Projection, Decoupled Sparse Attention, and Zero-Stall KV Cache Pipelining"
 date: "2026-09-08"
 description: "A senior systems engineer's architectural dissection of NVIDIA & MIT's SparDA (Sparse Decoupled Attention). How introducing a 4th learned projection—Forecast (W_f)—alongside Q, K, and V breaks the fundamental memory-stall barrier of long-context LLMs, enabling asynchronous CPU-to-GPU KV prefetching, slashing selection complexity, and unlocking 1.7x faster decode."
+seoTitle: "SparDA: A Fourth Projection for KV Cache Prefetching"
+seoDescription: "How SparDA from NVIDIA and MIT adds a learned Forecast projection beside Q, K and V to prefetch KV from CPU to GPU, for 1.7x faster decode."
 tags: ["AI", "SparDA", "Transformers", "KV Cache", "Sparse Attention", "Inference Optimization", "NVIDIA", "CUDA", "vLLM", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/sparda-forecast-projection-kv-cache-prefetch/hero.jpg"

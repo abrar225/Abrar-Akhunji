@@ -1,6 +1,6 @@
 # Deploying to Hostinger
 
-The site is a static build. There is no PHP, database, API key or server process to deploy.
+The site is a static build plus three small PHP files in `api/`: `newsletter.php` and `contact.php` answer requests, and `edition.php` sends the daily email. Their Resend key and SQLite files live in a private `inference-weather` folder on the server, beside `public_html`. Deploying never touches that folder, and no key is needed to build.
 
 ## 1. Build
 
@@ -16,6 +16,7 @@ dist/
 ├─ index.html                  home shell + crawler fallback
 ├─ 404.html                    custom static 404
 ├─ .htaccess                   headers, legacy 301s, caching, 404 wiring
+├─ api/                        newsletter and contact endpoints (PHP)
 ├─ assets/                     hashed JS/CSS
 ├─ blog/<slug>/index.html      canonical static article
 ├─ blog/index.html
@@ -28,11 +29,22 @@ dist/
 └─ images/
 ```
 
-The build fails if a post has malformed frontmatter, an unclosed `:::` block, invalid widget JSON, a missing image, a duplicate slug or unsafe HTML.
+The build fails if a post has malformed frontmatter, an unclosed `:::` block, invalid widget JSON, a missing image, a duplicate slug, unsafe HTML, or search text that is too long.
 
 ## 2. Deploy
 
-### Option A — Hostinger API
+### Option A — Automatic, from GitHub
+
+Every push to `main` runs the full test suite in `.github/workflows/ci.yml`. If it passes, the same build is deployed and checked on the live site. The daily contribution refresh starts the same workflow. If a newer commit is already on `main`, the older one is skipped.
+
+This stays off until the repository has a Hostinger API token:
+
+1. In hPanel, open your profile menu, then **API**, and create a token.
+2. In the GitHub repository, open **Settings → Secrets and variables → Actions** and add it as `HOSTINGER_API_TOKEN`.
+
+To stop automatic deploys, delete that secret.
+
+### Option B — From this computer
 
 Requires the credentials created by the Hostinger MCP flow at `~/.config/hostinger-mcp/credentials.json` (override with `HOSTINGER_CREDENTIALS`).
 
@@ -42,7 +54,7 @@ npm run deploy:hostinger
 
 The deployment command builds the current site and the pinned portfolio archives, then uploads a fresh `dist.zip` with TUS. Follow the two-step [version archive rollout](versions/README.md#publishing-on-hostinger) to verify the archived routes before enabling the navigation switcher.
 
-### Option B — Upload manually
+### Option C — Upload manually
 
 Upload the **contents** of `dist/` into Hostinger's `public_html/`. Keep `.htaccess` and `404.html`; both are required.
 
@@ -54,6 +66,9 @@ curl -I https://abrarakhunji.com/
 curl -I https://abrarakhunji.com/blog/
 curl -I https://abrarakhunji.com/hire/
 
+# www redirects to the main address
+curl -I https://www.abrarakhunji.com/blog/
+
 # A post returns 200 and its canonical ends in a slash
 curl -s https://abrarakhunji.com/blog/hy-memory-2-0-tencent-30b-a3b-attributed-reinforcement-learning/ \
   | grep -o '<link rel="canonical"[^>]*>'
@@ -61,8 +76,8 @@ curl -s https://abrarakhunji.com/blog/hy-memory-2-0-tencent-30b-a3b-attributed-r
 # Legacy URL redirects once, to the clean slug
 curl -I https://abrarakhunji.com/blog/2026-10-24-hy-memory-2-0-tencent-30b-a3b-attributed-reinforcement-learning
 
-# The dead API stays dead
-curl -I https://abrarakhunji.com/api/twin.php
+# The newsletter endpoint is configured (405 to a plain GET; a redirect means its config failed)
+curl -I https://abrarakhunji.com/api/newsletter.php
 
 # Custom 404
 curl -I https://abrarakhunji.com/this-page-does-not-exist/
@@ -74,7 +89,8 @@ curl -I https://abrarakhunji.com/ | grep -Ei 'strict-transport|x-content-type|re
 Expected results:
 
 - `/blog/2026-...` → 301 to `/blog/<clean-slug>/`.
-- `/api/twin.php` → 404 (the file no longer exists).
+- `https://www.abrarakhunji.com/...` → 301 to the same page without `www`.
+- `/api/newsletter.php` → 405.
 - Unknown paths → 404 with the branded page.
 - The sitemap contains only canonical URLs (no `/blog/2026-`).
 - `feed.xml` returns valid RSS.
@@ -111,12 +127,6 @@ cp -R dist "dist-backup-$(date +%Y%m%d-%H%M)"
 
 To roll back, restore that directory's contents to `public_html/`. The generated files are deterministic from the git revision, so rebuilding the previous revision is usually simpler.
 
-## 7. Cleanup from the old architecture
-
-- The PHP proxy (`public/api/`), `gen-php-config.mjs`, the terminal UI and the FreeLLM key are gone.
-- If `.env` still contains `FREELLM_*` keys, rotate them in the provider dashboard and delete the file. The build no longer reads it.
-- The old Hostinger/GitHub Pages dual deploy is gone; Hostinger is the only target.
-
 ## Inference Weather email
 
 Use PHP 8.1+ with PDO SQLite, SimpleXML and cURL on the production host. Keep the public RSS feed at /feed.xml. The job reads newsletter.xml and newsletter-template.html from disk.
@@ -126,7 +136,7 @@ Use PHP 8.1+ with PDO SQLite, SimpleXML and cURL on the production host. Keep th
 
     <?php return ['key' => 'REPLACE_ON_SERVER', 'mailing_address' => 'YOUR PUBLIC BUSINESS MAILING ADDRESS'];
 
-3. Build with VITE_NEWSLETTER_ENABLED=true only for the PHP host. Publish the generated site including api/newsletter.php and api/edition.php. Keep the private directory across deployments. Back up state.sqlite privately. It stores pending addresses, temporary rate limits and delivery history.
+3. `npm run build` turns signup on. To publish without it, build with VITE_NEWSLETTER_ENABLED=false. Publish the generated site including api/newsletter.php and api/edition.php. Keep the private directory across deployments. Back up state.sqlite privately. It stores pending addresses, temporary rate limits and delivery history.
 4. Run php public_html/api/newsletter.php initialize once from the domain directory before accepting subscribers. This records the current feed without sending. Schedule php public_html/api/newsletter.php deliver daily at 03:30 UTC (09:00 Kolkata) using absolute paths. Monitor errors and retry failed jobs with the same command. Check queued broadcasts in Resend for delivery failures.
 5. Keep slugs stable and rebuild on publication. The feed holds 25 entries. Run the job before more than 25 new posts accumulate. Confirm signup and unsubscribe with a controlled inbox before opening signup publicly.
 

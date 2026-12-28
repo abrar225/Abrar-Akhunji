@@ -2,6 +2,8 @@
 title: "Second Thought Architecture: Asynchronous Speculative Reasoning in Parallel with Agent Tool Execution and How Hiding Observation Latency Cuts Decoding by 43%"
 date: "2026-10-14"
 description: "An architectural deep-dive into Second Thought (Sun et al., 2026): how forking concurrent speculative reasoning branches during the ReAct 'observation idle window' eliminates blocking tool latency, cuts main-thread sequential decoding by up to 43%, and brings superscalar CPU branch prediction to autonomous agent harnesses."
+seoTitle: "Second Thought: Parallel Reasoning During Agent Tool Calls"
+seoDescription: "How Second Thought runs speculative reasoning while an agent waits on tools, hiding observation latency and cutting main-thread decoding by up to 43%."
 tags: ["Second Thought", "Agent Harnesses", "Speculative Reasoning", "Asynchronous Systems", "ReAct Paradigm", "LLM Latency Optimization", "Superscalar Execution", "SWE-bench", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/second-thought-asynchronous-parallel-reasoning-agent-harnesses/hero.jpg"

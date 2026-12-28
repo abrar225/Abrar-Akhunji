@@ -2,6 +2,8 @@
 title: "GLM-5.3-Flash (ox-alpha) Deep Dive: 320B Sparse MoE, 34-Layer Kimi Delta Attention (KDA), and Manifold-Constrained Hyper-Connections (mHC)"
 date: "2026-09-07"
 description: "A senior systems engineer's architectural dissection of Z.ai's open-weight powerhouse GLM-5.3-Flash (formerly 'ox-alpha'). How a 320B parameter model activates only 18B parameters per token across 288 fine-grained experts, slashes KV cache footprint by 4.4x via a 45-layer hybrid attention stack (34 KDA linear recurrence + 11 DeepSeek Sparse Attention layers), and stabilizes ultra-deep scaling using Birkhoff polytope manifold-constrained hyper-connections (mHC)."
+seoTitle: "GLM-5.3-Flash (ox-alpha): Inside the 320B Sparse MoE"
+seoDescription: "Inside Z.ai's GLM-5.3-Flash, formerly ox-alpha: 320B parameters with 18B active, 288 experts, and hybrid attention that cuts the KV cache footprint by 4.4x."
 tags: ["AI", "GLM-5.3-Flash", "ox-alpha", "Mixture of Experts", "Linear Attention", "Kimi Delta Attention", "mHC", "Local LLM", "Agentic AI", "Inference Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/glm-5-3-flash-kda-mhc-moe-ox-alpha/hero.jpg"

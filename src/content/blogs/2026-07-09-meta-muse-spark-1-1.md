@@ -2,6 +2,7 @@
 title: "The Agent Awakens: Meta Unleashes Muse Spark 1.1 and the Model API"
 date: "2026-07-09"
 description: "Meta introduces Muse Spark 1.1—a multimodal behemoth built for agentic tasks. Here is everything you need to know about the new Meta Model API."
+seoTitle: "Meta Muse Spark 1.1 and the New Meta Model API"
 tags: ["AI", "Meta", "LLM", "Agentic AI", "Coding Assistants", "API"]
 author: "Abrar Akhunji"
 heroImage: "https://images.unsplash.com/photo-1620712943543-bcc4688e7485?auto=format&fit=crop&q=80&w=2000"

@@ -2,6 +2,8 @@
 title: "ExLlamaV3 & EXL3 Deep Dive: How QTIP Bitshift Trellis Quantization Unlocks Sub-2-Bit Local GPU Inference"
 date: "2026-09-28"
 description: "A senior systems engineer's architectural teardown of ExLlamaV3 and the EXL3 quantization format: why scalar GPTQ/AWQ and LUT-bound vector quantization collapse at extreme compression, how QTIP combines Randomized Hadamard Incoherence Processing with procedural Bitshift Trellis CUDA kernels to run 70B+ models at 1.6 to 2.5 bits per weight, and how to deploy multi-GPU Tensor Parallel inference via TabbyAPI."
+seoTitle: "ExLlamaV3 and EXL3: Sub-2-Bit Local GPU Inference"
+seoDescription: "How EXL3 uses QTIP and bitshift trellis kernels to run 70B+ models at 1.6 to 2.5 bits per weight, and how to serve them across GPUs with TabbyAPI."
 tags: ["ExLlamaV3", "EXL3", "QTIP", "Trellis Quantization", "CUDA Kernels", "Tensor Cores", "LocalLLaMA", "TabbyAPI", "LLM Inference", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/exllamav3-exl3-qtip-bitshift-trellis-quantization/hero.jpg"

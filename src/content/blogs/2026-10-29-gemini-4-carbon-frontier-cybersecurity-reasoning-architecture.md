@@ -2,6 +2,8 @@
 title: "Gemini 4 Carbon: The Frontier Architecture of Defensive Cybersecurity, 0.0% Prompt Injection Vulnerability, and Verified Agentic Reasoning"
 date: "2026-10-29"
 description: "A technical architectural teardown of Google DeepMind's Gemini 4 Carbon: debuting at #1 on the Artificial Analysis Index (59), achieving a 0.0% attack success rate on Gray Swan IPI, scoring 96.2% on 1M GraphWalks, and pioneering multi-day autonomous vulnerability repair."
+seoTitle: "Gemini 4 Carbon: Cybersecurity and Agentic Reasoning"
+seoDescription: "Inside Gemini 4 Carbon: a #1 debut on the Artificial Analysis Index, a 0.0% attack success rate on Gray Swan IPI, and 96.2% on 1M GraphWalks."
 tags: ["Gemini 4 Carbon", "Google DeepMind", "Frontier Models", "Cybersecurity", "Prompt Injection", "Agentic AI", "SWE-sweep", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/gemini-4-carbon-frontier-cybersecurity-reasoning-architecture/hero.jpg"

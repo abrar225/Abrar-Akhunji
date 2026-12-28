@@ -2,6 +2,8 @@
 title: "Claude Opus 5.6 and Sonnet 5.6: Exact Plan Access, Official Benchmarks, Pricing, and API Migration Guide"
 date: "2026-12-23"
 description: "Complete guide and engineering teardown of Anthropic's Claude Opus 5.6 and Claude Sonnet 5.6 (launched December 21, 2026): official comparison videos, all three HTML benchmark tables, exact Free/Pro/Max/Ultra/Team/Enterprise access, holiday 2x limits, API pricing, safeguards, and breaking migration changes."
+seoTitle: "Claude Opus 5.6 and Sonnet 5.6: Benchmarks and Pricing"
+seoDescription: "Claude Opus 5.6 and Sonnet 5.6 explained: official benchmarks, plan access from Free to Enterprise, API pricing, safeguards and breaking migration changes."
 tags: ["Claude Opus 5.6", "Claude Sonnet 5.6", "Anthropic", "Benchmarks", "Agentic AI", "LLM API", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-opus-5-6-sonnet-5-6/hero.jpg"

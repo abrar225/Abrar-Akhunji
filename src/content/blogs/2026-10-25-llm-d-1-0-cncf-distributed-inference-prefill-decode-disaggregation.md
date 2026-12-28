@@ -2,6 +2,8 @@
 title: "llm-d 1.0: Dissecting the CNCF Distributed Inference Engine for Prefill-Decode Disaggregation and Prefix-Aware Routing"
 date: "2026-10-25"
 description: "An architectural deep dive into llm-d 1.0: CNCF open-source distributed inference orchestration, disaggregating prefill from decode over RDMA, global Radix-tree prefix cache routing, tiered KV-cache offloading, and SLA-guaranteed multi-tenant flow control."
+seoTitle: "llm-d 1.0: The CNCF Distributed Inference Engine"
+seoDescription: "How llm-d 1.0 splits prefill from decode over RDMA, routes on a global prefix cache, offloads KV across tiers, and controls multi-tenant flow to meet SLAs."
 tags: ["llm-d", "Distributed Systems", "LLM Inference", "CNCF", "Kubernetes", "Prefill-Decode Disaggregation", "Prefix Caching", "vLLM", "SGLang", "Cloud Native", "GPU Infrastructure", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/llm-d-1-0-cncf-distributed-inference-prefill-decode-disaggregation/hero.jpg"

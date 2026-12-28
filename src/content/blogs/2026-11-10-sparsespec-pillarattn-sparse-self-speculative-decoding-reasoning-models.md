@@ -2,6 +2,8 @@
 title: "SparseSpec: Why Reasoning Chains Choke on KV Cache Bandwidth, and How PillarAttn Reuses Verification Attention for 2.1x Lossless Speedups"
 date: "2026-11-10"
 description: "A systems engineering deep dive into SparseSpec and PillarAttn, explaining how self-speculative decoding eliminates auxiliary draft networks and cuts KV cache memory traffic by extracting critical token pillars directly from target verification attention."
+seoTitle: "SparseSpec and PillarAttn: Self-Speculative Decoding"
+seoDescription: "How SparseSpec reuses verification attention through PillarAttn to cut KV cache memory traffic in reasoning models, with 2.1x speedups and no draft network."
 tags: ["SparseSpec", "PillarAttn", "Speculative Decoding", "Reasoning Models", "KV Cache", "vLLM", "CUDA", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/sparsespec-pillarattn-sparse-self-speculative-decoding-reasoning-models/hero.jpg"

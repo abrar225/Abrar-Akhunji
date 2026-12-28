@@ -2,6 +2,8 @@
 title: "Claude Opus 5.5 Deep Dive: Always-On Adaptive Thinking, $0.20 Cache Economics, and the API Migration Guide for Senior Engineers"
 date: "2026-09-27"
 description: "An architectural and systems engineering teardown of Anthropic's Claude Opus 5.5 (claude-opus-5-5): how it delivers Fable 5.1-class reasoning at a 40% lower run cost, why SWE-bench Pro hit 89.9% and Terminal-Bench 4.0 reached 66.4%, the $0.20/MTok prompt cache economics, and how to fix HTTP 400 breaking changes when migrating from manual budget_tokens to adaptive effort."
+seoTitle: "Claude Opus 5.5: Adaptive Thinking and Migration Guide"
+seoDescription: "What changed in Claude Opus 5.5: 89.9% on SWE-bench Pro, $0.20/MTok prompt cache pricing, and how to fix HTTP 400 errors from manual budget_tokens."
 tags: ["Claude Opus 5.5", "Anthropic", "claude-opus-5-5", "Adaptive Thinking", "Claude Code", "SWE-bench Pro", "Terminal-Bench", "Agentic Engineering", "LLM Economics", "API Migration"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-opus-5-5-architecture-benchmarks-migration/hero.jpg"

@@ -2,6 +2,8 @@
 title: "H-Spec: Why Block-Parallel Drafters Waste 30% of VRAM on Shadow KV Caches, and How Hybrid Context Injection Eliminates Them"
 date: "2026-11-19"
 description: "A systems engineering deep dive into H-Spec, detailing why block-parallel drafters suffer severe memory fragmentation in high-concurrency serving, and how hybrid Mamba-attention eliminates drafter KV caches entirely."
+seoTitle: "H-Spec: Removing Shadow KV Caches from Parallel Drafters"
+seoDescription: "Why block-parallel drafters waste 30% of VRAM on shadow KV caches in high-concurrency serving, and how H-Spec's hybrid Mamba-attention design removes them."
 tags: ["H-Spec", "Speculative Decoding", "KV Cache", "Inference Systems", "vLLM", "Mamba", "CUDA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/h-spec-parallel-speculative-decoding-drafter-kv-cache/hero.jpg"

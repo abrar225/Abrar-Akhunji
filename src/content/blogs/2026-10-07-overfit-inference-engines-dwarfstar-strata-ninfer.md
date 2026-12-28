@@ -2,6 +2,8 @@
 title: "The Rise of Overfit Inference Engines: Why DwarfStar (ds4), Strata & ninfer are Replacing vLLM and llama.cpp for Frontier Local LLMs"
 date: "2026-10-07"
 description: "An architectural breakdown of the overfit inference engine revolution led by Salvatore Sanfilippo's DwarfStar (ds4), Strata, and ninfer: how stripping generalist runtime abstractions, hardcoding compile-time tensor geometries, leveraging asymmetric 2/8-bit quantization, and streaming disk-backed KV caches unlock 2.4x higher token throughput on consumer workstations."
+seoTitle: "Overfit Inference Engines: DwarfStar, Strata and ninfer"
+seoDescription: "Why DwarfStar (ds4), Strata and ninfer swap general-purpose runtimes for hardcoded tensor shapes, 2/8-bit quantization and disk-backed KV caches."
 tags: ["Inference Engines", "DwarfStar", "Local LLMs", "Systems Engineering", "CUDA", "Metal", "Quantization", "DeepSeek", "Performance Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/overfit-inference-engines-dwarfstar-strata-ninfer/hero.jpg"

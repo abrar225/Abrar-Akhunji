@@ -2,6 +2,8 @@
 title: "Google Willow and the Multiverse Myth: Inside the 10-Septillion-Year Quantum Supremacy Benchmark"
 date: "2026-11-07"
 description: "A systems and quantum physics teardown of Google's 105-qubit Willow chip: the mathematical mechanics behind the 10-septillion-year benchmark, the David Deutsch multiverse debate, and the real breakthrough in below-threshold error correction."
+seoTitle: "Google Willow and the Quantum Multiverse Myth, Explained"
+seoDescription: "What Google's 105-qubit Willow chip really showed: the 10-septillion-year benchmark, the David Deutsch multiverse debate, and below-threshold error correction."
 tags: ["Google Willow", "Quantum Computing", "Quantum Supremacy", "Multiverse", "Scott Aaronson", "Superconducting Qubits", "Error Correction", "Physics"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/google-willow-quantum-supremacy-multiverse-myth-reality/hero.jpg"

@@ -2,6 +2,8 @@
 title: "Headroom and Claude-Mem: Taming Coding Agent Token Burn, KV-Cache Invalidation, and Cross-Session Amnesia"
 date: "2026-10-21"
 description: "A systems engineering teardown of Headroom and Claude-Mem: AST-aware syntax compression, CacheAligner prefix preservation, reversible chunk retrieval (CCR), and two-tier persistent memory indexing for autonomous CLI coding agents."
+seoTitle: "Headroom and Claude-Mem: Cutting Coding Agent Token Use"
+seoDescription: "How Headroom and Claude-Mem cut token use in coding agents: syntax-aware compression, stable cache prefixes, reversible retrieval and persistent memory."
 tags: ["Claude Code", "Headroom", "Claude Mem", "Coding Agents", "Prompt Caching", "KV Cache", "Context Optimization", "Developer Tools", "Systems Architecture", "LLM Inference"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/headroom-claude-mem-agent-context-compression-cache-alignment/hero.jpg"

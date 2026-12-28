@@ -2,6 +2,8 @@
 title: "NVIDIA AVO Deep Dive: Agentic Variation Operators, Blackwell CUDA Kernel Synthesis, and How Agent Harnesses Conquered ARC-AGI-3 with 100% Completion"
 date: "2026-10-13"
 description: "An architectural teardown of NVIDIA’s Agentic Variation Operators (AVO): how replacing classical genetic mutation heuristics with lineage-aware coding agents, Nsight hardware telemetry loops, and world-model synthesis outperformed FlashAttention-4 on Blackwell B200 GPUs and propelled Claude Opus 5 from 30% to a 100.00 RHAE score across all 183 levels of ARC-AGI-3."
+seoTitle: "NVIDIA AVO: Agentic Kernel Synthesis and ARC-AGI-3"
+seoDescription: "How NVIDIA AVO uses coding agents and hardware telemetry to beat FlashAttention-4 on B200 GPUs and lift Claude Opus 5 from 30% to 100.00 RHAE on ARC-AGI-3."
 tags: ["NVIDIA AVO", "Agentic Variation Operators", "ARC-AGI-3", "CUDA Optimization", "Blackwell B200", "Agent Harnesses", "Evolutionary Search", "Systems Engineering", "Autonomous Coding"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/nvidia-avo-agentic-variation-operators-arc-agi-3/hero.jpg"

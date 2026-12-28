@@ -20,3 +20,7 @@ test('word seeking lands at a word start across utterance boundaries', () => {
   assert.deepEqual(locateNarration(queue, 14), { index: 1, char: 6 });
   assert.deepEqual(locateNarration([], 0), { index: 0, char: 0 });
 });
+test('long sentences pause at a clause instead of mid-phrase', () => {
+  const text = 'The scheduler holds each request until its cached blocks have arrived from the slower tier, and only then does it admit that request to the graphics processor for the next step of work.';
+  assert.ok(splitNarration(text)[0].text.endsWith('slower tier,'));
+});

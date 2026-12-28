@@ -2,6 +2,8 @@
 title: "MiniCache: Why Evicting Tokens Destroys Long Contexts, and How Depth-Dimension Merging Squeezes KV Caches by 5x"
 date: "2026-11-17"
 description: "A systems engineering deep dive into MiniCache, explaining why token pruning damages reasoning, and how cross-layer KV cache merging using magnitude-direction disentanglement achieves 5x lossless compression."
+seoTitle: "MiniCache: Cross-Layer KV Cache Merging for Long Contexts"
+seoDescription: "Why evicting tokens damages long-context reasoning, and how MiniCache merges KV caches across layers for 5x compression by separating magnitude and direction."
 tags: ["MiniCache", "KV Cache", "Inference Systems", "LLM Inference", "vLLM", "CUDA", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/minicache-depth-dimension-kv-cache-compression-llm/hero.jpg"

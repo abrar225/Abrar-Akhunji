@@ -2,6 +2,8 @@
 title: "Qwen 3.8 Flash-Next Deep Dive: 51B N-Gram Offloading, 512-Expert Fine-Grained MoE, Gated DeltaNet, and Native 4B MTP Speculative Decoding"
 date: "2026-09-06"
 description: "A senior engineer's architectural dissection of Qwen 3.8 Flash-Next: Alibaba's preview into the Qwen 4 architecture. How a 125B parameter model achieves 6B active parameter inference, decouples parameter capacity from VRAM via a 51B N-gram lookup table stored in system RAM/NVMe, swaps quadratic self-attention for Gated DeltaNet linear recurrence, and hits 90 TPS with 4B Multi-Token Prediction (MTP) speculative decoding."
+seoTitle: "Qwen 3.8 Flash-Next: N-Gram Offloading and Gated DeltaNet"
+seoDescription: "How Qwen 3.8 Flash-Next runs a 125B model with 6B active parameters: a 51B N-gram table in system RAM, Gated DeltaNet and speculative decoding at 90 TPS."
 tags: ["AI", "Qwen 3.8 Flash-Next", "Mixture of Experts", "Speculative Decoding", "Multi-Token Prediction", "Gated DeltaNet", "N-Gram Embeddings", "Local LLM", "Inference Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/qwen-3-8-flash-next-ngram-moe-mtp/hero.jpg"

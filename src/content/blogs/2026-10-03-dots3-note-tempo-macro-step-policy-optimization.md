@@ -2,6 +2,8 @@
 title: "Inside dots3-note & TEMPO: RedNote's 280B Multimodal MoE and How Macro-Step Policy Optimization Fixes Long-Horizon Agent Degradation"
 date: "2026-10-03"
 description: "A comprehensive systems deep dive into dots studio's open-weight dots3-note preview (280B total / 16B active MoE) and the TEMPO framework: how macro-step actor-critic switching and test-time value estimation solve credit assignment collapse across 500+ step autonomous agent trajectories."
+seoTitle: "dots3-note and TEMPO: RedNote's 280B Multimodal MoE"
+seoDescription: "Inside the open-weight dots3-note preview (280B total, 16B active) and TEMPO, which uses macro-step optimization to steady agents across 500+ step runs."
 tags: ["dots3-note", "TEMPO", "Reinforcement Learning", "MoE", "Autonomous Agents", "Multimodal AI", "vLLM", "Long-Horizon Reasoning", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/dots3-note-tempo-macro-step-policy-optimization/hero.jpg"

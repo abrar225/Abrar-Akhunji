@@ -2,6 +2,8 @@
 title: "ForeSpark: Work-Conserving Speculative Decoding via Joint Draft and Verification Scheduling"
 date: "2026-12-02"
 description: "Parallel speculative drafters waste up to 40% of step time generating tokens that adaptive verification drops. ForeSpark (arXiv:2611.13442) couples a low-rank pre-draft survival estimator with a concave-envelope global sort scheduler in vLLM, cutting draft compute by up to 76% and lifting throughput 1.77x over DSpark."
+seoTitle: "ForeSpark: Work-Conserving Speculative Decoding in vLLM"
+seoDescription: "How ForeSpark schedules drafting and verification together in vLLM, cutting draft compute by up to 76% and lifting throughput 1.77x over DSpark."
 tags: ["ForeSpark", "Speculative Decoding", "vLLM", "CUDA", "Triton", "Inference Systems", "LLM Serving"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/forespark-work-conserving-speculative-decoding-vllm/hero.jpg"

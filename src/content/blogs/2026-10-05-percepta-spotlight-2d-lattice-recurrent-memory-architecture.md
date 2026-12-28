@@ -2,6 +2,8 @@
 title: "Percepta Spotlight Deep Dive: Decoupling Intelligence from Memory with 2D Lattice Recurrent States and O(1) Token-Time Compute"
 date: "2026-10-05"
 description: "An architectural breakdown of Percepta's Spotlight release: how spatial 2D lattice addressing of recurrent cells breaks the Transformer KV-cache bottleneck, providing unbounded memory expansion with strict O(1) step complexity and native autoregressive program execution."
+seoTitle: "Percepta Spotlight: 2D Lattice Memory Beyond the KV Cache"
+seoDescription: "How Percepta Spotlight replaces the Transformer KV cache with a 2D lattice of recurrent cells, expanding memory while keeping O(1) compute per step."
 tags: ["Percepta Spotlight", "Memory Architecture", "Linear Attention", "Transformer Alternatives", "2D Lattice Memory", "LLM Inference", "Systems Engineering", "KV Cache"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/percepta-spotlight-2d-lattice-recurrent-memory-architecture/hero.jpg"

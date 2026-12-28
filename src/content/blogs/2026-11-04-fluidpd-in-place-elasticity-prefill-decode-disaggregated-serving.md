@@ -2,6 +2,8 @@
 title: "FluidPD: In-Place Elasticity for SLO-Aware Prefill-Decode Disaggregated LLM Serving"
 date: "2026-11-04"
 description: "A deep systems engineering teardown of FluidPD (arXiv:2610.06917): eliminating phase imbalance and SLO violations in prefill-decode disaggregated inference via FluidToken micro-borrowing and zero-reload FluidRole transitions."
+seoTitle: "FluidPD: In-Place Elasticity for Prefill-Decode Serving"
+seoDescription: "How FluidPD fixes phase imbalance and SLO violations in prefill-decode disaggregated serving with FluidToken micro-borrowing and zero-reload role changes."
 tags: ["FluidPD", "LLM Inference", "Prefill-Decode Disaggregation", "Distributed Systems", "GPU Scheduling", "vLLM", "SGLang", "SLO Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/fluidpd-in-place-elasticity-prefill-decode-disaggregated-serving/hero.jpg"

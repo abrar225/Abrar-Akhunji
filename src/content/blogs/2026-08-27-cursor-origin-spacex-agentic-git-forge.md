@@ -2,6 +2,8 @@
 title: "Inside Cursor Origin: The Systems Architecture of Agentic Git Forges and SpaceX-Scale Continuous Code Synthesis"
 date: "2026-08-27"
 description: "SpaceX's $60B acquisition of Cursor and the release of Origin mark the end of human-centric code hosting. Here is how Origin redesigns Git primitives, replacing textual diffs with AST merge graphs, executing sub-second ephemeral microVM sandboxes on Colossus clusters, and automating multi-agent repository orchestration."
+seoTitle: "Cursor Origin: Inside an Agentic Git Forge"
+seoDescription: "How Cursor Origin redesigns Git for AI agents with AST merge graphs, sub-second microVM sandboxes on Colossus clusters and multi-agent orchestration."
 tags: ["AI", "Cursor", "SpaceX", "Developer Tools", "Agentic Workflows", "Git Architecture", "System Design"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/cursor-origin-spacex-agentic-git-forge/hero.jpg"

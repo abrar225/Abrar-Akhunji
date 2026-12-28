@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: github-contributions
@@ -30,6 +31,7 @@ jobs:
       - name: Commit the refreshed snapshot
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet -- src/data/github-contributions.json; then
             echo "Contribution snapshot unchanged."
@@ -40,3 +42,5 @@ jobs:
           git add -- src/data/github-contributions.json
           git commit -m 'chore: refresh public contribution snapshot'
           git push origin "HEAD:$DEFAULT_BRANCH"
+          # Commits made with the workflow token do not start CI, so start it here to test and deploy.
+          gh workflow run ci.yml --ref "$DEFAULT_BRANCH"

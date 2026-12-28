@@ -2,6 +2,8 @@
 title: "Gemini 4 Architecture Teardown: The Elemental Lineup (Argon, Carbon, Neon, Hydrogen), Test-Time Compute Scaling, and Benchmark Empirical Realities"
 date: "2026-11-24"
 description: "A systems engineering teardown of Google DeepMind's Gemini 4 elemental family: comparing Argon, Carbon, Neon, and Hydrogen across latency-compute frontiers, real benchmark metrics, and multi-model agentic routing."
+seoTitle: "Gemini 4 Teardown: Argon, Carbon, Neon and Hydrogen"
+seoDescription: "How Google DeepMind's Gemini 4 models compare: Argon, Carbon, Neon and Hydrogen across latency, compute, real benchmark results and multi-model routing."
 tags: ["Gemini 4", "Google DeepMind", "Argon", "Carbon", "Hydrogen", "Neon", "Frontier Models", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/gemini-4-family-argon-carbon-hydrogen-neon-architecture-benchmarks/hero.jpg"

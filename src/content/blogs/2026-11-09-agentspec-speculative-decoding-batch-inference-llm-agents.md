@@ -2,6 +2,8 @@
 title: "AgentSpec: Why Speculative Decoding Collapses in Agent Batches, and How Structure-Isolated Drafting Recovers 2.4x Throughput"
 date: "2026-11-09"
 description: "A systems engineering breakdown of the batch speculative decoding collapse in LLM agents, and how AgentSpec uses structure-isolated drafting and redundancy-aware budget allocation to recover 2.4x throughput on vLLM."
+seoTitle: "AgentSpec: Speculative Decoding for LLM Agent Batches"
+seoDescription: "Why speculative decoding collapses in agent batches, and how AgentSpec recovers 2.4x throughput on vLLM with structure-isolated drafting and smarter budgets."
 tags: ["AgentSpec", "Speculative Decoding", "vLLM", "LLM Inference", "Agentic AI", "CUDA", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/agentspec-speculative-decoding-batch-inference-llm-agents/hero.jpg"

@@ -2,6 +2,8 @@
 title: "Reflection AI Beam Deep Dive: 501B Open-Weights MoE, Intelligence-per-Token Scaling, 100M RL Rollouts, and 1M Context"
 date: "2026-10-06"
 description: "An architectural breakdown of Reflection AI's 501B parameter open-weights release (Beam): how 23B active parameters per token, 100 million reinforcement learning rollouts across 10,500 GB300 GPUs, and dense-to-sparse routing deliver frontier reasoning at 4x lower inference compute."
+seoTitle: "Reflection AI Beam: Inside the 501B Open-Weights MoE"
+seoDescription: "Inside Reflection AI's Beam: a 501B open-weights MoE with 23B active parameters, 100 million RL rollouts, and 4x lower inference compute."
 tags: ["Reflection AI", "Beam", "Mixture of Experts", "Open Weights", "Reinforcement Learning", "Blackwell GB300", "Apache 2.0", "Systems Architecture", "Inference Scaling"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/reflection-ai-beam-501b-moe-intelligence-per-token-architecture/hero.jpg"

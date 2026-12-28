@@ -2,6 +2,8 @@
 title: "NVIDIA NeMo Switchyard: Why Pinning Agents to One Frontier Model is Obsolete Architecture"
 date: "2026-08-22"
 description: "NVIDIA just open-sourced Switchyard, a blazing-fast Rust proxy that dynamically routes agent LLM traffic across frontier models, local vLLM nodes, and micro-models—slashing inference costs by 74%. Here's the deep engineering breakdown."
+seoTitle: "NVIDIA NeMo Switchyard: Routing Agents Across Models"
+seoDescription: "How NVIDIA's open-source Switchyard proxy routes agent traffic across frontier models, local vLLM nodes and micro-models, cutting inference costs by 74%."
 tags: ["AI", "NVIDIA", "Rust", "LLM Routing", "AI Agents", "System Architecture", "Open Source"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/nvidia-nemo-switchyard/hero.jpg"

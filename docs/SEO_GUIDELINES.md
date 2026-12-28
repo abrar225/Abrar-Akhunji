@@ -17,9 +17,9 @@ Shared `Person` and `WebSite` schemas live in `index.html`. Homepage-only schema
 
 ## 3. Titles and descriptions
 
-- One `<title>` per page, roughly 50–60 characters.
+- One `<title>` per page, 60 characters or fewer for articles. The headline can be longer: set `seoTitle` for search results. The build enforces this.
 - One `<h1>` per page; primary phrase in the title, H1 and opening paragraph.
-- Description: 140–160 characters, specific and click-worthy. No keyword lists.
+- Description: 140–160 characters, specific and click-worthy. No keyword lists. Articles with a longer `description` set `seoDescription`; the build stops above 160.
 - Every article needs `datePublished`, `dateModified`, author, section and tags in structured data.
 
 ## 4. Article structure
@@ -77,7 +77,7 @@ After every deploy:
 - [ ] Sitemap contains only canonical URLs.
 - [ ] No `2026-` legacy URLs in the sitemap.
 - [ ] `/blog/`, `/hire/` and one post return the trailing-slash canonical.
-- [ ] `/api/` does not exist.
+- [ ] `/api/` itself returns 403; only the newsletter and contact endpoints answer.
 - [ ] Unknown routes return the custom 404 with `noindex`.
 - [ ] Search Console: canonical URL matches the inspected URL.
 - [ ] Search Console: sitemap submitted and processed.

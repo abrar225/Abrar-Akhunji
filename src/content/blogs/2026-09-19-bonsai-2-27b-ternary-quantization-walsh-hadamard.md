@@ -2,6 +2,8 @@
 title: "Ternary Bonsai 2 27B Dissection: 1.58-Bit Weights, Walsh-Hadamard Rotations, and Why Integer Addition Replaces FP GEMMs on Consumer Hardware"
 date: "2026-09-19"
 description: "A senior systems engineer's architectural breakdown of PrismML's Bonsai 2 27B: how ternary quantization ({−1, 0, +1}) and offline Walsh-Hadamard matrix rotations compress a 27B frontier model to 5.9 GB with 98.2% performance retention, the SIMD/Metal addition-kernel mechanics replacing floating-point GEMM, and the hidden KV-cache memory inversion at 262k context."
+seoTitle: "Bonsai 2 27B: Ternary Weights on Consumer Hardware"
+seoDescription: "How ternary weights and Walsh-Hadamard rotations compress PrismML's Bonsai 2 27B to 5.9 GB with 98.2% performance retention, and the KV cache cost at 262k."
 tags: ["Ternary Quantization", "Bonsai 2", "Model Compression", "Walsh-Hadamard Transform", "llama.cpp", "MLX", "LLM Inference", "Qwen 3.8", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/bonsai-2-27b-ternary-quantization-walsh-hadamard/hero.jpg"

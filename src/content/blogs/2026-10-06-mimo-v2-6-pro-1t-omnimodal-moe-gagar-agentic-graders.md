@@ -2,6 +2,8 @@
 title: "MiMo-V2.6-Pro Deep Dive: 1.02T Open-Weights Omnimodal MoE, Execution-Trace Agentic Graders (GAGAR), and MOPD Policy Distillation"
 date: "2026-10-06"
 description: "An architectural breakdown of Xiaomi's open-weights 1.02T parameter MiMo-V2.6-Pro release: how Groupwise Agentic Grading and Advantage Redistribution (GAGAR) eliminates benchmaxxing, while MOPD policy distillation fixes agentic tool loops across 1M context."
+seoTitle: "MiMo-V2.6-Pro: Inside Xiaomi's 1.02T Omnimodal MoE"
+seoDescription: "Inside Xiaomi's open-weights MiMo-V2.6-Pro, a 1.02T model: how GAGAR agentic grading counters benchmaxxing and MOPD distillation fixes agentic tool loops."
 tags: ["MiMo-V2.6-Pro", "Xiaomi AI", "Mixture of Experts", "Reinforcement Learning", "GAGAR", "Agentic Graders", "MOPD", "Open Weights", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/mimo-v2-6-pro-1t-omnimodal-moe-gagar-agentic-graders/hero.jpg"

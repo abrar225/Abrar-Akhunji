@@ -2,6 +2,8 @@
 title: "RTP-LLM: Building an Evolvable and Reliable LLM Inference Engine at Alibaba Scale"
 date: "2026-11-05"
 description: "A systems engineering teardown of RTP-LLM (arXiv:2611.00967): decoupling Python model definitions from a high-throughput C++ runtime, FlexLB prefill-decode disaggregation, and EPLB MoE load balancing across 100M+ users."
+seoTitle: "RTP-LLM: Inside Alibaba's Large-Scale Inference Engine"
+seoDescription: "How Alibaba's RTP-LLM serves 100M+ users: Python model definitions over a C++ runtime, FlexLB prefill-decode disaggregation, and EPLB load balancing for MoE."
 tags: ["RTP-LLM", "Alibaba", "LLM Inference", "Distributed Systems", "DeepSeek-V3", "MoE", "CUDA", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/rtp-llm-alibaba-scale-evolvable-inference-engine/hero.jpg"

@@ -2,6 +2,8 @@
 title: "SluiceKV: Coordinating Tiered KV Cache I/O, Tensor-Parallel Cancellation, and GPU Admission in SGLang"
 date: "2026-12-25"
 description: "Systems analysis of SluiceKV (arXiv:2612.39579), a non-intrusive control plane for SGLang v0.5.23 that tracks KV page lifecycles across SSD, DRAM, and HBM, stops slow reads across tensor-parallel ranks via StreamRelease, slices background writes with zero pause, and gates cross-class GPU promotion on observed evictions."
+seoTitle: "SluiceKV: Tiered KV Cache I/O and GPU Admission in SGLang"
+seoDescription: "How SluiceKV tracks KV pages across SSD, DRAM and HBM in SGLang, stops slow reads across tensor-parallel ranks, and gates GPU promotion on observed evictions."
 tags: ["SluiceKV", "KV Cache", "SGLang", "Inference", "Systems Engineering", "LLM Serving", "Storage I/O"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/sluicekv-coordinating-kv-cache-io-gpu-admission/hero.jpg"

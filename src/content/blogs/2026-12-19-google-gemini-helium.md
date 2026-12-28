@@ -2,6 +2,8 @@
 title: "Google Gemini Helium: Official Benchmarks, Exact Plan Access, API Pricing, and Migration Guide"
 date: "2026-12-19"
 description: "Complete guide and systems teardown of Google Gemini Helium (gemini-helium, launched December 18, 2026): official benchmark tables and evaluation charts, exact Free/Plus/Pro/Ultra and API pricing, automatic video routing, five thinking levels, and migration rules from Hydrogen and Gemini 3.8 Flash."
+seoTitle: "Google Gemini Helium: Benchmarks, Pricing and Migration"
+seoDescription: "Gemini Helium explained: official benchmarks, Free to Ultra plan access, API pricing, video routing, five thinking levels, and how to migrate from Hydrogen."
 tags: ["Gemini Helium", "Google DeepMind", "Gemini API", "Benchmarks", "Agentic AI", "Google AI Studio", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/google-gemini-helium/hero.jpg"

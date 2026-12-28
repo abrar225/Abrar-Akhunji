@@ -2,6 +2,8 @@
 title: "Adaptive DHiSparse: Speculative Decoding over a Load-Adaptive KV Hierarchy"
 date: "2026-10-30"
 description: "A systems engineering breakdown of Adaptive DHiSparse (arXiv:2610.13708): load-adaptive GPU HBM KV residency, multi-candidate shared row retrieval, and window-bounded ring buffers for high-concurrency long-context LLM serving."
+seoTitle: "Adaptive DHiSparse: Speculative Decoding on Tiered KV"
+seoDescription: "How Adaptive DHiSparse adapts GPU KV residency to load, shares row retrieval across candidates, and supports high-concurrency long-context LLM serving."
 tags: ["Adaptive DHiSparse", "Speculative Decoding", "KV Cache", "vLLM", "SGLang", "Systems Engineering", "CUDA", "GPU Optimization"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/adaptive-dhisparse-speculative-decoding-load-adaptive-kv-hierarchy/hero.jpg"

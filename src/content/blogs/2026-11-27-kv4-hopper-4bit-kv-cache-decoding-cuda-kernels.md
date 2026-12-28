@@ -2,6 +2,8 @@
 title: "kv4-hopper: Why 4-Bit KV Caches Stall on Hopper GPUs, and How Register-Direct WGMMA Fixes Them"
 date: "2026-11-27"
 description: "An architectural breakdown of kv4-hopper (arXiv:2611.30027), showing why vLLM's 4-bit KV-cache paths drop to 10-20% HBM bandwidth on NVIDIA H200 and how TMA warp specialization plus operand-swapped WGMMA reaches 67-75% bandwidth."
+seoTitle: "kv4-hopper: Why 4-Bit KV Caches Stall on Hopper GPUs"
+seoDescription: "Why vLLM's 4-bit KV cache paths drop to 10-20% of HBM bandwidth on the NVIDIA H200, and how kv4-hopper's register-direct WGMMA path reaches 67-75%."
 tags: ["CUDA", "Hopper", "KV Cache", "Quantization", "vLLM", "Inference Systems", "WGMMA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/kv4-hopper-4bit-kv-cache-decoding-cuda-kernels/hero.jpg"

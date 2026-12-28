@@ -2,6 +2,8 @@
 title: "FrameCast Studio Architecture: Native macOS Dual-Canvas Compositing, 32-Bit Float Mixing, and Crash-Safe fMP4 Recording"
 date: "2026-11-25"
 description: "An architectural breakdown of FrameCast Studio, built by Abrar Akhunji: simultaneous 16:9 and 9:16 native macOS composition on ScreenCaptureKit and VideoToolbox, 48 kHz Float32 audio with zero-latency limiting, crash-resistant moof/mdat fragments, and measured 4K HW encoder fidelity."
+seoTitle: "FrameCast Studio: Native macOS Dual-Canvas Recording"
+seoDescription: "Inside FrameCast Studio by Abrar Akhunji: simultaneous 16:9 and 9:16 recording on macOS, 48 kHz Float32 audio mixing, and crash-resistant fMP4 files."
 tags: ["FrameCast Studio", "macOS", "Swift", "ScreenCaptureKit", "VideoToolbox", "AVFoundation", "Dual Canvas", "Abrar Akhunji"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/framecast-studio-native-macos-dual-canvas-broadcast-architecture/hero.jpg"

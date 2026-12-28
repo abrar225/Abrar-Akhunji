@@ -2,6 +2,8 @@
 title: "DeepSeek-V4.1-Flash Architecture: Causal Encoder-Decoder (CED), 890-Byte KV Cache, Engram Memory, and CSA2"
 date: "2026-09-11"
 description: "A senior systems engineer's architectural dissection of DeepSeek-V4.1-Flash. How the Causal Encoder-Decoder (CED) decouples 8B prefill from 16B decode, Compressed Sparse Attention 2 (CSA2) slashes KV cache footprint to 890 bytes/token, 196B Engram lookup eliminates feed-forward memorization tax, and SWA Bounded Replay evades the NVMe offloading bottleneck."
+seoTitle: "DeepSeek-V4.1-Flash: CED, Engram Memory and CSA2"
+seoDescription: "How DeepSeek-V4.1-Flash separates 8B prefill from 16B decode, shrinks the KV cache to 890 bytes per token with CSA2, and adds a 196B Engram lookup."
 tags: ["AI", "DeepSeek", "DeepSeek-V4.1-Flash", "MoE", "KV Cache", "CSA2", "Causal Encoder-Decoder", "Engram", "Inference Optimization", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/deepseek-v4-1-flash-ced-csa2-engram/hero.jpg"

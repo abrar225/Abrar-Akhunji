@@ -2,6 +2,8 @@
 title: "XPool: Zero-Redundancy Multi-Tier KV Pooling for Sparse-Attention LLM Serving"
 date: "2026-12-05"
 description: "Host-backed KV offloaders duplicate GPU-resident entries in CPU DRAM, erasing HBM capacity gains on modern servers. XPool (arXiv:2612.05921) replaces GPU-as-Cache with a zero-redundancy C + G KV pool inside decode CUDA Graphs, expanding HY4 and DeepSeek-V3.2 decode batches up to 3.44x and throughput up to 62.6% over GPU-only serving."
+seoTitle: "XPool: Zero-Redundancy KV Pooling for Sparse Attention"
+seoDescription: "How XPool stops duplicating GPU KV entries in CPU DRAM, expanding HY4 and DeepSeek-V3.2 decode batches up to 3.44x and throughput up to 62.6%."
 tags: ["XPool", "Sparse Attention", "KV Cache", "vLLM", "CUDA Graphs", "PD Disaggregation", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/xpool-zero-redundancy-multi-tier-kv-pool-sparse-attention/hero.jpg"

@@ -2,6 +2,8 @@
 title: "MISO: Observation-Centric CUDA Graph Monitoring for Multi-Signal LLM Serving"
 date: "2026-12-04"
 description: "Running multiple internal-state probes on vLLM usually breaks CUDA graph replay or stalls decoding under static activation dumps. MISO (arXiv:2612.03021) compiles concurrent probes into per-step observation plans inside unchanged CUDA graphs, holding median TPOT overhead within 0.4% default (1.4% to 3.8% under 16-monitor stress), exporting 67x fewer bytes than static capture, and cutting AutoGen hijacking propagation from 52% to 8%."
+seoTitle: "MISO: CUDA Graph Monitoring for Multi-Signal LLM Serving"
+seoDescription: "How MISO runs several internal-state probes in vLLM without breaking CUDA graphs, within 0.4% median TPOT overhead by default and 67x fewer bytes exported."
 tags: ["MISO", "vLLM", "CUDA Graphs", "Internal-State Probes", "Multi-Agent Safety", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/miso-cuda-graph-internal-state-monitoring-vllm/hero.jpg"

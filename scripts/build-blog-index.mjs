@@ -10,7 +10,10 @@ import {
   parseFrontmatter,
   parseContentBlocks,
   normalizeSlug,
-  calculateReadingTime,
+  readingTimes,
+  searchMeta,
+  SEARCH_TITLE_MAX,
+  SEARCH_DESCRIPTION_MAX,
   findUnsafeMarkdown,
 } from '../src/lib/content/frontmatter.js';
 
@@ -40,6 +43,13 @@ function readPosts() {
       errors.push(`${rel}: date must be YYYY-MM-DD (got "${data.date}")`);
     }
     if (!data.description) errors.push(`${rel}: missing description`);
+    const { searchTitle, searchDescription } = searchMeta(data);
+    if (searchTitle.length > SEARCH_TITLE_MAX) {
+      errors.push(`${rel}: search title is ${searchTitle.length} characters (max ${SEARCH_TITLE_MAX}); add a shorter seoTitle`);
+    }
+    if (searchDescription.length > SEARCH_DESCRIPTION_MAX) {
+      errors.push(`${rel}: search description is ${searchDescription.length} characters (max ${SEARCH_DESCRIPTION_MAX}); add a shorter seoDescription`);
+    }
     if (!data.author) errors.push(`${rel}: missing author`);
     if (!Array.isArray(data.tags) || data.tags.length === 0) {
       errors.push(`${rel}: tags must be a non-empty array`);
@@ -83,6 +93,7 @@ function readPosts() {
         }
       : null;
 
+    const { plain, dev } = readingTimes(blockResult.sections);
     posts.push({
       slug,
       legacySlug: fileSlug,
@@ -95,7 +106,8 @@ function readPosts() {
       author: String(data.author || 'Abrar Akhunji'),
       heroImage: data.heroImage ? String(data.heroImage) : null,
       techTree,
-      readingTime: calculateReadingTime(text),
+      readingTime: plain,
+      devReadingTime: dev,
       hasDualMode: blockResult.sections.some((section) => section.type === 'eli5' || section.type === 'dev'),
     });
   }

@@ -2,6 +2,8 @@
 title: "Hindsight & TEMPR: Inside the Four-Network Epistemic Agent Memory Architecture Crushing Vector RAG"
 date: "2026-09-27"
 description: "A senior systems engineer's architectural teardown of Hindsight (vectorize-io/hindsight): why flat vector RAG fails in multi-session agent workflows, how separating memory into World, Bank, Opinion, and Observation networks with TEMPR 4-way Reciprocal Rank Fusion achieves 91.4% on LongMemEval, and how to wire persistent MCP memory into local Qwen 3.8 and Claude Code stacks."
+seoTitle: "Hindsight and TEMPR: Four-Network Agent Memory"
+seoDescription: "How Hindsight splits agent memory into World, Bank, Opinion and Observation networks, scores 91.4% on LongMemEval, and connects to Claude Code over MCP."
 tags: ["Hindsight", "Agentic Memory", "TEMPR", "CARA", "LongMemEval", "Vector RAG", "MCP", "Knowledge Graphs", "Systems Architecture", "LocalLLaMA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/hindsight-tempr-epistemic-agent-memory-architecture/hero.jpg"

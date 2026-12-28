@@ -2,6 +2,8 @@
 title: "DeepInfer: DeepSeek Open-Sources Its Production Blackwell Inference Stack with FlashMLA, DeepEP, and DSpark Confidence Scheduling"
 date: "2026-10-22"
 description: "An architectural deep dive into DeepSeek's open-source DeepInfer engine: FlashMLA latent attention kernels, DeepEP communication-computation overlap for MoE expert parallelism, DSpark confidence-scheduled speculative decoding, and Blackwell SM100 optimization."
+seoTitle: "DeepInfer: DeepSeek's Open-Source Inference Stack"
+seoDescription: "Inside DeepSeek's open-source DeepInfer engine: FlashMLA attention kernels, DeepEP expert parallelism, DSpark speculative decoding and Blackwell optimization."
 tags: ["DeepSeek", "DeepInfer", "DSpark", "LLM Inference", "FlashMLA", "DeepEP", "DeepGEMM", "Blackwell", "SM100", "Speculative Decoding", "MoE Parallelism", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/deepinfer-deepseek-production-inference-engine-dspark-kernels/hero.jpg"

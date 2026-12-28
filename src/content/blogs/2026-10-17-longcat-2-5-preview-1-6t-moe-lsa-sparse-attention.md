@@ -2,6 +2,8 @@
 title: "LongCat 2.5 Preview: Inside the 1.6T Sparse MoE Architecture, LongCat Sparse Attention (LSA), Hierarchical Cross-Layer Indexing, and Domestic ASIC Superpod Inference"
 date: "2026-10-17"
 description: "A senior systems engineer's architectural teardown of Meituan's LongCat 2.5 Preview: dissecting the 1.6-trillion-parameter sparse MoE topology (~48B active parameters), the hardware-algorithm co-design of LongCat Sparse Attention (LSA), Streaming-Aware Indexing for coalesced HBM memory throughput, Cross-Layer Indexing distillation, Hierarchical coarse-to-fine block shortlisting, and domestic AI ASIC superpod deployment for 1M-token multimodal agentic workflows."
+seoTitle: "LongCat 2.5 Preview: Inside the 1.6T Sparse-Attention MoE"
+seoDescription: "Inside Meituan's LongCat 2.5 Preview: a 1.6T MoE with ~48B active parameters, LongCat Sparse Attention, cross-layer indexing and 1M-token workflows."
 tags: ["Meituan", "LongCat", "LongCat 2.5", "Mixture of Experts", "MoE Architecture", "Sparse Attention", "LSA", "Long Context", "Agentic AI", "Inference Optimization", "ASIC Superpod"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/longcat-2-5-preview-1-6t-moe-lsa-sparse-attention/hero.jpg"

@@ -2,6 +2,8 @@
 title: "CoKV: Pooling PCIe Links and Eliminating Affinity Lock-In via KV Page Ownership"
 date: "2026-12-16"
 description: "Data-parallel attention ranks manage private KV caches, capping prefix reloads to a single PCIe link and forcing schedulers to trade cache affinity for compute balance. CoKV (arXiv:2612.23532) decouples a consistent global radix directory from hash-assigned KV page ownership and pipelines layer-wise NVLink transfers, delivering 37% higher prefill throughput and 5x lower P95 TTFT on 8x NVIDIA B200 GPUs."
+seoTitle: "CoKV: KV Page Ownership for Multi-Agent LLM Serving"
+seoDescription: "How CoKV separates a global prefix directory from KV page ownership to pool PCIe links, with 37% higher prefill throughput and 5x lower P95 TTFT on 8x B200."
 tags: ["CoKV", "KV Cache", "Multi-Agent Serving", "SGLang", "NVLink", "PCIe", "Inference Systems", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/cokv-multi-agent-serving-kv-page-ownership/hero.jpg"

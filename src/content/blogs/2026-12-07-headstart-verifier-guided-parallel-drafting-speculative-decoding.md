@@ -2,6 +2,8 @@
 title: "HeadStart: Verifier-Guided Parallel Drafting with CUDA Green Contexts"
 date: "2026-12-07"
 description: "Parallel block drafters like DFlash and DSpark still stall after every verification pass waiting for the next anchor token. HeadStart (arXiv:2612.06227) taps intermediate verifier hidden states at four-fifths depth to overlap packed multi-branch drafting on a 64-SM CUDA green context, delivering 1.03x to 1.11x end-to-end speedups over paired sequential DFlash/DSpark baselines on one H200, and 1.51x over a one-GPU JetSpec++ run on an H100."
+seoTitle: "HeadStart: Verifier-Guided Parallel Speculative Drafting"
+seoDescription: "How HeadStart overlaps parallel drafting with verification on a CUDA green context, for 1.03x to 1.11x end-to-end speedups over DFlash and DSpark on one H200."
 tags: ["HeadStart", "Speculative Decoding", "DFlash", "CUDA Graphs", "Inference Systems", "vLLM", "CUDA"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/headstart-verifier-guided-parallel-drafting-speculative-decoding/hero.jpg"

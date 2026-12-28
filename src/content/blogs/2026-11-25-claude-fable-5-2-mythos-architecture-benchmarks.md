@@ -2,6 +2,8 @@
 title: "Claude Fable 5.2 and Mythos 5.2 Architecture Teardown: Prefix-Checked Preserved Thinking, Effort Economics, and 1,000-Agent Formalization Benchmarks"
 date: "2026-11-25"
 description: "A technical architectural breakdown of Anthropic's Claude Fable 5.2 and Mythos 5.2: dual-tier checkpoint gating, strict prefix-checked thinking blocks, Artificial Analysis v5.0.2 effort curves (#1 at 65), and complete empirical benchmarks across coding, cyber, and science."
+seoTitle: "Claude Fable 5.2 and Mythos 5.2: Architecture Teardown"
+seoDescription: "A teardown of Claude Fable 5.2 and Mythos 5.2: checkpoint gating, prefix-checked thinking, effort economics, and benchmarks in coding, cyber and science."
 tags: ["Claude Fable 5.2", "Claude Mythos 5.2", "Anthropic", "Frontier Models", "Agentic AI", "Preserved Thinking", "Benchmarks", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/claude-fable-5-2-mythos-architecture-benchmarks/hero.jpg"

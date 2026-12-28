@@ -2,6 +2,8 @@
 title: "CacheBlend: Why Prefix Caching Collapses in Real-World RAG, and How Cached Knowledge Fusion Reclaims 3.3x TTFT Speedups"
 date: "2026-11-16"
 description: "A systems engineering deep dive into CacheBlend, explaining why non-sequential chunk retrieval breaks prefix caching in RAG, and how selective token recomputation fuses independent KV caches with 3.3x faster TTFT."
+seoTitle: "CacheBlend: Fixing Prefix Cache Misses in Real-World RAG"
+seoDescription: "Why prefix caching breaks when RAG retrieves chunks out of order, and how CacheBlend fuses separate KV caches for 3.3x faster time to first token."
 tags: ["CacheBlend", "KV Cache", "RAG", "LLM Inference", "vLLM", "LMCache", "CUDA", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/cacheblend-fast-rag-serving-cached-knowledge-fusion/hero.jpg"

@@ -3,6 +3,7 @@ import {
   normalizeSlug,
   parseFrontmatter,
   parseContentBlocks,
+  searchMeta,
 } from './content/frontmatter.js';
 
 const POSTS = index.posts;
@@ -117,6 +118,7 @@ export async function loadBlog(postOrSlug) {
 
   return {
     ...post,
+    ...searchMeta(data),
     updated: String(data.updated || post.updated || post.date),
     content,
     sections,

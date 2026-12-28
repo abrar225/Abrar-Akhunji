@@ -2,6 +2,8 @@
 title: "The AI Bubble: Inside the $600B CapEx Chasm, Tech Layoffs, and the Enterprise ROI Crisis"
 date: "2026-11-06"
 description: "An architectural and macroeconomic teardown of the 2026 AI bubble: why profitable tech giants are laying off hundreds of thousands to fund $200B+ GPU CapEx, the 3-year silicon depreciation trap, and the Fortune 500 enterprise monetization crisis."
+seoTitle: "The AI Bubble: $600B CapEx, Layoffs and the ROI Gap"
+seoDescription: "A 2026 teardown of the AI bubble: why profitable tech giants cut jobs to fund GPU CapEx, the 3-year silicon depreciation trap, and the enterprise ROI crisis."
 tags: ["AI Bubble", "Tech Layoffs", "Macroeconomics", "Hyperscaler CapEx", "Enterprise SaaS", "Nvidia", "Systems Economics", "GPU Infrastructure"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/the-ai-bubble-anatomy-of-capex-tech-layoffs-and-the-enterprise-roi-gap/hero.jpg"

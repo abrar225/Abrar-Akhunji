@@ -2,6 +2,8 @@
 title: "Mistral Large 4 ('Le Chonk') Deep Dive: 1.05T Open-Weights Granular MoE, 49B Active Parameters, 1.6B Vision Backbone, and Sovereign Cyber-Agentic Intelligence"
 date: "2026-10-07"
 description: "An architectural breakdown of Mistral AI's 1.05-trillion parameter flagship (Mistral Large 4 / 'Le Chonk'): how granular Mixture-of-Experts (49B active tokens), a 1.6B native vision encoder, 1M context, and sovereign European Grace Blackwell training achieve 93% on Cybench and state-of-the-art agentic reasoning."
+seoTitle: "Mistral Large 4 (Le Chonk): Inside the 1.05T Open MoE"
+seoDescription: "Inside Mistral Large 4, or Le Chonk: a 1.05T open-weights MoE with 49B active parameters, a 1.6B vision encoder, 1M context and 93% on Cybench."
 tags: ["Mistral AI", "Mistral Large 4", "Le Chonk", "Mixture of Experts", "Open Weights", "Cybersecurity", "Grace Blackwell", "Agentic AI", "Systems Engineering"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/mistral-large-4-le-chonk-1t-granular-moe-sovereign-agent-architecture/hero.jpg"

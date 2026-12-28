@@ -2,6 +2,8 @@
 title: "OmniRoute Architecture Deep Dive: Inside the Local-First Multi-Provider AI Gateway Solving Agent Quota Fatigue, RTK AST Stream Pruning, and Prompt Cache Invalidation Dynamics"
 date: "2026-09-20"
 description: "A senior systems engineer's architectural teardown of OmniRoute, the open-source local orchestration proxy solving developer quota fatigue: dynamic cascading across 300+ AI providers, Rust Token Killer (RTK) AST terminal stream pruning, telegraphic prompt compression, and the subtle trade-off between aggressive token reduction and KV-cache prefix cache invalidation."
+seoTitle: "OmniRoute: A Local-First Gateway for 300+ AI Providers"
+seoDescription: "How OmniRoute routes agents across 300+ AI providers, prunes terminal output with Rust Token Killer, and where token savings can break prompt caching."
 tags: ["OmniRoute", "AI Gateway", "Agentic AI", "Token Compression", "RTK", "Rust", "Claude Code", "Cursor", "Prompt Caching", "Systems Architecture"]
 author: "Abrar Akhunji"
 heroImage: "/images/blog/omniroute-agentic-ai-gateway-rtk-compression/hero.jpg"
