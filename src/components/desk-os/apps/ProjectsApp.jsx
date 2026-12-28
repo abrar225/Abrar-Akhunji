@@ -6,7 +6,7 @@ import { caseContent, caseFacts } from '../../../patchbay/caseContent';
 const filters = [
   ['All', /./],
   ['AI', /AI|VISION/],
-  ['Tools', /DEVTOOL|DEVELOPER|NATIVE|LOCAL/],
+  ['Tools', /DEVTOOL|DEVELOPER|NATIVE|LOCAL|DESKTOP/],
   ['Web & mobile', /FULL STACK|ANDROID/],
 ];
 const status = { preview: 'In preview', released: 'Released', archived: 'Archived' };

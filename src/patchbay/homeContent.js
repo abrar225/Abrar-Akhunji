@@ -20,6 +20,7 @@ const projectNotes = {
   'framecast-studio': 'Screen recording for portrait and landscape video',
   'get-vanished': 'Hand-gesture vanishing effects for Google Meet',
   knackhound: 'A skill router and MCP server for AI coding agents',
+  'taped-wall': 'Notes, calendar, focus timer and wallpapers on your desktop',
   'fixo-cli': 'An open-source AI coding assistant for the terminal',
   gourmetgo: 'Food ordering, vendor management and delivery tracking',
   'library-management': 'Library inventory, borrowing and reader accounts',

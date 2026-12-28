@@ -11,6 +11,7 @@ const favorites = [
   ['PacketLark', 'https://abrar225.github.io/packetlark/'],
   ['Get Vanished', 'https://get-vanished.firehox.com/'],
   ['KnackHound', 'https://knackhound.online/'],
+  ['Taped Wall', 'https://tapedwall.firehox.com/'],
   ['GitHub', 'https://github.com/abrar225'],
   ['Strick9', 'https://www.youtube.com/channel/UCyPo6C0l5cMKLAcF9Z76QVA'],
   ...versions.map(({ version, name, current, slug }) => [

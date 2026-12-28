@@ -392,7 +392,7 @@ async function main() {
     && await spotlight.getByRole('link').getAttribute('href') === '/work/framecast-studio/');
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  for (const slug of ['fixo-flow','packetlark','framecast-studio','get-vanished','knackhound','cattle-breed']) {
+  for (const slug of ['fixo-flow','packetlark','framecast-studio','get-vanished','knackhound','taped-wall','cattle-breed']) {
     const response = await page.goto(`${BASE}/work/${slug}/`);
     await page.waitForSelector('.patch-case-body');
     check(`${slug} case study loads directly`, response.status() === 200 && await page.locator('.patch-case-body h2').count() >= 6);

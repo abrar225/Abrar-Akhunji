@@ -88,7 +88,7 @@ export const worlds = [
       .flat(8).foe(4, 'gull', 4).flag(6)
       .flat(9, -2).foe(3, 'puff').foe(5, 'puff').foe(7, 'puff')
       .gap(7).lift(0, 1, 4).stars(2, 4, 4, 1)
-      .flat(10).foe(5, 'spiker').box(3, 4, 'kite').box(4, 4)
+      .flat(10).foe(5, 'spiker').box(3, 4, 'kite').box(4, 4).token(7, 3, 'taped-wall')
       .gap(4).flat(8).foe(4, 'drone', 4).stars(1, 1, 6).box(2, 4, 'shield').flag(6),
   },
   {

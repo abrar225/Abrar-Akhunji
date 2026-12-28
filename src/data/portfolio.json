@@ -386,6 +386,93 @@
       "media": null
     },
     {
+      "id": "taped-wall",
+      "slug": "taped-wall",
+      "title": "Taped Wall",
+      "category": "DESKTOP APP",
+      "year": "2026",
+      "status": "released",
+      "featured": false,
+      "summary": "Notes, a calendar, a focus timer and art wallpapers on your desktop.",
+      "description": "A free, local-first desktop app for macOS, Windows and Linux that puts paper sticky notes, a daily to-do list, a monthly calendar, a focus timer and 20 public-domain, CC0 and NASA wallpapers directly on your desktop behind open windows, with no account or ads.",
+      "problem": "Separate note apps, calendars and timers stay hidden behind extra windows and sign-ins. Taped Wall puts your daily notes, tasks and month directly on the desktop wall so they stay visible without interrupting your work.",
+      "contribution": "Built and published Taped Wall under Firehox, covering the desktop wallpaper layer, paper notes, Today list, calendar, focus timer, 20-artwork collection, cross-platform installers (v1.1.1) and the site at tapedwall.firehox.com.",
+      "tech": [
+        "macOS",
+        "Windows",
+        "Linux",
+        "WebView",
+        "Local Storage"
+      ],
+      "image": "/assets/build-room/products/taped-wall.webp",
+      "imageAlt": "Taped Wall website with the headline Tape your day to the wall beside a pink sticky note, a yellow Today list and a 25:00 tape-roll focus timer",
+      "github": null,
+      "demo": "https://tapedwall.firehox.com/",
+      "architecture": "Curated or local wallpaper layer -> Local single-file note storage -> Interactive paper widgets -> Automatic local backups -> Cross-platform installers",
+      "layers": [
+        {
+          "title": "Wallpaper layer",
+          "detail": "Displays 20 public-domain, CC0 and NASA artworks (filled or framed on a chosen wall color) or user-selected local images with location data stripped."
+        },
+        {
+          "title": "Local single-file storage",
+          "detail": "Saves notes, tasks and calendar items locally in one file on the computer with no account, cloud sync or adverts."
+        },
+        {
+          "title": "Paper widgets",
+          "detail": "Renders draggable, resizable sticky notes, the recurring Today list, a monthly calendar that accepts dragged tasks, and a masking-tape countdown timer with next-morning resume notes."
+        },
+        {
+          "title": "Backups and packaging",
+          "detail": "Keeps 40 automatic local backups plus manual export/restore, shipped via OS webviews as macOS 14+ (.dmg), Windows 10/11 and Linux (.deb and AppImage) builds."
+        }
+      ],
+      "decisions": [
+        {
+          "title": "Keep everything local and light",
+          "detail": "All notes stay in one local file with 40 automatic backups and optional weekly usage numbers turned off by default. Measured idle CPU is 0.2% of one core on an Apple M4 Mac."
+        },
+        {
+          "title": "Show the real app on the landing page",
+          "detail": "The hero embeds live interactive sticky note, Today list and focus timer widgets alongside a color swatch wall switcher and a 46-second desktop walkthrough."
+        }
+      ],
+      "limitations": [
+        "Not yet signed with a paid developer certificate, so macOS Gatekeeper and Windows SmartScreen prompt on first launch.",
+        "Does not sync with Google or Apple Calendar yet.",
+        "Measured RAM is roughly 120 to 230 MB on Mac and Windows, and higher (602 to 712 MB) in Linux test VMs, with Wayland behavior differences noted in the docs."
+      ],
+      "evidence": [
+        {
+          "label": "Live website and downloads",
+          "url": "https://tapedwall.firehox.com/",
+          "detail": "Interactive hero preview, wallpapers, FAQ and v1.1.1 installers with SHA-256 checksums."
+        },
+        {
+          "label": "Changelog (v0.4.0 to v1.1.1)",
+          "url": "https://tapedwall.firehox.com/whats-new",
+          "detail": "Release history from Taped (23 Dec 2026) to Taped Wall v1.1.1."
+        },
+        {
+          "label": "Low-power benchmarks",
+          "url": "https://tapedwall.firehox.com/low-power",
+          "detail": "Published idle CPU and memory measurements across Mac, Windows and Linux."
+        },
+        {
+          "label": "Press kit",
+          "url": "https://tapedwall.firehox.com/press",
+          "detail": "Product summary, logos and five desktop app screenshots."
+        }
+      ],
+      "features": [
+        "Sticky notes, Today list, calendar and focus timer",
+        "20 public-domain, CC0 and NASA wallpapers",
+        "Local single-file storage with 40 automatic backups",
+        "Free for macOS, Windows and Linux"
+      ],
+      "media": null
+    },
+    {
       "title": "FixO CLI",
       "category": "AI DEVTOOL",
       "year": "2026",
