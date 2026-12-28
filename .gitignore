@@ -162,6 +162,11 @@ src/generated/
 # Deploy archive
 dist.zip
 
+# Test captures and design evidence stay out of the repository
+docs/**/verification/
+docs/**/regression/
+docs/**/evidence/
+
 # Lyzo AI memory index
 .lyzo/memory.db
 .lyzo/memory.db-wal
