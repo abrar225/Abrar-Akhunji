@@ -6,6 +6,27 @@ const inView = () => {
   return (top + bottom) / 2 > 0 && (top + bottom) / 2 < innerHeight && (left + right) / 2 > -20 && (left + right) / 2 < innerWidth + 20;
 };
 
+const landed = () => {
+  const plane = document.querySelector('.fly-layer canvas').getBoundingClientRect();
+  const landing = document.querySelector('.fly-landing').getBoundingClientRect();
+  return plane.top + 130 > landing.top && plane.top + 130 < landing.bottom + 40;
+};
+/**
+ * The plane flies to the new position after a jump, and takes longer at a low
+ * frame rate. True once `test` has held for 600ms, false if it never does.
+ */
+const settles = (page, test) => page.evaluate(`(async () => {
+  const test = ${test};
+  const start = performance.now();
+  let since = null;
+  while (performance.now() - start < 20000) {
+    since = test() ? since ?? performance.now() : null;
+    if (since !== null && performance.now() - since >= 600) return true;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  return false;
+})()`);
+
 async function open(browser, url, settings = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...settings });
   await context.addInitScript(mode, 'sunlight');
@@ -23,21 +44,15 @@ async function checkRoute(browser, base, check) {
     [...item.querySelectorAll('.fly-proofs a')].map(link => link.getAttribute('href')).join()));
   check('each service links the projects that prove it',
     proofs.join(' ') === services.services.map(({ proof }) => proof.map(slug => `/work/${slug}/`).join()).join(' '));
-  await page.waitForTimeout(1800);
-  const seen = [await page.evaluate(inView)];
+  const seen = [await settles(page, inView)];
   const height = await page.evaluate(() => document.querySelector('.flight-page').offsetHeight - innerHeight);
   for (const part of [.2, .4, .6, .8, 1]) {
     await page.evaluate(top => scrollTo({ top, behavior: 'instant' }), height * part);
-    await page.waitForTimeout(1300);
-    seen.push(await page.evaluate(inView));
+    seen.push(await settles(page, inView));
   }
   check('the plane stays on screen from take-off to landing', seen.every(Boolean), seen.join());
+  check('the plane lands beside the way to write', await settles(page, landed));
   check('every stop is reached by the end', await page.locator('[data-fly-stop]:not([data-arrived])').count() === 0);
-  check('the plane lands beside the way to write', await page.evaluate(() => {
-    const plane = document.querySelector('.fly-layer canvas').getBoundingClientRect();
-    const landing = document.querySelector('.fly-landing').getBoundingClientRect();
-    return plane.top + 130 > landing.top && plane.top + 130 < landing.bottom + 40;
-  }));
   check('the Hire flight runs without errors', errors.length === 0, errors.join(' | '));
   await context.close();
 }
@@ -52,8 +67,9 @@ async function checkDock(browser, base, check) {
   await dock.getByRole('button', { name: 'Pause motion' }).click();
   await page.locator('.patch-shell[data-sky-motion="off"]').waitFor();
   await page.waitForFunction(() => !document.querySelector('[data-arrived]'));
-  check('Pause parks the plane and shows the whole page', await page.locator('.fly-layer[data-ready]').count() === 1
-    && await page.locator('.fly-proofs li').first().evaluate(item => getComputedStyle(item).transform === 'none'));
+  check('Pause parks the plane and shows the whole page', await settles(page, () =>
+    document.querySelectorAll('.fly-layer[data-ready]').length === 1
+    && getComputedStyle(document.querySelector('.fly-proofs li')).transform === 'none'));
   await page.locator('.fly-pass').nth(1).click();
   await page.waitForURL('**/contact/?topic=project-sprint');
   check('a pass opens the letter with its topic chosen', await page.getByRole('radio', { name: 'Project sprint' }).isChecked());

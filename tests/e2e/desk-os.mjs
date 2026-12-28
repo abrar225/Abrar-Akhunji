@@ -61,8 +61,14 @@ try {
         const previous = await target.boundingBox();
         await page.mouse.move(width * 0.88, 460);
         await page.waitForTimeout(550);
-        const hit = await target.boundingBox();
-        const panel = await page.locator('.studio-screen').boundingBox();
+        // The camera may still be easing, so read both boxes in the same moment.
+        const { hit, panel } = await target.evaluate((node) => {
+          const box = (element) => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return { x, y, width, height };
+          };
+          return { hit: box(node), panel: box(document.querySelector('.studio-screen')) };
+        });
         assert.ok(Math.abs(hit.x - previous.x) > 2);
         for (const key in hit) assert.ok(Math.abs(hit[key] - panel[key]) < 1, 'Hit target ' + key);
       }
