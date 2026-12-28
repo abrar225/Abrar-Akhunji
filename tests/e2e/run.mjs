@@ -6,6 +6,7 @@ import { checkAbout } from './about.mjs';
 import { checkContact } from './contact.mjs';
 import { checkCursor } from './cursor.mjs';
 import { checkHire } from './hire.mjs';
+import { waitForLivePages } from './live-pages.mjs';
 import { weatherEndpoint } from '../../src/patchbay/skyWeather.js';
 
 const PORT = Number(process.env.PORTFOLIO_TEST_PORT || 4173);
@@ -34,8 +35,8 @@ async function waitForServer(url, attempts = 60) {
 }
 
 async function main() {
-  const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  server = spawn(npx, ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
+  // Not through npx: stopping npx can leave the server running, and then this process never exits.
+  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let serverLog = '';
@@ -47,7 +48,7 @@ async function main() {
   }
 
   const browser = await chromium.launch({ headless: true, channel: process.env.PATCHBAY_CHROME_CHANNEL || undefined, args: ['--enable-unsafe-swiftshader'] });
-  testBrowser = browser;
+  testBrowser = waitForLivePages(browser);
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === BASE ? route.continue() : route.abort());
 
