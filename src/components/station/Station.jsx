@@ -47,7 +47,7 @@ function Terminal({post, index, motion, intro, engine, onTune}) {
     if (intro) studio?.play((performance.now()-intro)/1000);
     else studio?.finish();
   }, [studio,intro]);
-  return <div className="iw-device" aria-hidden="true" data-renderer={studio?"webgl":"poster"}
+  return <div className="iw-device" aria-hidden="true" data-cursor="Tune" data-renderer={studio?"webgl":"poster"}
     onPointerDown={e=>{
       if(e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);

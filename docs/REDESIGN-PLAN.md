@@ -13,7 +13,7 @@ Work lands in stages. Abrar reviews each stage before the next one starts.
 | About | Zero-gravity sky with floating panels, then stacked story chapters. |
 | Hire | Flight path: one continuous flight from problem to handover. |
 | Contact | A letter that folds into a paper plane when sent. Messages are really delivered. |
-| Cursor | Whole site, quiet on articles and forms. Mouse devices only. |
+| Cursor | A paper dart with mood weather, on the whole site. Quiet on articles and forms. Mouse devices only. |
 | Desktop OS | Golden Gate OS, with its own design language. |
 | Games | Four: sky platformer, 3D battleground, Desk Circuit racing, Neural Defense. |
 
@@ -29,7 +29,7 @@ Hero and header, contact page scrolling, loading jumps, blog tables, supported s
 - **Hire** (built, in review): one paper plane flies one path down the page as it scrolls, past each service and its projects, the process, the options, places and FAQ, and lands beside "Write to me". `flyRoute.js` flies it, `flightRoute.js` holds the route maths.
 - **Contact** (built, in review): airmail letter with topic, message and an optional drawn signature. Sending folds it into a plane (`letterFlight.js`); a failed send unfolds it with the words kept. The old crew animation is gone. `paperPlane.js` folds the sheet for both pages.
 - **Delivery** (built, not yet live): `public/api/contact.php` emails letters through the newsletter's Resend setup. See `DEPLOY.md`. The mail link stays as a fallback.
-- **Cursor** (built, in review): `cursor.js` adds "Drag", "View", "Play", "Throw" and "Sign", with project previews on text links. Set `data-cursor` on an element to give it a word.
+- **Cursor** (built, in review): the pointer is a paper dart that the browser draws as a system cursor, so it has no lag (`cursorDart.js`). A small piece of weather follows it (`cursorWeather.js`) and changes with how the visit is going (`mood.js`): calm, curious, playful, unsure, lost, frustrated or asleep. Set `data-cursor` on an element to give it a word. Readings come from movement, presses and scrolling only, and are never stored or sent. The thresholds were tuned on simulated visitors, so real accuracy is still to be measured: open a page with `?mood-lab` on the dev server to record people, then run `node scripts/score-moods.mjs <folder>`.
 
 ## Stage 3: Golden Gate OS
 

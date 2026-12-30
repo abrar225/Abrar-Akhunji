@@ -1,0 +1,34 @@
+/* The dart is a real system cursor, so it never lags. Forms and articles keep the ordinary one. */
+@media (forced-colors: none) {
+  [data-dart] .patch-shell { cursor: var(--dart); }
+  [data-dart] .patch-shell :is(a, button, summary, label, select, input, [role='switch'], [data-cursor]) { cursor: var(--dart-lit); }
+  [data-dart] .patch-shell :is(a, button, summary, label, [role='switch'], [data-cursor]):where(:active) { cursor: var(--dart-held); }
+  [data-dart] .patch-shell :is(:disabled, [aria-disabled='true'], [data-grab='false']) { cursor: var(--dart); }
+  [data-dart] .patch-shell :is(.patch-article, form:not([method='dialog']), input:is([type='search'], [type='text'], [type='email']), textarea) { cursor: auto; }
+  [data-dart] .patch-shell :is(.patch-article, form:not([method='dialog'])) :is(a, button, summary, label, input[type='radio'], [data-cursor='Read']) { cursor: pointer; }
+  [data-dart] .patch-shell form:not([method='dialog']) [data-cursor='Sign'] { cursor: crosshair; }
+}
+
+.patch-global-cursor {
+  position: fixed;
+  z-index: 105;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.patch-global-cursor canvas { position: absolute; left: -68px; top: -68px; width: 136px; height: 136px; max-width: none; opacity: 0; transform: scale(.5); transition: opacity .28s, transform .36s cubic-bezier(.2, 1.4, .4, 1); }
+.patch-global-cursor[data-visible='true']:not([data-mood='asleep']) canvas { opacity: 1; transform: none; }
+.patch-global-cursor :is(b, img) { position: absolute; opacity: 0; transition: opacity .18s, transform .36s cubic-bezier(.2, 1.4, .4, 1); }
+.patch-global-cursor b { left: 24px; top: -15px; padding: 8px 14px; border-radius: 999px; color: #f7fbff; background: #174c76; box-shadow: 0 6px 16px #0f2c4a40; font: 700 .92rem/1 var(--patch-body); white-space: nowrap; transform: scale(.4); transform-origin: 0 50%; }
+.patch-global-cursor img { left: 6px; top: 30px; width: 230px; height: 157px; max-width: none; object-fit: cover; border: 6px solid #f7fbff; border-radius: 12px; box-shadow: 0 18px 38px #0f2c4a47; transform: scale(.6) rotate(-7deg); transform-origin: 0 0; }
+.patch-global-cursor[data-side='left'] b { left: auto; right: 24px; transform-origin: 100% 50%; }
+.patch-global-cursor[data-side='left'] img { left: auto; right: 6px; transform-origin: 100% 0; }
+.patch-global-cursor[data-visible='true'][data-label='true'] b { opacity: 1; transform: none; }
+.patch-global-cursor[data-visible='true'][data-preview='true'] img { opacity: 1; transform: none; }
+/* The strongest moods reach further than the calm sun, so the word makes room. */
+.patch-global-cursor:is([data-mood='lost'], [data-mood='playful'], [data-mood='frustrated']) b { margin-inline: 16px; }
+
+@media (max-width: 750px), (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .patch-global-cursor { display: none; }
+}

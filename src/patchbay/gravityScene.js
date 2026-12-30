@@ -507,7 +507,10 @@ export function mountGravityScene({ canvas, slot, cards, figure, progress, onFro
       readPointer(event);
       lean.aimX = pointer.x;
       lean.aimY = pointer.y;
-      canvas.dataset.grab = String(Boolean(free ? hit(event) : true));
+      const found = hit(event);
+      canvas.dataset.grab = String(Boolean(free ? found : true));
+      const card = found && found !== body && found.index === front ? cards[front] : null;
+      canvas.dataset.cursorNow = card?.path || card?.href ? 'Open' : '';
     }
     if (drag?.id !== event.pointerId) return;
     const dx = event.clientX - drag.startX;

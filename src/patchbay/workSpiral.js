@@ -77,6 +77,7 @@ export function mountWorkSpiral({ canvas, viewport, projects, initialIndex, auto
   let aimX = 0;
   let aimY = 0;
   let cameraY = 0;
+  let over = null;
 
   const materials = projects.map(project => {
     const uniforms = { bend, backing: { value: backing }, crop: { value: new Vector2(1, 1) }, loaded: { value: 0 }, focus: { value: 0 } };
@@ -182,6 +183,8 @@ export function mountWorkSpiral({ canvas, viewport, projects, initialIndex, auto
     }
     materials.forEach((material, index) => { material.uniforms.focus.value = Number(index === active); });
     renderer.render(scene, camera);
+    // The front project opens. Everything else can only be turned.
+    canvas.dataset.cursorNow = over && !dragging && panelAt(over)?.userData.index === active ? 'Open' : '';
     const leaning = Math.abs(aimX - leanX) + Math.abs(aimY - leanY) > .005;
     if (playing || position !== target || bend.value || leaning) requestPaint();
     else lastTime = 0;
@@ -222,8 +225,16 @@ export function mountWorkSpiral({ canvas, viewport, projects, initialIndex, auto
     canvas.setPointerCapture(event.pointerId);
   }
 
+  function panelAt({ x, y }) {
+    const bounds = canvas.getBoundingClientRect();
+    pointer.set((x - bounds.left) / bounds.width * 2 - 1, 1 - (y - bounds.top) / bounds.height * 2);
+    raycaster.setFromCamera(pointer, camera);
+    return raycaster.intersectObjects(panels, false)[0]?.object;
+  }
+
   function pointerMove(event) {
     if (event.pointerType !== 'mouse') return;
+    over = { x: event.clientX, y: event.clientY };
     if (dragging?.id === event.pointerId) {
       const y = event.clientY;
       if (!dragging.moved && Math.abs(y - dragging.start) < 6) return;
@@ -253,6 +264,7 @@ export function mountWorkSpiral({ canvas, viewport, projects, initialIndex, auto
   }
 
   function pointerLeave() {
+    over = null;
     aimX = 0;
     aimY = 0;
     requestPaint();
@@ -260,12 +272,9 @@ export function mountWorkSpiral({ canvas, viewport, projects, initialIndex, auto
 
   function pick(event) {
     if (suppressClick) return;
-    const bounds = canvas.getBoundingClientRect();
-    pointer.set((event.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (event.clientY - bounds.top) / bounds.height * 2);
-    raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(panels, false)[0];
-    if (!hit) return;
-    const index = hit.object.userData.index;
+    const panel = panelAt({ x: event.clientX, y: event.clientY });
+    if (!panel) return;
+    const { index } = panel.userData;
     if (index === active) onOpen(index);
     else goTo(index);
   }
