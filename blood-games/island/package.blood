@@ -1,0 +1,9 @@
+Package {
+    name: "island"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "engine", source: .Path { path: "../engine" } }]
+    ffi: Ffi {
+        symbols: ["island_*"]
+    }
+}

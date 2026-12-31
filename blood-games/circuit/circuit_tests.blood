@@ -1,0 +1,106 @@
+namespace circuit
+
+// Unit and property-based tests verifying Desk Circuit invariants in pure Blood.
+
+test "all tracks stay on desk and finish four laps without falling" {
+    for tid in 0..3u32 {
+        let road = build_road(tid)
+        let half = ROAD_WIDTH * 0.5 + 1.0
+        for sl in road.slices {
+            assert std.f32.abs(sl.at.x) < DESK_W * 0.5 - half
+            assert std.f32.abs(sl.at.z) < DESK_D * 0.5 - half
+        }
+        let r = race_new(tid, false, 2, true, 2)
+        let fell: u32 = 0
+        while (!r.over && r.time < 200.0) {
+            race_step(mut r, RaceIntent { steer: 0.0, gas: 1.0, brake: 0.0, drift: false }, 1.0 / 60.0)
+            for ev in r.events {
+                if (ev.kind == EV_FELL) { fell += 1 }
+            }
+            r.events.clear()
+        }
+        assert r.over
+        assert r.cars[0].mark_count == LAPS
+        assert fell == 0
+    }
+}
+
+test "gap fall costs time and keeps completed laps" {
+    let r = race_new(1, true, 1, false, 2)
+    r.countdown = 0.0
+    r.cars[0].s = r.road.length * 2.0 + r.road.gap_from - 1.0
+    r.cars[0].v = 12.0
+    r.cars[0].lap = 2
+    r.cars[0].mark_count = 2
+    let saw_fell = false
+    for _ in 0..240u32 {
+        race_step(mut r, RaceIntent { steer: 0.0, gas: 1.0, brake: 0.0, drift: false }, 1.0 / 60.0)
+        if (r.cars[0].fell > 0.0) { saw_fell = true }
+    }
+    assert saw_fell
+    assert r.cars[0].s > r.road.length * 2.0
+    assert r.cars[0].mark_count == 2
+}
+
+test "releasing a charged drift triggers boost" {
+    let r = race_new(0, true, 1, false, 2)
+    r.countdown = 0.0
+    r.cars[0].v = 30.0
+    r.cars[0].s = r.road.start + 4.0
+    for _ in 0..70u32 {
+        race_step(mut r, RaceIntent { steer: -1.0, gas: 1.0, brake: 0.0, drift: true }, 1.0 / 60.0)
+    }
+    assert r.cars[0].charge > 1.0
+    race_step(mut r, RaceIntent { steer: 0.0, gas: 1.0, brake: 0.0, drift: false }, 1.0 / 60.0)
+    assert r.cars[0].boost > 0.3
+}
+
+test "physics stays finite under random control sequences" (seed: u64, mut random: std.Tape) {
+    let r = race_new(0, true, seed.to_u32(), false, 1 + (seed % 3).to_u32())
+    r.countdown = 0.0
+    for _ in 0..120u32 {
+        let steer = (random.pick(200).to_f32() / 100.0) - 1.0
+        let intent = RaceIntent {
+            steer
+            gas: random.pick(2).to_f32()
+            brake: if (random.pick(4) == 0) { 1.0 } else { 0.0 }
+            drift: random.pick(3) == 0
+        }
+        race_step(mut r, intent, 1.0 / 60.0)
+        assert std.f32.is_finite(r.cars[0].s)
+        assert std.f32.is_finite(r.cars[0].d)
+        assert std.f32.is_finite(r.cars[0].v)
+    }
+}
+
+test "a full lap on easy needs nothing but the throttle and steering toward the road" {
+    // The slowest rival pace plus the most help: a beginner who only holds the throttle still gets round
+    for tid in 0..3u32 {
+        let r = race_new(tid, true, 1, false, 1)
+        r.countdown = 0.0
+        while (r.cars[0].mark_count < 1 && r.time < 90.0) {
+            let c = r.cars[0]
+            let steer = engine.math.clampf(-c.d * 0.25 - c.nose * 1.6, -1.0, 1.0)
+            race_step(mut r, RaceIntent { steer, gas: 1.0, brake: 0.0, drift: false }, 1.0 / 60.0)
+            r.events.clear()
+        }
+        assert r.cars[0].mark_count >= 1
+        assert r.time < 60.0
+    }
+}
+
+test "difficulty changes how fast the field is" {
+    let finish: Vec<f32> = Vec.with_capacity(3)
+    for tier in 1..=3u32 {
+        let r = race_new(0, false, 2, false, tier)
+        r.countdown = 0.0
+        while (r.cars[1].mark_count < 2 && r.time < 120.0) {
+            // The player sits still, so rivals are not held back or towed
+            race_step(mut r, RaceIntent { steer: 0.0, gas: 0.0, brake: 0.0, drift: false }, 1.0 / 60.0)
+            r.events.clear()
+        }
+        finish.push(r.time)
+    }
+    assert finish[0] > finish[1]
+    assert finish[1] > finish[2]
+}

@@ -1,0 +1,30 @@
+namespace circuit
+
+// Finished models: nothing inside out, nothing missing, and no stray coordinates.
+
+test "every Desk Circuit model is closed the right way round" {
+    for tid in 0..3u32 {
+        let sc = scene_new(build_road(tid))
+        let wrong: u32 = 0
+        for m in sc.meshes {
+            let two_sided = m.id == M_SKY || m.id == M_QUAD || m.id == M_SKID || m.id == M_SCREEN || m.id == M_PROPS || m.id == M_ROOM
+            let tris = (m.idxs.len() / 3).to_u32()
+            let bad = if (two_sided) { 0 } else { engine.mesh.inside_out(m) }
+            if (bad * 50 > tris) { dbg((m.id, tris, bad)); wrong += 1 }
+            assert tris > 0
+            assert engine.mesh.all_finite(m)
+        }
+        assert wrong == 0
+    }
+}
+
+test "panels lie on the outside of the body" {
+    for t in [0.10f32, 0.25, 0.40, 0.60, 0.75, 0.90] {
+        for z in [-1.9f32, -0.3, 0.6, 1.9] {
+            let a = body_pt(z, t)
+            let b = body_out(z, t, 0.05)
+            let hub = v(0.0, 0.40, z)
+            assert engine.math.v3_dist(b, hub) > engine.math.v3_dist(a, hub)
+        }
+    }
+}

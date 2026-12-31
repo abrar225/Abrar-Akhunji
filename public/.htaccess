@@ -8,6 +8,7 @@ AddDefaultCharset UTF-8
 <IfModule mod_mime.c>
   AddType text/markdown;charset=UTF-8 .md
   AddType application/json;charset=UTF-8 .json
+  AddType application/wasm .wasm
 </IfModule>
 
 <IfModule mod_rewrite.c>
@@ -94,5 +95,6 @@ ErrorDocument 404 /404.html
   ExpiresByType image/webp "access plus 1 year"
   ExpiresByType image/svg+xml "access plus 1 month"
   ExpiresByType application/xml "access plus 1 hour"
+  ExpiresByType application/wasm "access plus 1 year"
   ExpiresByType text/plain "access plus 1 hour"
 </IfModule>

@@ -1,0 +1,631 @@
+namespace island
+
+// Everything on the island that stands still: ground, houses, cover, trees, rocks, lighthouse, bridge.
+
+pub fn build_terrain(id: u32, land: Land) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    for row in 0..SIDE {
+        let z = row.to_f32() * CELL - SPAN * 0.5
+        for col in 0..SIDE {
+            let x = col.to_f32() * CELL - SPAN * 0.5
+            let i = row * SIDE + col
+            let y = land.field[i]
+            let l = land.field[if (col > 0) { i - 1 } else { i }]
+            let r = land.field[if (col + 1 < SIDE) { i + 1 } else { i }]
+            let d = land.field[if (row > 0) { i - SIDE } else { i }]
+            let u = land.field[if (row + 1 < SIDE) { i + SIDE } else { i }]
+            let n = engine.math.v3_norm(v(l - r, CELL * 2.0, d - u))
+            let _ = engine.mesh.mesh_push_vert(mut m, v(x, y, z), n, x, z, 255, 255, 255, 255, 220, 0, 0, 0)
+        }
+    }
+    for row in 0..(SIDE - 1) {
+        for col in 0..(SIDE - 1) {
+            let a = (row * SIDE + col).to_u32()
+            let b = a + SIDE.to_u32()
+            // Split along the flatter diagonal so ridges do not saw-tooth
+            let h0 = std.f32.abs(land.field[a.to_u64()] - land.field[b.to_u64() + 1])
+            let h1 = std.f32.abs(land.field[b.to_u64()] - land.field[a.to_u64() + 1])
+            if (h0 <= h1) { engine.mesh.mesh_quad(mut m, a, b, b + 1, a + 1) } else { engine.mesh.mesh_quad(mut m, b, b + 1, a + 1, a) }
+        }
+    }
+    m
+}
+
+pub fn bake_ground(id: u32, land: Land) -> engine.textures.TexData {
+    let t = engine.textures.tex_new(id, SIDE.to_u32(), SIDE.to_u32(), engine.abi.TEX_R32F_LINEAR, 0)
+    for i in 0..(SIDE * SIDE) {
+        let bits = land.field[i].to_bits()
+        for b in 0..4u64 { t.pixels[i * 4 + b] = ((bits >> (b * 8).to_u32()) & 0xFF).to_u8() }
+    }
+    t
+}
+
+/// r = worn earth, g = how much grass grows, b = how dry it is.
+pub fn bake_splat(id: u32, land: Land) -> engine.textures.TexData {
+    let n: u32 = 340
+    let t = engine.textures.tex_new(id, n, n, engine.abi.TEX_RGBA8_LINEAR, 0)
+    for py in 0..n {
+        let z = (py.to_f32() + 0.5) / n.to_f32() * SPAN - SPAN * 0.5
+        for px in 0..n {
+            let x = (px.to_f32() + 0.5) / n.to_f32() * SPAN - SPAN * 0.5
+            let y = land_height(land, x, z)
+            if (y < 0.0) { continue }
+            let worn = 1.0 - engine.math.smoothstep(1.0, 3.0, track_away(land, x, z))
+            let floor_k: f32 = 0.0
+            for h in land.houses {
+                let q = std.f32.max(std.f32.abs(x - h.x) - h.w, std.f32.abs(z - h.z) - h.d)
+                if (q < 5.0) {
+                    worn = std.f32.max(worn, 0.95 - 0.95 * engine.math.smoothstep(0.8, 5.0, q))
+                    if (q < 1.9) { floor_k = 1.0 }
+                }
+            }
+            let e: f32 = 1.4
+            let slope = std.f32.hypot(land_height(land, x + e, z) - land_height(land, x - e, z), land_height(land, x, z + e) - land_height(land, x, z - e)) / (2.0 * e)
+            let grass = (1.0 - engine.math.smoothstep(0.25, 0.6, worn)) * engine.math.smoothstep(2.0, 3.2, y) * (1.0 - engine.math.smoothstep(0.52, 0.80, slope)) * (1.0 - floor_k)
+            for g in land.gear { if (g.kind != GEAR_DRUM && std.f32.hypot(g.x - x, g.z - z) < 1.5 * g.size) { grass *= 0.25 } }
+            let dry = clamp01((y - 7.0) / 9.0 + 0.35 * std.f32.sin(x * 0.041) * std.f32.cos(z * 0.037))
+            engine.textures.tex_set_rgba(mut t, px, py, engine.textures.f32_to_u8(worn), engine.textures.f32_to_u8(grass), engine.textures.f32_to_u8(dry), 255)
+        }
+    }
+    t
+}
+
+priv fn block(mut m: engine.mesh.MeshData, p: engine.model.Pen, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32) {
+    engine.model.wall(mut m, p, v(x0, y0, z0), v(x1, y1, z1), 0)
+}
+
+/// Upright turned part standing at (x, y, z).
+priv fn post(mut m: engine.mesh.MeshData, p: engine.model.Pen, x: f32, y: f32, z: f32, prof: [(f32, f32)], segs: u64) {
+    engine.model.lathe(mut m, engine.model.under(p, engine.model.xf_at(engine.model.xf_rz(1.5707963), v(x, y, z))), prof, segs)
+}
+
+priv fn build_house(mut m: engine.mesh.MeshData, h: HouseInfo) {
+    let x = h.x
+    let y = h.y
+    let z = h.z
+    let w = h.w
+    let d = h.d
+    let half: f32 = 0.17
+    let coat = pen(h.color, engine.materials.MAT_PLASTER, 0.90, 0.0)
+    let inner = pen(0xDAD3C4, engine.materials.MAT_PLASTER, 0.90, 0.0)
+    let stone = pen(0x8C867B, engine.materials.MAT_CONCRETE, 0.88, 0.0)
+    let trim = pen(0xD8D2C4, engine.materials.MAT_CONCRETE, 0.82, 0.0)
+    let paints: [u32; 5] = [0x3E5A5C, 0x5B4632, 0x6B2F26, 0x46573D, 0x2F4258]
+    let wood = pen(paints[(h.seed * 4.99).to_u64()], engine.materials.MAT_PLANKS, 0.72, 0.0)
+    let raw = pen(0x8A6B4C, engine.materials.MAT_PLANKS, 0.80, 0.0)
+    let iron = pen(0x2B2D30, engine.materials.MAT_PAINT, 0.55, 0.5)
+
+    for b in house_walls(x, y, z, w, d) {
+        let (p0, p1, inward) = b
+        // `wall` faces: 0 +x, 1 -x, 2 +y, 3 -y, 4 +z, 5 -z
+        let face: u32 = match inward { 1 => 1, 2 => 0, 5 => 5, _ => 4 }
+        engine.model.wall(mut m, coat, p0, p1, 1 << face)
+        engine.model.wall(mut m, inner, p0, p1, 63 - (1 << face))
+    }
+    // Plinth, either side of the doors
+    for f in [-1.0f32, 1.0] {
+        let zc = z + f * (d + half)
+        block(mut m, stone, x - w - half - 0.05, y - 0.5, std.f32.min(zc, zc + f * 0.05), x - 1.15, y + 0.34, std.f32.max(zc, zc + f * 0.05))
+        block(mut m, stone, x + 1.15, y - 0.5, std.f32.min(zc, zc + f * 0.05), x + w + half + 0.05, y + 0.34, std.f32.max(zc, zc + f * 0.05))
+        let xc = x + f * (w + half)
+        block(mut m, stone, std.f32.min(xc, xc + f * 0.05), y - 0.5, z - d - half - 0.05, std.f32.max(xc, xc + f * 0.05), y + 0.34, z + d + half + 0.05)
+    }
+    // Floor, ceiling
+    block(mut m, pen(0xC4A27C, engine.materials.MAT_PLANKS, 0.62, 0.0), x - w + half, y - 0.3, z - d + half, x + w - half, y + 0.075, z + d - half)
+    block(mut m, pen(0xD8D2C6, engine.materials.MAT_PLASTER, 0.9, 0.0), x - w + half, y + TALL - 0.03, z - d + half, x + w - half, y + TALL, z + d - half)
+
+    // Door cases, with one leaf left standing open against the wall
+    for f in [-1.0f32, 1.0] {
+        let zf = z + f * d
+        for s in [-1.0f32, 1.0] { rbox(mut m, at(wood, x + s * 1.11, y + 1.22, zf), 0.10, 2.46, 0.44, 0.015) }
+        rbox(mut m, at(wood, x, y + 2.41, zf), 2.32, 0.10, 0.44, 0.015)
+        rbox(mut m, at(trim, x, y + 2.62, zf + f * 0.19), 2.70, 0.16, 0.10, 0.02)
+        rbox(mut m, at(stone, x, y - 0.02, zf + f * 0.42), 2.60, 0.16, 0.62, 0.03)
+        let leaf = engine.model.under(wood, engine.model.xf_at(engine.model.xf_ry(-f * 0.16), v(x - f * 1.72, y + 1.20, zf + f * 0.28)))
+        rbox(mut m, leaf, 1.05, 2.28, 0.05, 0.012)
+        for q in [(0.0f32, 0.62f32, 0.80f32), (0.0, -0.52, 0.92)] {
+            let (qx, qy, tall) = q
+            for side in [-1.0f32, 1.0] { rbox(mut m, at(engine.model.shade(wood, 0.72), qx, qy, 0.026 * side), 0.74, tall, 0.012, 0.004) }
+        }
+        engine.model.ball(mut m, at(iron, -0.44 * f, -0.10, 0.055), 0.028, 0.028, 0.028, 6, 10)
+        // Lantern beside the door
+        rbox(mut m, at(iron, x + 1.46, y + 2.12, zf + f * 0.26), 0.05, 0.05, 0.18, 0.01)
+        rbox(mut m, at(engine.model.glow(pen(0xFFD9A0, 0, 0.4, 0.0), 0.20), x + 1.46, y + 1.98, zf + f * 0.33), 0.13, 0.20, 0.13, 0.02)
+        rbox(mut m, at(iron, x + 1.46, y + 2.10, zf + f * 0.33), 0.17, 0.04, 0.17, 0.01)
+    }
+
+    // Side windows: frame, glazing bars, sill and louvred shutters
+    let wz = d * 0.42
+    for f in [-1.0f32, 1.0] {
+        let xf = x + f * w
+        for s in [-1.0f32, 1.0] { rbox(mut m, at(wood, xf, y + 1.675, z + s * (wz - 0.05)), 0.40, 1.25, 0.10, 0.012) }
+        for yy in [1.10f32, 2.25] { rbox(mut m, at(wood, xf, y + yy, z), 0.40, 0.10, wz * 2.0, 0.012) }
+        let bars = (wz * 2.0 / 1.05).round().to_u32()
+        for i in 1..bars { rbox(mut m, at(wood, xf, y + 1.675, z - wz + wz * 2.0 * i.to_f32() / bars.to_f32()), 0.07, 1.16, 0.055, 0.010) }
+        rbox(mut m, at(trim, xf + f * 0.13, y + 1.00, z), 0.34, 0.10, wz * 2.0 + 0.36, 0.02)
+        rbox(mut m, at(trim, xf + f * 0.18, y + 2.40, z), 0.12, 0.14, wz * 2.0 + 0.30, 0.02)
+        for s in [-1.0f32, 1.0] {
+            let sh = engine.model.under(wood, engine.model.xf_at(engine.model.xf_ry(f * s * 0.10), v(xf + f * 0.235, y + 1.675, z + s * (wz + 0.46))))
+            for e in [-1.0f32, 1.0] {
+                rbox(mut m, at(sh, 0.0, 0.0, 0.40 * e), 0.045, 1.24, 0.08, 0.010)
+                rbox(mut m, at(sh, 0.0, 0.58 * e, 0.0), 0.045, 0.09, 0.84, 0.010)
+            }
+            for i in 0..11u32 { rbox(mut m, engine.model.under(engine.model.shade(sh, 0.86), engine.model.xf_at(engine.model.xf_rz(f * 0.65), v(0.0, -0.50 + i.to_f32() * 0.10, 0.0))), 0.055, 0.014, 0.74, 0.004) }
+        }
+    }
+
+    // Roof slab with a moulded edge and a skirt of clay tiles
+    let ex = w + 0.45
+    let ez = d + 0.45
+    block(mut m, pen(0xA59F93, engine.materials.MAT_CONCRETE, 0.9, 0.0), x - ex, y + TALL, z - ez, x + ex, y + ROOF, z + ez)
+    for f in [-1.0f32, 1.0] {
+        rbox(mut m, at(trim, x, y + ROOF - 0.05, z + f * ez), ex * 2.0 + 0.16, 0.16, 0.16, 0.03)
+        rbox(mut m, at(trim, x + f * ex, y + ROOF - 0.05, z), 0.16, 0.16, ez * 2.0 + 0.16, 0.03)
+    }
+    let tile = pen(0xB5613F, engine.materials.MAT_ROOF, 0.72, 0.0)
+    for f in [-1.0f32, 1.0] {
+        // Along the front and back only: the stair needs the sides
+        let pts: Vec<engine.math.Vec3> = Vec.with_capacity(8)
+        for u in [0.0f32, 1.0] {
+            for s in [-1.0f32, 1.0] { pts.push(v(x + s * (ex + 0.02), y + ROOF - 0.14 - u * 0.42, z + f * (ez + 0.06 + u * 0.72))) }
+        }
+        let base = engine.mesh.mesh_vert_count(m)
+        let n = engine.math.v3_norm(v(0.0, 0.72, f * 0.42))
+        for i in 0..4u64 { let _ = engine.model.put(mut m, tile, pts[i], n, pts[i].x, (i / 2).to_f32() * 0.84) }
+        for i in 0..4u64 { let _ = engine.model.put(mut m, engine.model.shade(raw, 0.6), vadd(pts[i], v(0.0, -0.05, 0.0)), vmul(n, -1.0), pts[i].x, (i / 2).to_f32() * 0.84) }
+        if (f > 0.0) { engine.mesh.mesh_quad(mut m, base, base + 2, base + 3, base + 1); engine.mesh.mesh_quad(mut m, base + 4, base + 5, base + 7, base + 6) }
+        else { engine.mesh.mesh_quad(mut m, base, base + 1, base + 3, base + 2); engine.mesh.mesh_quad(mut m, base + 4, base + 6, base + 7, base + 5) }
+        let n_b = (ex * 2.0 / 1.4).to_u32()
+        for i in 0..=n_b { engine.model.bar(mut m, raw, v(x - ex + 0.1 + (ex * 2.0 - 0.2) * i.to_f32() / n_b.to_f32(), y + ROOF - 0.30, z + f * (ez - 0.10)), v(x - ex + 0.1 + (ex * 2.0 - 0.2) * i.to_f32() / n_b.to_f32(), y + ROOF - 0.64, z + f * (ez + 0.70)), 0.08, 0.10, 0.01) }
+    }
+
+    // Outside stair with a rail
+    for i in 0..STEPS {
+        let (z0, z1, top) = stair_step(z, d, i)
+        block(mut m, stone, x + w + 0.45, y - 0.6, z0, x + w + 1.65, y + top, z1)
+        rbox(mut m, at(trim, x + w + 1.05, y + top - 0.025, z1 - 0.13), 1.24, 0.06, 0.32, 0.012)
+        if (i % 2 == 0) { engine.model.tube(mut m, iron, [(v(x + w + 1.58, y + top, z0 + 0.15), 0.016), (v(x + w + 1.58, y + top + 0.92, z0 + 0.15), 0.016)], 6, false) }
+    }
+    let (s0, _, t0) = stair_step(z, d, 0)
+    let (s1, _, t1) = stair_step(z, d, STEPS - 1)
+    engine.model.tube(mut m, iron, [(v(x + w + 1.58, y + t0 + 0.92, s0 + 0.30), 0.024), (v(x + w + 1.58, y + t1 + 0.92, s1 + 0.10), 0.024)], 8, true)
+
+    // Water tank, aerial and air-conditioning unit
+    let tx = x - w + 1.45
+    let tz = z - d + 1.30
+    let tank = pen(if (h.seed > 0.5) { 0x2F3335 } else { 0x7E8E94 }, engine.materials.MAT_PLASTIC, 0.55, 0.0)
+    for sx in [-0.5f32, 0.5] { for sz in [-0.45f32, 0.45] { rbox(mut m, at(iron, tx + sx, y + ROOF + 0.13, tz + sz), 0.07, 0.28, 0.07, 0.01) } }
+    post(mut m, tank, tx, y + ROOF + 0.26, tz, [(0.0, 0.0), (0.0, 0.60), (0.04, 0.64), (0.30, 0.64), (0.33, 0.67), (0.36, 0.64), (0.62, 0.64), (0.65, 0.67), (0.68, 0.64), (0.92, 0.62), (1.10, 0.36), (1.14, 0.22), (1.19, 0.22), (1.19, 0.0)], 22)
+    engine.model.tube(mut m, iron, [(v(tx + 0.6, y + ROOF, tz - 0.55), 0.020), (v(tx + 0.6, y + ROOF + 2.6, tz - 0.55), 0.014)], 6, true)
+    for i in 0..4u32 { engine.model.tube(mut m, iron, [(v(tx + 0.6 - 0.40 + i.to_f32() * 0.05, y + ROOF + 1.9 + i.to_f32() * 0.2, tz - 0.55), 0.008), (v(tx + 0.6 + 0.40 - i.to_f32() * 0.05, y + ROOF + 1.9 + i.to_f32() * 0.2, tz - 0.55), 0.008)], 5, true) }
+    let ac = pen(0xC9CBC8, engine.materials.MAT_PAINT, 0.5, 0.1)
+    rbox(mut m, at(ac, x - w - 0.42, y + 2.80, z - d + 1.0), 0.34, 0.58, 0.82, 0.03)
+    engine.model.lathe(mut m, engine.model.under(pen(0x1A1C1E, 0, 0.8, 0.0), engine.model.xf_at(engine.model.xf_ry(engine.math.PI), v(x - w - 0.585, y + 2.80, z - d + 1.0))), [(0.0, 0.24), (0.012, 0.23), (0.012, 0.0)], 18)
+
+    // Bed and shelves
+    let bx = x - w + 0.75
+    let bz = z + d - 1.32
+    rbox(mut m, at(raw, bx, y + 0.24, bz), 1.00, 0.14, 2.05, 0.02)
+    for sx in [-0.44f32, 0.44] { for sz in [-0.96f32, 0.96] { rbox(mut m, at(raw, bx + sx, y + 0.24, bz + sz), 0.08, 0.48, 0.08, 0.01) } }
+    engine.model.rbox(mut m, at(pen(0xB9B4A6, engine.materials.MAT_CLOTH, 0.85, 0.0), bx, y + 0.42, bz), 0.94, 0.20, 1.92, 0.07, 2)
+    engine.model.rbox(mut m, at(pen(0x5C6F62, engine.materials.MAT_CLOTH, 0.85, 0.0), bx, y + 0.45, bz - 0.35), 0.98, 0.19, 1.26, 0.07, 2)
+    engine.model.rbox(mut m, at(pen(0xE3DFD4, engine.materials.MAT_CLOTH, 0.85, 0.0), bx, y + 0.56, bz + 0.72), 0.62, 0.13, 0.36, 0.06, 2)
+    let hx = x + w - 0.46
+    let hz = z - d + 1.05
+    for sz in [-0.68f32, 0.68] { rbox(mut m, at(raw, hx, y + 0.95, hz + sz), 0.44, 1.90, 0.05, 0.008) }
+    for i in 0..5u32 { rbox(mut m, at(raw, hx, y + 0.10 + i.to_f32() * 0.44, hz), 0.44, 0.04, 1.36, 0.008) }
+    for i in 0..9u32 {
+        let sh_y = y + 0.12 + (i % 4).to_f32() * 0.44
+        let sz = -0.48 + (i.to_f32() * 0.37 + h.seed) % 0.96
+        let tone: u32 = match i % 4 { 0 => 0x8C3B2A, 1 => 0xC8A24E, 2 => 0x4E6A73, _ => 0x9A8C74 }
+        if (i % 3 == 0) { post(mut m, pen(tone, engine.materials.MAT_PAINT, 0.4, 0.3), hx, sh_y, hz + sz, [(0.0, 0.0), (0.0, 0.07), (0.20, 0.07), (0.20, 0.0)], 12) }
+        else { rbox(mut m, at(pen(tone, engine.materials.MAT_PAPER, 0.8, 0.0), hx, sh_y + 0.11, hz + sz), 0.24, 0.22, 0.20, 0.01) }
+    }
+}
+
+/// The houses that belong to one place, so distant towns can be left out of the near shadow.
+pub fn build_town(id: u32, land: Land, place: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    for h in land.houses {
+        let best: f32 = 1e9
+        let mine: u32 = 0
+        for p in 0..land.places.len() {
+            let d = std.f32.hypot(land.places[p].x - h.x, land.places[p].z - h.z)
+            if (d < best) { best = d; mine = p.to_u32() }
+        }
+        if (mine == place) { build_house(mut m, h) }
+    }
+    m
+}
+
+/// Crates, sandbags, drums, barriers and pickups merged into one mesh.
+pub fn build_gear(id: u32, land: Land) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    for g in land.gear {
+        let sideways = g.kind == GEAR_SANDBAGS_Z || g.kind == GEAR_BARRIER_Z || g.kind == GEAR_PICKUP_Z
+        let f = engine.model.xf_at(if (sideways) { engine.model.xf_ry(1.5707963) } else { engine.model.xf_id() }, v(g.x, g.y, g.z))
+        match g.kind {
+            0 => {
+                let s = g.size
+                let wd = engine.model.under(pen(if (g.tone > 0.5) { 0x9A7A52 } else { 0x7F8061 }, engine.materials.MAT_PLANKS, 0.80, 0.0), f)
+                let b = engine.model.shade(wd, 0.86)
+                rbox(mut m, at(wd, 0.0, s * 0.5, 0.0), s * 0.95, s * 0.95, s * 0.95, 0.01)
+                for a in [-1.0f32, 1.0] {
+                    for c in [-1.0f32, 1.0] {
+                        rbox(mut m, at(b, a * s * 0.455, s * 0.5, c * s * 0.455), 0.10 * s, s, 0.10 * s, 0.010)
+                        rbox(mut m, at(b, 0.0, s * 0.5 + a * s * 0.455, c * s * 0.465), s * 0.84, 0.10 * s, 0.07 * s, 0.010)
+                        rbox(mut m, at(b, c * s * 0.465, s * 0.5 + a * s * 0.455, 0.0), 0.07 * s, 0.10 * s, s * 0.84, 0.010)
+                    }
+                    engine.model.bar(mut m, b, v(-s * 0.40, s * 0.10, a * s * 0.478), v(s * 0.40, s * 0.90, a * s * 0.478), 0.035 * s, 0.10 * s, 0.008)
+                    engine.model.bar(mut m, b, v(a * s * 0.478, s * 0.10, -s * 0.40), v(a * s * 0.478, s * 0.90, s * 0.40), 0.035 * s, 0.10 * s, 0.008)
+                }
+            }
+            1 | 2 => {
+                let bag = engine.model.under(pen(0x9C8D6B, engine.materials.MAT_WEAVE, 0.92, 0.0), f)
+                for row in 0..4u32 {
+                    let n: u32 = if (row % 2 == 0) { 5 } else { 4 }
+                    for i in 0..n {
+                        let x = (i.to_f32() - (n - 1).to_f32() * 0.5) * 0.52
+                        let j = std.f32.sin(x * 17.0 + row.to_f32() * 5.0 + g.tone * 9.0)
+                        engine.model.rbox(mut m, turn(at(engine.model.shade(bag, 0.90 + 0.10 * j), x + j * 0.02, 0.13 + row.to_f32() * 0.235, j * 0.03), j * 0.10, j * 0.03, 0.0), 0.56, 0.26, 0.44 - row.to_f32() * 0.02, 0.115, 2)
+                    }
+                }
+            }
+            3 => {
+                let c = pen(if (g.tone > 0.66) { 0x7A3A22 } else if (g.tone > 0.33) { 0x35505C } else { 0x5C6048 }, engine.materials.MAT_PAINT, 0.55, 0.35)
+                post(mut m, c, g.x, g.y, g.z, [(0.0, 0.0), (0.0, 0.280), (0.012, 0.300), (0.028, 0.290), (0.28, 0.290), (0.295, 0.303), (0.31, 0.290), (0.58, 0.290), (0.595, 0.303), (0.61, 0.290), (0.865, 0.290), (0.880, 0.300), (0.892, 0.292), (0.880, 0.272), (0.870, 0.0)], 24)
+                post(mut m, engine.model.shade(c, 0.6), g.x + 0.17, g.y + 0.868, g.z, [(0.0, 0.034), (0.018, 0.034), (0.020, 0.0)], 10)
+            }
+            4 | 5 => {
+                let c = engine.model.under(pen(0xB0AA9C, engine.materials.MAT_CONCRETE, 0.9, 0.0), engine.model.xf_mul(f, engine.model.xf_ry(1.5707963)))
+                engine.model.slab(mut m, c, [(-0.29, -0.2), (0.29, -0.2), (0.29, 0.08), (0.17, 0.30), (0.095, 0.84), (-0.095, 0.84), (-0.17, 0.30), (-0.29, 0.08)], 2.10, 0.02)
+                for i in 0..3u32 { rbox(mut m, engine.model.under(pen(0xC8642A, engine.materials.MAT_PAINT, 0.6, 0.0), engine.model.xf_mul(f, engine.model.xf_at(engine.model.xf_rx(-0.138), v(-0.7 + i.to_f32() * 0.7, 0.60, 0.137)))), 0.30, 0.20, 0.006, 0.002) }
+            }
+            _ => build_pickup(mut m, f, g.tone)
+        }
+    }
+    m
+}
+
+/// A tired utility truck, nose toward +x.
+priv fn build_pickup(mut m: engine.mesh.MeshData, f: engine.model.Xf, tone: f32) {
+    let hue: u32 = if (tone > 0.66) { 0x9B4A32 } else if (tone > 0.33) { 0x6F8A8C } else { 0xC2B48A }
+    let c = engine.model.under(pen(hue, engine.materials.MAT_PAINT, 0.48, 0.15), f)
+    let dark = engine.model.under(pen(0x1A1B1D, engine.materials.MAT_PLASTIC, 0.7, 0.0), f)
+    let glass = engine.model.under(pen(0x0E1518, 0, 0.08, 0.2), f)
+    let chrome = engine.model.under(pen(0xB9BDBF, engine.materials.MAT_STEEL, 0.25, 0.95), f)
+    let tyre = engine.model.under(pen(0x151517, engine.materials.MAT_LEATHER, 0.9, 0.0), f)
+    // Side profile with wheel arches
+    let arch: Vec<(f32, f32)> = [(-2.42, 0.52), (-2.42, 1.00), (-0.62, 1.02), (-0.55, 1.04), (0.98, 1.04), (2.16, 0.98), (2.34, 0.90), (2.38, 0.52), (1.96, 0.46)]
+    for i in 0..9u32 { let (s, k) = std.f32.sin_cos(i.to_f32() / 8.0 * engine.math.PI); arch.push((1.46 + k * 0.45, 0.44 + s * 0.45)) }
+    arch.push((0.98, 0.40)); arch.push((-0.92, 0.40))
+    for i in 0..9u32 { let (s, k) = std.f32.sin_cos(i.to_f32() / 8.0 * engine.math.PI); arch.push((-1.42 + k * 0.45, 0.44 + s * 0.45)) }
+    arch.push((-1.92, 0.46))
+    engine.model.slab(mut m, c, arch, 1.74, 0.07)
+    rbox(mut m, at(dark, 0.0, 0.50, 0.0), 4.3, 0.36, 1.50, 0.05)
+    // Cab
+    engine.model.loft(mut m, [
+        engine.model.ring_y(c, 0.16, 1.02, 0.0, 0.82, 0.74, 0.82, 5.0), engine.model.ring_y(c, 0.10, 1.24, 0.0, 0.68, 0.70, 0.79, 5.0),
+        engine.model.ring_y(c, 0.02, 1.58, 0.0, 0.42, 0.62, 0.72, 5.0), engine.model.ring_y(c, 0.00, 1.68, 0.0, 0.34, 0.56, 0.66, 4.5), engine.model.ring_y(c, 0.00, 1.72, 0.0, 0.20, 0.40, 0.48, 4.0)
+    ], 28, false, true)
+    rbox(mut m, engine.model.under(glass, engine.model.xf_at(engine.model.xf_rz(-0.66 + 1.5708), v(0.635, 1.36, 0.0))), 0.47, 0.03, 1.28, 0.012)
+    rbox(mut m, engine.model.under(glass, engine.model.xf_at(engine.model.xf_rz(0.12 + 1.5708), v(-0.595, 1.37, 0.0))), 0.36, 0.03, 1.18, 0.012)
+    for s in [-1.0f32, 1.0] {
+        engine.model.slab(mut m, engine.model.under(glass, engine.model.xf_at(engine.model.xf_rx(-s * 0.17), v(0.0, 1.36, 0.755 * s))), [(-0.46, -0.19), (0.62, -0.19), (0.38, 0.19), (-0.42, 0.19)], 0.03, 0.008)
+        rbox(mut m, at(dark, 0.24, 0.74, 0.872 * s), 0.012, 0.52, 0.010, 0.003)
+        rbox(mut m, at(dark, -0.56, 0.74, 0.872 * s), 0.012, 0.52, 0.010, 0.003)
+        rbox(mut m, at(chrome, -0.40, 0.93, 0.884 * s), 0.16, 0.025, 0.030, 0.008)
+        rbox(mut m, at(dark, 0.74, 1.16, 0.98 * s), 0.08, 0.15, 0.18, 0.02)
+        engine.model.lathe(mut m, engine.model.under(engine.model.glow(ink(chrome, 0xF4F1E2), 0.05), engine.model.xf_move(2.36, 0.78, 0.62 * s)), [(-0.05, 0.13), (0.0, 0.13), (0.02, 0.11), (0.028, 0.0)], 18)
+        rbox(mut m, at(engine.model.glow(engine.model.under(pen(0x9C1A12, 0, 0.3, 0.0), f), 0.05), -2.42, 0.82, 0.74 * s), 0.03, 0.22, 0.12, 0.01)
+    }
+    for i in 0..5u32 { rbox(mut m, at(chrome, 2.36, 0.68 + i.to_f32() * 0.05, 0.0), 0.05, 0.018, 0.92, 0.006) }
+    rbox(mut m, at(chrome, 2.44, 0.50, 0.0), 0.12, 0.15, 1.76, 0.04)
+    rbox(mut m, at(chrome, -2.47, 0.52, 0.0), 0.10, 0.13, 1.70, 0.03)
+    // Load bed
+    rbox(mut m, at(dark, -1.52, 1.025, 0.0), 1.70, 0.03, 1.52, 0.008)
+    for s in [-1.0f32, 1.0] { rbox(mut m, at(c, -1.52, 1.10, 0.82 * s), 1.80, 0.17, 0.08, 0.02) }
+    rbox(mut m, at(c, -2.38, 1.10, 0.0), 0.08, 0.17, 1.68, 0.02)
+    for q in [(1.46f32, 0.72f32), (1.46, -0.72), (-1.42, 0.72), (-1.42, -0.72)] {
+        let (wx, wz) = q
+        let s: f32 = if (wz > 0.0) { 1.0 } else { -1.0 }
+        let hub = engine.model.under(tyre, engine.model.xf_at(engine.model.xf_ry(-s * 1.5707963), v(wx, 0.36, wz)))
+        engine.model.lathe(mut m, hub, [(-0.06, 0.20), (-0.06, 0.34), (-0.03, 0.37), (0.13, 0.37), (0.16, 0.34), (0.165, 0.22), (0.14, 0.20)], 24)
+        engine.model.lathe(mut m, ink(Pen_metal(hub), 0x8E9092), [(0.10, 0.215), (0.15, 0.205), (0.12, 0.12), (0.15, 0.07), (0.155, 0.0)], 20)
+    }
+}
+priv fn Pen_metal(p: engine.model.Pen) -> engine.model.Pen { engine.model.Pen { layer: engine.materials.MAT_STEEL, metal: 200, rough: 100, ..p } }
+
+// --- Plants ---------------------------------------------------------------------------------------
+
+priv fn branch(mut m: engine.mesh.MeshData, p: engine.model.Pen, a: engine.math.Vec3, b: engine.math.Vec3, sag: f32, r0: f32, r1: f32, sway0: f32, sway1: f32) {
+    let pts: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(5)
+    for i in 0..5u32 {
+        let t = i.to_f32() / 4.0
+        let q = engine.math.v3_lerp(a, b, t)
+        q.y += std.f32.sin(t * engine.math.PI) * sag
+        pts.push((q, mix(r0, r1, t)))
+    }
+    engine.model.tube(mut m, engine.model.sway(p, (sway0 + sway1) * 0.5), pts, 7, false)
+}
+
+pub fn build_broadleaf(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let bark = pen(0xD8CCBE, engine.materials.MAT_BARK, 0.95, 0.0)
+    let leaf = pen(0xFFFFFF, engine.materials.MAT_LEAVES, 0.62, 0.0)
+    let rng = engine.math.rng_seeded(31)
+    engine.model.tube(mut m, bark, [(v(0.0, -0.4, 0.0), 0.44), (v(0.0, 0.05, 0.0), 0.34), (v(0.02, 0.5, 0.0), 0.265), (v(0.10, 1.6, 0.05), 0.225), (v(0.04, 2.7, 0.10), 0.19), (v(-0.05, 3.7, 0.05), 0.14), (v(0.0, 4.9, 0.0), 0.06)], 11, false)
+    let heart = v(0.0, 4.3, 0.0)
+    for i in 0..13u32 {
+        let t = i.to_f32() / 12.0
+        let ang = i.to_f32() * 2.39996
+        let y0 = 2.0 + t * 2.4
+        let out = mix(2.5, 0.9, t * t) * (0.85 + engine.math.rng_f32(mut rng) * 0.3)
+        let (s, c) = std.f32.sin_cos(ang)
+        let tip = v(c * out, y0 + 0.7 + t * 1.2, s * out)
+        branch(mut m, bark, v(0.03, y0, 0.06), tip, 0.18, mix(0.10, 0.05, t), 0.022, 0.0, 0.35)
+        for k in 0..11u32 {
+            let a2 = engine.math.rng_f32(mut rng) * engine.math.TAU
+            let el = engine.math.rng_f32(mut rng) * 1.7 - 0.45
+            let (sa, ca) = std.f32.sin_cos(a2)
+            let (se, ce) = std.f32.sin_cos(el)
+            let along = engine.math.v3_lerp(v(0.03, y0, 0.06), tip, 0.50 + 0.50 * engine.math.rng_f32(mut rng))
+            let root = vadd(along, v(ca * ce * 0.22, se * 0.18, sa * ce * 0.22))
+            let size = 1.05 + engine.math.rng_f32(mut rng) * 0.55
+            let grow = vmul(v(ca * ce, se + 0.18, sa * ce), size)
+            let side = vmul(engine.math.v3_norm(engine.math.v3_cross(grow, v(sa, 0.35 * std.f32.cos(a2 * 3.0), -ca))), size * 0.98)
+            // Leaves deep in the crown sit in shade
+            let depth = engine.math.v3_dist(vadd(root, vmul(grow, 0.5)), heart) / 3.0
+            engine.model.card(mut m, engine.model.shade(leaf, mix(0.56, 1.0, clamp01(depth))), root, grow, side, vadd(heart, v(0.0, -0.8, 0.0)), 0.35, 0.95)
+        }
+    }
+    m
+}
+
+pub fn build_conifer(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let bark = pen(0xB9A590, engine.materials.MAT_BARK, 0.95, 0.0)
+    let leaf = pen(0xFFFFFF, engine.materials.MAT_NEEDLES, 0.66, 0.0)
+    let rng = engine.math.rng_seeded(77)
+    engine.model.tube(mut m, bark, [(v(0.0, -0.4, 0.0), 0.34), (v(0.0, 0.05, 0.0), 0.255), (v(0.0, 0.6, 0.0), 0.205), (v(0.03, 3.0, 0.02), 0.15), (v(0.0, 6.0, 0.0), 0.075), (v(0.0, 8.0, 0.0), 0.015)], 10, false)
+    let rows: u32 = 17
+    for r in 0..rows {
+        let t = r.to_f32() / (rows - 1).to_f32()
+        let y = 1.25 + t * 6.35
+        let reach_r = mix(2.15, 0.34, std.f32.pow(t, 0.86))
+        let n: u32 = if (t < 0.7) { 8 } else { 6 }
+        for i in 0..n {
+            let ang = i.to_f32() / n.to_f32() * engine.math.TAU + r.to_f32() * 1.13 + engine.math.rng_f32(mut rng) * 0.35
+            let (s, c) = std.f32.sin_cos(ang)
+            let droop = mix(-0.34, 0.42, t) + (engine.math.rng_f32(mut rng) - 0.5) * 0.22
+            let l = reach_r * (0.86 + engine.math.rng_f32(mut rng) * 0.28)
+            let grow = vmul(engine.math.v3_norm(v(c, droop, s)), l)
+            let root = v(c * 0.03, y, s * 0.03)
+            let flat = vmul(v(-s, 0.0, c), l * 0.92)
+            let tone = mix(0.74, 1.0, t) * (0.86 + engine.math.rng_f32(mut rng) * 0.24)
+            engine.model.card(mut m, engine.model.shade(leaf, tone), root, grow, flat, v(0.0, y - 1.5, 0.0), 0.05, 0.30 + t * 0.6)
+            // A second, tilted fan gives each bough some thickness
+            let tilt = vadd(vmul(flat, 0.62), v(0.0, l * 0.36 * (if (i % 2 == 0) { 1.0 } else { -1.0 }), 0.0))
+            engine.model.card(mut m, engine.model.shade(leaf, tone * 0.86), root, vmul(grow, 0.92), tilt, v(0.0, y - 1.5, 0.0), 0.05, 0.30 + t * 0.6)
+        }
+    }
+    engine.model.card(mut m, leaf, v(0.0, 7.35, 0.0), v(0.0, 1.1, 0.0), v(0.5, 0.0, 0.0), v(0.0, 6.0, 0.0), 0.8, 1.0)
+    engine.model.card(mut m, leaf, v(0.0, 7.35, 0.0), v(0.0, 1.1, 0.0), v(0.0, 0.0, 0.5), v(0.0, 6.0, 0.0), 0.8, 1.0)
+    m
+}
+
+pub fn build_palm(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let bark = pen(0xFFF0DC, engine.materials.MAT_BARK, 0.95, 0.0)
+    let leaf = pen(0xE6E6B4, engine.materials.MAT_NEEDLES, 0.85, 0.0)
+    let stem: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(24)
+    for i in 0..23u32 {
+        let t = i.to_f32() / 22.0
+        stem.push((v(t * t * 1.35, -0.3 + t * 6.1, std.f32.sin(t * 2.0) * 0.22), mix(0.215, 0.115, std.f32.pow(t, 0.55)) + (if (i % 2 == 0) { 0.013 } else { 0.0 })))
+    }
+    engine.model.tube(mut m, bark, stem, 10, false)
+    let (top, _) = stem[22]
+    for i in 0..15u32 {
+        let ang = i.to_f32() * 2.39996
+        let (s, c) = std.f32.sin_cos(ang)
+        let lift = 0.95 - (i % 5).to_f32() * 0.34
+        let len = 2.5 + (i % 3).to_f32() * 0.25
+        // Each frond is a strip that arches over and droops
+        let base = engine.mesh.mesh_vert_count(m)
+        for k in 0..7u32 {
+            let t = k.to_f32() / 6.0
+            let out = std.f32.sin(t * 1.35) / 0.976 * len
+            let y = top.y + lift * out * (1.0 - t * 0.55) - 1.35 * t * t * len * 0.42
+            let mid = v(top.x + c * out, y, top.z + s * out)
+            let wide = 1.05 * (1.0 - t * 0.25)
+            for sd in [-0.5f32, 0.5] {
+                let q = vadd(mid, v(-s * wide * sd, -0.22 * std.f32.abs(sd) * wide, c * wide * sd))
+                let n = engine.math.v3_norm(v(c * 0.45 * t - s * sd * 0.6, 1.0, s * 0.45 * t + c * sd * 0.6))
+                let _ = engine.model.put(mut m, engine.model.sway(leaf, 0.25 + t * 0.75), q, n, sd + 0.5, t * 0.98)
+            }
+        }
+        for k in 0..6u32 { let a = base + k * 2; engine.mesh.mesh_quad(mut m, a, a + 1, a + 3, a + 2) }
+    }
+    for i in 0..5u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 1.2566)
+        engine.model.ball(mut m, at(pen(0x5E4A2C, engine.materials.MAT_LEATHER, 0.7, 0.0), top.x + c * 0.17, top.y - 0.14, top.z + s * 0.17), 0.115, 0.135, 0.115, 8, 10)
+    }
+    m
+}
+
+pub fn build_bush(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let leaf = pen(0xF0F0E0, engine.materials.MAT_LEAVES, 0.62, 0.0)
+    let rng = engine.math.rng_seeded(5)
+    for i in 0..30u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() * 2.39996)
+        let el = 0.15 + engine.math.rng_f32(mut rng) * 1.15
+        let (se, ce) = std.f32.sin_cos(el)
+        let size = 0.72 + engine.math.rng_f32(mut rng) * 0.42
+        let grow = vmul(v(c * ce, se, s * ce), size)
+        let side = vmul(engine.math.v3_norm(engine.math.v3_cross(grow, v(s, 0.4, -c))), size)
+        engine.model.card(mut m, engine.model.shade(leaf, 0.55 + 0.45 * engine.math.rng_f32(mut rng)), v(c * 0.16, -0.10, s * 0.16), grow, side, v(0.0, -0.4, 0.0), 0.05, 0.55)
+    }
+    m
+}
+
+/// Boulder cut by random planes, then softened: hard faces without a ball underneath.
+pub fn build_rock(id: u32, seed: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let rng = engine.math.rng_seeded(seed)
+    let cuts: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(20)
+    for _ in 0..18u32 {
+        let y = engine.math.rng_f32(mut rng) * 1.7 - 0.7
+        let a = engine.math.rng_f32(mut rng) * engine.math.TAU
+        let r = std.f32.sqrt(std.f32.max(1.0 - y * y, 0.0))
+        let (s, c) = std.f32.sin_cos(a)
+        cuts.push((v(c * r, y, s * r), 0.70 + engine.math.rng_f32(mut rng) * 0.30))
+    }
+    let nu: u64 = 37
+    let nv: u64 = 22
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    for j in 0..nv {
+        let (sp, cp) = std.f32.sin_cos(j.to_f32() / (nv - 1).to_f32() * engine.math.PI)
+        for i in 0..nu {
+            let (s, c) = std.f32.sin_cos(-(i % (nu - 1)).to_f32() / (nu - 1).to_f32() * engine.math.TAU)
+            let d = v(c * sp, -cp, s * sp)
+            let sum: f32 = 0.0
+            for cut in cuts {
+                let (n, k) = cut
+                let q = engine.math.v3_dot(n, d)
+                if (q > 0.05) { sum += std.f32.pow(q / k, 14.0) }
+            }
+            let r = std.f32.min(1.35, std.f32.pow(std.f32.max(sum, 1e-5), -1.0 / 14.0))
+            let rough = 1.0 + 0.030 * std.f32.sin(d.x * 9.0 + d.y * 7.0) * std.f32.sin(d.z * 11.0 - d.y * 5.0) + 0.014 * std.f32.sin(d.x * 27.0 + d.z * 23.0 + d.y * 19.0)
+            pts.push(v(d.x * r * rough, d.y * r * rough * 0.80 + 0.12, d.z * r * rough * 0.92))
+        }
+    }
+    engine.model.grid(mut m, pen(0xFFFFFF, engine.materials.MAT_ROCK, 0.92, 0.0), pts, [], nu, nv, true, [])
+    m
+}
+
+pub fn build_grass(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    for b in 0..10u32 {
+        let ang = b.to_f32() * 2.39996
+        let (s, c) = std.f32.sin_cos(ang)
+        let ox = c * (0.03 + 0.017 * b.to_f32())
+        let oz = s * (0.03 + 0.017 * b.to_f32())
+        let tall = 0.72 + 0.28 * std.f32.sin(b.to_f32() * 7.1)
+        let bend = 0.07 + 0.045 * (b % 3).to_f32()
+        let base = engine.mesh.mesh_vert_count(m)
+        for k in 0..4u32 {
+            let t = k.to_f32() / 3.0
+            let w = 0.0075 * (1.0 - t * t * 0.94)
+            let q = v(ox + c * bend * t * t, tall * t * (1.0 - 0.10 * t), oz + s * bend * t * t)
+            for sd in [-1.0f32, 1.0] {
+                let _ = engine.mesh.mesh_push_vert(mut m, vadd(q, v(-s * w * sd, 0.0, c * w * sd)), engine.math.v3_norm(v(c - s * sd * 0.5, 0.35, s + c * sd * 0.5)), sd * 0.5 + 0.5, t, 255, 255, 255, 255, 160, 0, 0, 0)
+            }
+        }
+        for k in 0..3u32 { let a = base + k * 2; engine.mesh.mesh_quad(mut m, a, a + 1, a + 3, a + 2) }
+    }
+    m
+}
+
+// --- Landmarks ------------------------------------------------------------------------------------
+
+pub fn build_lighthouse(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let white = pen(0xECE7DB, engine.materials.MAT_PLASTER, 0.85, 0.0)
+    let red = pen(0xA8382A, engine.materials.MAT_PLASTER, 0.85, 0.0)
+    let stone = pen(0x8C867B, engine.materials.MAT_CONCRETE, 0.9, 0.0)
+    let iron = pen(0x24282C, engine.materials.MAT_PAINT, 0.5, 0.5)
+    post(mut m, stone, 0.0, -1.2, 0.0, [(0.0, 3.6), (1.35, 3.5), (1.5, 3.3), (1.5, 2.6)], 32)
+    // Five bands with a slight taper
+    for i in 0..5u32 {
+        let y0 = 0.3 + i.to_f32() * 3.4
+        let r0 = 2.72 - i.to_f32() * 0.19
+        post(mut m, if (i % 2 == 0) { white } else { red }, 0.0, y0, 0.0, [(0.0, r0), (3.4, r0 - 0.19)], 36)
+    }
+    post(mut m, stone, 0.0, 17.2, 0.0, [(0.0, 1.78), (0.35, 2.20), (0.55, 2.75), (0.80, 2.80), (0.80, 1.40)], 32)
+    // Gallery railing
+    for i in 0..18u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() / 18.0 * engine.math.TAU)
+        engine.model.tube(mut m, iron, [(v(c * 2.66, 17.95, s * 2.66), 0.030), (v(c * 2.66, 19.05, s * 2.66), 0.030)], 6, false)
+    }
+    for y in [18.45f32, 19.05] {
+        let ring: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(37)
+        for i in 0..37u32 { let (s, c) = std.f32.sin_cos(i.to_f32() / 36.0 * engine.math.TAU); ring.push((v(c * 2.66, y, s * 2.66), 0.034)) }
+        engine.model.tube(mut m, iron, ring, 7, false)
+    }
+    // Lantern room: glowing lens inside a cage
+    post(mut m, white, 0.0, 18.0, 0.0, [(0.0, 1.45), (0.7, 1.45), (0.7, 1.2)], 24)
+    post(mut m, engine.model.glow(pen(0xFFE9B0, 0, 0.2, 0.0), 0.65), 0.0, 18.8, 0.0, [(0.0, 0.0), (0.0, 0.40), (0.45, 0.62), (0.9, 0.40), (0.9, 0.0)], 20)
+    for i in 0..10u32 {
+        let (s, c) = std.f32.sin_cos(i.to_f32() / 10.0 * engine.math.TAU)
+        engine.model.tube(mut m, iron, [(v(c * 1.36, 18.7, s * 1.36), 0.035), (v(c * 1.36, 20.3, s * 1.36), 0.035)], 6, false)
+    }
+    post(mut m, red, 0.0, 20.3, 0.0, [(0.0, 0.0), (0.0, 1.62), (0.12, 1.70), (0.24, 1.62), (1.05, 0.62), (1.35, 0.20), (1.70, 0.16), (1.85, 0.0)], 28)
+    engine.model.tube(mut m, iron, [(v(0.0, 22.1, 0.0), 0.03), (v(0.0, 23.6, 0.0), 0.012)], 6, true)
+    // Door and windows up the shaft
+    let wood = pen(0x35505C, engine.materials.MAT_PLANKS, 0.75, 0.0)
+    rbox(mut m, at(stone, 0.0, 1.55, 2.66), 1.66, 2.70, 0.40, 0.06)
+    rbox(mut m, at(wood, 0.0, 1.42, 2.84), 1.20, 2.30, 0.12, 0.03)
+    for i in 0..4u32 {
+        let a = i.to_f32() * 1.7 + 0.5
+        let y = 5.0 + i.to_f32() * 3.1
+        let r = 2.72 - (y - 0.3) / 3.4 * 0.19
+        let f = engine.model.xf_mul(engine.model.xf_ry(a), engine.model.xf_move(0.0, y, r))
+        rbox(mut m, engine.model.under(stone, f), 0.86, 1.36, 0.22, 0.05)
+        rbox(mut m, engine.model.under(pen(0x0E1518, 0, 0.08, 0.2), f), 0.56, 1.06, 0.26, 0.02)
+    }
+    m
+}
+
+pub fn build_bridge(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let red = pen(0xA83E28, engine.materials.MAT_PAINT, 0.58, 0.25)
+    let deep = engine.model.shade(red, 0.80)
+    let road = pen(0x4A4B4D, engine.materials.MAT_ASPHALT, 0.9, 0.0)
+    let conc = pen(0x9C978B, engine.materials.MAT_CONCRETE, 0.9, 0.0)
+    for along in [0.0f32, 130.0] {
+        for across in [-6.0f32, 6.0] {
+            block(mut m, conc, along - 2.6, -8.0, across - 2.6, along + 2.6, 3.2, across + 2.6)
+            // Stepped legs, slimmer toward the top
+            for k in 0..4u32 {
+                let y0 = 3.2 + k.to_f32() * 10.2
+                let s = 1.35 - k.to_f32() * 0.14
+                rbox(mut m, at(red, along, y0 + 5.1, across), s * 2.0, 10.3, s * 2.0, 0.10)
+                for q in [-1.0f32, 1.0] { rbox(mut m, at(deep, along + q * s, y0 + 5.1, across), 0.10, 9.2, s * 1.1, 0.03) }
+            }
+        }
+        for y in [9.6f32, 22.0, 32.0, 42.6] {
+            rbox(mut m, at(red, along, y, 0.0), 1.7, 1.9, 12.0, 0.10)
+            rbox(mut m, at(deep, along, y - 1.3, 0.0), 1.1, 0.7, 11.0, 0.06)
+        }
+        for y in [15.8f32, 27.0, 37.3] {
+            engine.model.bar(mut m, red, v(along, y - 4.0, -5.4), v(along, y + 4.0, 5.4), 0.7, 0.7, 0.05)
+            engine.model.bar(mut m, red, v(along, y - 4.0, 5.4), v(along, y + 4.0, -5.4), 0.7, 0.7, 0.05)
+        }
+    }
+    block(mut m, deep, -45.0, 11.6, -5.0, 285.0, 12.5, 5.0)
+    block(mut m, road, -45.0, 12.5, -4.4, 285.0, 12.72, 4.4)
+    for side in [-1.0f32, 1.0] {
+        block(mut m, red, -45.0, 11.3, side * 5.2 - 0.25, 285.0, 12.9, side * 5.2 + 0.25)
+        let x: f32 = -42.0
+        while (x < 282.0) {
+            rbox(mut m, at(red, x, 13.35, side * 5.2), 0.14, 1.0, 0.14, 0.02)
+            engine.model.bar(mut m, deep, v(x, 9.4, side * 5.0), v(x + 3.0, 11.5, side * 5.0), 0.22, 0.22, 0.02)
+            engine.model.bar(mut m, deep, v(x + 3.0, 11.5, side * 5.0), v(x + 6.0, 9.4, side * 5.0), 0.22, 0.22, 0.02)
+            x += 6.0
+        }
+        for y in [13.3f32, 13.85] { block(mut m, red, -45.0, y, side * 5.2 - 0.05, 285.0, y + 0.08, side * 5.2 + 0.05) }
+        block(mut m, deep, -45.0, 9.2, side * 5.0 - 0.16, 285.0, 9.5, side * 5.0 + 0.16)
+        // Main cable and hangers
+        let cable: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(64)
+        let bx: f32 = -45.0
+        while (bx <= 285.0) {
+            let cy = if (bx < 0.0) { 43.5 + bx * 0.66 } else if (bx < 130.0) { let u = bx / 65.0 - 1.0; 16.0 + 27.5 * u * u } else { std.f32.max(14.0, 43.5 - (bx - 130.0) * 0.30) }
+            cable.push((v(bx, cy, side * 6.0), 0.30))
+            if (cy > 15.0 && bx != 0.0 && bx != 130.0) { engine.model.tube(mut m, red, [(v(bx, cy, side * 6.0), 0.055), (v(bx, 12.9, side * 5.3), 0.055)], 4, false) }
+            bx += 5.0
+        }
+        engine.model.tube(mut m, red, cable, 8, false)
+    }
+    m
+}

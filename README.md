@@ -28,8 +28,8 @@ Open **Boardwalk** on the studio computer for four full-screen games:
 | Game | What you do |
 |---|---|
 | **Skyward** | Run through five worlds and find the 12 projects hidden in them |
-| **Fogline** | Outlast 15 rivals on a 3D island with a paint launcher |
-| **Desk Circuit** | Race toy cars around the studio desk |
+| **Fogline** | Jump from a plane, find a gun and outlast 15 rivals. Every round is paint |
+| **Desk Circuit** | Race toy cars around the studio desk, day, evening and night |
 | **Neural Defense** | Stop the noise with the layers of a neural network |
 
 The site works with a keyboard, on phones, and with reduced motion.
@@ -61,7 +61,7 @@ Open <http://localhost:5173>.
 
 ## How it's built
 
-React 19 and Vite 6 make the site. Three.js, GSAP and WebGL handle the 3D and motion, and they only load on the pages that use them.
+React 19 and Vite 6 make the site. Three.js, GSAP and WebGL handle the 3D and motion, and they only load on the pages that use them. Fogline and Desk Circuit are written in Blood (`blood-games/`), compiled to WebAssembly and drawn with WebGL2.
 
 Every page is also written as plain HTML during the build, so search engines and people without JavaScript can read it. The result is static files, plus small PHP scripts for the newsletter and the contact letter.
 

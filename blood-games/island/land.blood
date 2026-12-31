@@ -1,0 +1,549 @@
+namespace island
+
+// Deterministic 340m x 340m island terrain, 6 towns, houses with doorways/windows/roofs/stairs,
+// lighthouse, suspension bridge, trees, rocks, camps, and 8m spatial hash raytracer.
+
+pub const SPAN: f32 = 340.0
+pub const CELL: f32 = 2.125
+pub const SIDE: u64 = 161
+pub const POCKET: f32 = 8.0
+
+pub const KIND_WALL: u32 = 0
+pub const KIND_ROOF: u32 = 1
+pub const KIND_CRATE: u32 = 2
+pub const KIND_HIDDEN: u32 = 3 // collides, but something else draws it
+pub const KIND_STAIR: u32 = 4
+
+pub const GEAR_CRATE: u32 = 0
+pub const GEAR_SANDBAGS_X: u32 = 1
+pub const GEAR_SANDBAGS_Z: u32 = 2
+pub const GEAR_DRUM: u32 = 3
+pub const GEAR_BARRIER_X: u32 = 4
+pub const GEAR_BARRIER_Z: u32 = 5
+pub const GEAR_PICKUP_X: u32 = 6
+pub const GEAR_PICKUP_Z: u32 = 7
+
+pub const TALL: f32 = 3.35       // wall height
+pub const ROOF: f32 = 3.67       // top of the roof slab
+pub const STEPS: u32 = 11        // outside stair to the roof
+pub const STEP_RUN: f32 = 0.30
+
+@derive(Copy)
+pub struct Place {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub houses: u32
+    pub radius: f32
+    pub is_hill: bool
+}
+
+@derive(Copy)
+pub struct SolidBox {
+    pub x0: f32
+    pub y0: f32
+    pub z0: f32
+    pub x1: f32
+    pub y1: f32
+    pub z1: f32
+    pub color: u32
+    pub kind: u32
+    pub mark: u32
+}
+
+@derive(Copy)
+pub struct HouseInfo {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub w: f32
+    pub d: f32
+    pub d0x: f32
+    pub d0z: f32
+    pub d1x: f32
+    pub d1z: f32
+    pub color: u32
+    pub seed: f32
+}
+
+/// Something heavy to hide behind: crate, sandbags, drum, barrier or parked pickup.
+@derive(Copy)
+pub struct GearSpot {
+    pub kind: u32
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub size: f32
+    pub tone: f32
+}
+
+@derive(Copy)
+pub struct PropSpot {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub size: f32
+    pub turn: f32
+    pub tone: f32
+}
+
+@derive(Copy)
+pub struct LootSpot {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub roof: bool
+}
+
+pub struct Land {
+    pub field: Vec<f32>
+    pub solids: Vec<SolidBox>
+    pub buckets: Vec<Vec<u32>> // 48x48 spatial hash grid (8m pockets covering [-192..+192])
+    pub houses: Vec<HouseInfo>
+    pub trees: Vec<PropSpot>
+    pub rocks: Vec<PropSpot>
+    pub spots: Vec<LootSpot>
+    pub places: Vec<Place>
+    pub gear: Vec<GearSpot>
+    pub bushes: Vec<PropSpot>
+    pub lighthouse_x: f32
+    pub lighthouse_y: f32
+    pub lighthouse_z: f32
+    pub bridge_x: f32
+    pub bridge_z: f32
+    pub stamp: u32
+}
+
+priv fn pocket_index(x: f32, z: f32) -> u64 {
+    let cx = engine.math.clampf(std.f32.floor(x / POCKET) + 24.0, 0.0, 47.0).to_u64()
+    let cz = engine.math.clampf(std.f32.floor(z / POCKET) + 24.0, 0.0, 47.0).to_u64()
+    cz * 48 + cx
+}
+
+priv fn field_noise(lattice: [f32], x: f32, z: f32) -> f32 {
+    let fx = std.f32.floor(x)
+    let fz = std.f32.floor(z)
+    let cx = fx.to_i32()
+    let cz = fz.to_i32()
+    let u = engine.math.smoothf(x - fx)
+    let v = engine.math.smoothf(z - fz)
+    let x0 = (cx & 63).to_u64()
+    let x1 = ((cx + 1) & 63).to_u64()
+    let z0 = ((cz & 63).to_u64()) * 64
+    let z1 = (((cz + 1) & 63).to_u64()) * 64
+    let a = lattice[x0 + z0]
+    let b = lattice[x1 + z0]
+    let c = lattice[x0 + z1]
+    let d = lattice[x1 + z1]
+    engine.math.lerpf(engine.math.lerpf(a, b, u), engine.math.lerpf(c, d, u), v)
+}
+
+pub fn land_height(l: Land, x: f32, z: f32) -> f32 {
+    let u = engine.math.clampf((x + SPAN * 0.5) / CELL, 0.0, (SIDE - 1).to_f32() - 0.001)
+    let v = engine.math.clampf((z + SPAN * 0.5) / CELL, 0.0, (SIDE - 1).to_f32() - 0.001)
+    let col = u.floor().to_u64()
+    let row = v.floor().to_u64()
+    let fu = u - u.floor()
+    let fv = v - v.floor()
+    let idx = row * SIDE + col
+    let a = l.field[idx]
+    let b = l.field[idx + 1]
+    let c = l.field[idx + SIDE]
+    let d = l.field[idx + SIDE + 1]
+    engine.math.lerpf(engine.math.lerpf(a, b, fu), engine.math.lerpf(c, d, fu), fv)
+}
+
+priv fn add_solid(mut l: Land, x0: f32, y0: f32, z0: f32, x1: f32, y1: f32, z1: f32, color: u32, kind: u32) {
+    let id = l.solids.len().to_u32()
+    l.solids.push(SolidBox { x0, y0, z0, x1, y1, z1, color, kind, mark: 0 })
+    let cx0 = engine.math.clampf(std.f32.floor((x0 - 2.0) / POCKET) + 24.0, 0.0, 47.0).to_u64()
+    let cx1 = engine.math.clampf(std.f32.floor((x1 + 2.0) / POCKET) + 24.0, 0.0, 47.0).to_u64()
+    let cz0 = engine.math.clampf(std.f32.floor((z0 - 2.0) / POCKET) + 24.0, 0.0, 47.0).to_u64()
+    let cz1 = engine.math.clampf(std.f32.floor((z1 + 2.0) / POCKET) + 24.0, 0.0, 47.0).to_u64()
+    for cz in cz0..=cz1 {
+        for cx in cx0..=cx1 {
+            l.buckets[cz * 48 + cx].push(id)
+        }
+    }
+}
+
+/// The wall blocks of a house, corner to corner. The last number says which way is indoors:
+/// 1 = -x, 2 = +x, 5 = -z, 6 = +z.
+pub fn house_walls(x: f32, y: f32, z: f32, w: f32, d: f32) -> Vec<(engine.math.Vec3, engine.math.Vec3, u32)> {
+    let out: Vec<(engine.math.Vec3, engine.math.Vec3, u32)> = Vec.with_capacity(14)
+    let half: f32 = 0.17
+    let door: f32 = 1.15
+    for face in [-1.0f32, 1.0] {
+        let z0 = z + face * d - half
+        let z1 = z + face * d + half
+        let in_z: u32 = if (face > 0.0) { 5 } else { 6 }
+        out.push((v(x - w, y, z0), v(x - door, y + TALL, z1), in_z))
+        out.push((v(x + door, y, z0), v(x + w, y + TALL, z1), in_z))
+        out.push((v(x - door, y + 2.45, z0), v(x + door, y + TALL, z1), in_z))
+        let x0 = x + face * w - half
+        let x1 = x + face * w + half
+        let in_x: u32 = if (face > 0.0) { 1 } else { 2 }
+        out.push((v(x0, y, z - d), v(x1, y + 1.05, z + d), in_x))
+        out.push((v(x0, y + 2.3, z - d), v(x1, y + TALL, z + d), in_x))
+        out.push((v(x0, y + 1.05, z - d), v(x1, y + 2.3, z - d * 0.42), in_x))
+        out.push((v(x0, y + 1.05, z + d * 0.42), v(x1, y + 2.3, z + d), in_x))
+    }
+    out
+}
+
+/// Outside stair: step number to (near z, far z, top height above the floor).
+pub fn stair_step(z: f32, d: f32, i: u32) -> (f32, f32, f32) {
+    let z1 = z - d + STEP_RUN * (STEPS - i).to_f32()
+    (z1 - STEP_RUN, z1, ROOF * (i + 1).to_f32() / STEPS.to_f32())
+}
+
+priv fn add_house(mut l: Land, x: f32, z: f32, width: f32, depth: f32, color: u32, mut rng: engine.math.Rng) {
+    let y = land_height(l, x, z) - 0.05
+    let w = width * 0.5
+    let d = depth * 0.5
+    for b in house_walls(x, y, z, w, d) {
+        let (p0, p1, _) = b
+        add_solid(mut l, p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, color, KIND_WALL)
+    }
+    add_solid(mut l, x - w - 0.45, y + TALL, z - d - 0.45, x + w + 0.45, y + ROOF, z + d + 0.45, 0xFFFAF0, KIND_ROOF)
+    // Water tank on the roof
+    add_solid(mut l, x - w + 0.6, y + ROOF, z - d + 0.6, x - w + 2.3, y + ROOF + 1.45, z - d + 2.0, color, KIND_ROOF)
+    for i in 0..STEPS {
+        let (z0, z1, top) = stair_step(z, d, i)
+        add_solid(mut l, x + w + 0.45, y - 0.6, z0, x + w + 1.65, y + top, z1, 0xB9B2A6, KIND_STAIR)
+    }
+    // Bed in one corner, shelves in the other
+    add_solid(mut l, x - w + 0.25, y, z + d - 2.35, x - w + 1.25, y + 0.55, z + d - 0.30, 0, KIND_HIDDEN)
+    add_solid(mut l, x + w - 0.70, y, z - d + 0.35, x + w - 0.22, y + 1.90, z - d + 1.75, 0, KIND_HIDDEN)
+    l.houses.push(HouseInfo { x, y, z, w, d, d0x: x, d0z: z - d - 1.6, d1x: x, d1z: z + d + 1.6, color, seed: engine.math.rng_f32(mut rng) })
+    l.spots.push(LootSpot { x: x - w * 0.45, y: 0.0, z: z - d * 0.3, roof: false })
+    l.spots.push(LootSpot { x: x + w * 0.45, y: 0.0, z: z + d * 0.35, roof: false })
+    if (engine.math.rng_f32(mut rng) < 0.5) {
+        l.spots.push(LootSpot { x, y: 0.0, z, roof: true })
+    }
+}
+
+priv fn add_gear(mut l: Land, kind: u32, x: f32, z: f32, size: f32, tone: f32) {
+    let y = land_height(l, x, z)
+    l.gear.push(GearSpot { kind, x, y, z, size, tone })
+    let (hx, hz, top): (f32, f32, f32) = match kind {
+        0 => (size * 0.5, size * 0.5, size)
+        1 => (1.35, 0.32, 1.02)
+        2 => (0.32, 1.35, 1.02)
+        3 => (0.30, 0.30, 0.90)
+        4 => (1.05, 0.28, 0.86)
+        5 => (0.28, 1.05, 0.86)
+        6 => (2.45, 0.95, 1.30)
+        _ => (0.95, 2.45, 1.30)
+    }
+    add_solid(mut l, x - hx, y - 0.8, z - hz, x + hx, y + top, z + hz, 0, KIND_HIDDEN)
+}
+
+/// Dirt tracks between the towns, as pairs of places.
+pub const TRACKS: [(u64, u64); 10] = [(5, 0), (5, 1), (5, 2), (5, 3), (5, 4), (0, 1), (1, 2), (2, 4), (4, 3), (3, 0)]
+
+/// Distance to the nearest track, which wanders a little on its way.
+pub fn track_away(l: Land, x: f32, z: f32) -> f32 {
+    let wx = x + std.f32.sin(z * 0.085) * 3.6 + std.f32.sin(z * 0.21 + 1.0) * 1.1
+    let wz = z + std.f32.sin(x * 0.075 + 2.0) * 3.6 + std.f32.sin(x * 0.19) * 1.1
+    let best: f32 = 999.0
+    for t in TRACKS {
+        let (i, j) = t
+        let a = l.places[i]
+        let b = l.places[j]
+        let dx = b.x - a.x
+        let dz = b.z - a.z
+        let u = clamp01(((wx - a.x) * dx + (wz - a.z) * dz) / (dx * dx + dz * dz))
+        let q = std.f32.hypot(wx - a.x - dx * u, wz - a.z - dz * u)
+        if (q < best) { best = q }
+    }
+    best
+}
+
+priv fn is_clear(l: Land, x: f32, z: f32, room: f32) -> bool {
+    for h in l.houses {
+        if (std.f32.abs(h.x - x) <= h.w + room && std.f32.abs(h.z - z) <= h.d + room) {
+            return false
+        }
+    }
+    std.f32.hypot(x - l.lighthouse_x, z - l.lighthouse_z) > 7.0 + room
+}
+
+pub fn land_new(seed: u32) -> Land {
+    let rng = engine.math.rng_seeded(seed)
+    let lattice: Vec<f32> = Vec.with_capacity(4096)
+    for _ in 0..4096u64 {
+        lattice.push(engine.math.rng_f32(mut rng) * 2.0 - 1.0)
+    }
+
+    let field: Vec<f32> = Vec.filled(SIDE * SIDE, -5.0)
+    for row in 0..SIDE {
+        let z = row.to_f32() * CELL - SPAN * 0.5
+        for col in 0..SIDE {
+            let x = col.to_f32() * CELL - SPAN * 0.5
+            let reach = std.f32.hypot(x, z) / 150.0 + field_noise(lattice, x / 38.0 + 9.0, z / 38.0) * 0.13
+            let shore = 1.0 - engine.math.smoothf((reach - 0.74) / 0.3)
+            let hills = 5.5 + field_noise(lattice, x / 46.0, z / 46.0 + 20.0) * 6.5
+                + field_noise(lattice, x / 19.0, z / 19.0) * 2.2
+                + field_noise(lattice, x / 7.0, z / 7.0) * 0.35
+            let peak = 9.0 * engine.math.smoothf(1.0 - std.f32.hypot(x - 6.0, z - 2.0) / 62.0)
+            field[row * SIDE + col] = engine.math.lerpf(-5.0, std.f32.max(1.5, hills) + peak, shore)
+        }
+    }
+
+    let places: Vec<Place> = [
+        Place { x: -62.0, y: 0.0, z: -58.0, houses: 6, radius: 34.0, is_hill: false },
+        Place { x: 88.0, y: 0.0, z: -70.0, houses: 3, radius: 24.0, is_hill: false },
+        Place { x: 92.0, y: 0.0, z: 44.0, houses: 5, radius: 32.0, is_hill: false },
+        Place { x: -98.0, y: 0.0, z: 34.0, houses: 4, radius: 28.0, is_hill: false },
+        Place { x: 8.0, y: 0.0, z: 104.0, houses: 3, radius: 24.0, is_hill: false },
+        Place { x: 6.0, y: 0.0, z: 2.0, houses: 4, radius: 32.0, is_hill: true }
+    ]
+
+    let buckets: Vec<Vec<u32>> = Vec.with_capacity(48 * 48)
+    for _ in 0..2304u64 {
+        buckets.push(Vec.new())
+    }
+
+    let l = Land {
+        field
+        solids: Vec.with_capacity(512)
+        buckets
+        houses: Vec.with_capacity(32)
+        trees: Vec.with_capacity(330)
+        rocks: Vec.with_capacity(96)
+        gear: Vec.with_capacity(96)
+        bushes: Vec.with_capacity(220)
+        spots: Vec.with_capacity(128)
+        places
+        lighthouse_x: 6.0
+        lighthouse_y: 0.0
+        lighthouse_z: 2.0
+        bridge_x: 118.0
+        bridge_z: -98.0
+        stamp: 0
+    }
+
+    // Flatten town plots before placing houses
+    for p in 0..l.places.len() {
+        let pl = l.places[p]
+        let lvl = std.f32.max(2.4, land_height(l, pl.x, pl.z))
+        l.places[p].y = lvl
+        for row in 0..SIDE {
+            let z = row.to_f32() * CELL - SPAN * 0.5
+            for col in 0..SIDE {
+                let x = col.to_f32() * CELL - SPAN * 0.5
+                let away = std.f32.hypot(x - pl.x, z - pl.z)
+                let flat = 1.0 - engine.math.smoothf((away - pl.radius) / 18.0)
+                if (flat > 0.0) {
+                    l.field[row * SIDE + col] = engine.math.lerpf(l.field[row * SIDE + col], lvl, flat)
+                }
+            }
+        }
+    }
+    l.lighthouse_y = l.places[l.places.len() - 1].y
+
+    let paints: [u32; 8] = [0xD9B39A, 0xDCC796, 0xA9BDB4, 0xA8B4BE, 0xCF9F92, 0xE4DED0, 0xC9BFAE, 0xB9BF9E]
+    for p in 0..l.places.len() {
+        let pl = l.places[p]
+        let built: u32 = 0
+        for _ in 0..400u32 {
+            if (built >= pl.houses) { break }
+            let ang = engine.math.rng_f32(mut rng) * engine.math.TAU
+            let away = if (pl.is_hill) { 15.0 + engine.math.rng_f32(mut rng) * (pl.radius - 17.0) }
+                else { engine.math.rng_f32(mut rng) * (pl.radius - 6.0) }
+            let (sa, ca) = std.f32.sin_cos(ang)
+            let hx = pl.x + ca * away
+            let hz = pl.z + sa * away
+            let hw = 8.0 + engine.math.rng_f32(mut rng) * 4.0
+            let hd = 7.5 + engine.math.rng_f32(mut rng) * 4.0
+            let overlap = false
+            for o in l.houses {
+                if (std.f32.abs(o.x - hx) < o.w + hw * 0.5 + 5.2 && std.f32.abs(o.z - hz) < o.d + hd * 0.5 + 5.2) {
+                    overlap = true
+                    break
+                }
+            }
+            if (overlap) { continue }
+            let col = paints[engine.math.rng_usize(mut rng, 8)]
+            add_house(mut l, hx, hz, hw, hd, col, mut rng)
+            built += 1
+        }
+        l.spots.push(LootSpot { x: pl.x + 4.0, y: 0.0, z: pl.z + 9.0, roof: false })
+        l.spots.push(LootSpot { x: pl.x - 8.0, y: 0.0, z: pl.z - 7.0, roof: false })
+    }
+
+    // Lighthouse & bridge tower colliders
+    add_solid(mut l, l.lighthouse_x - 2.6, l.lighthouse_y - 1.0, l.lighthouse_z - 2.6, l.lighthouse_x + 2.6, l.lighthouse_y + 19.0, l.lighthouse_z + 2.6, 0xF7F3E8, KIND_HIDDEN)
+    for across in [-6.0f32, 6.0] {
+        let bx = l.bridge_x + across * 0.7
+        let bz = l.bridge_z + across * 0.7
+        add_solid(mut l, bx - 1.3, -4.0, bz - 1.3, bx + 1.3, 40.0, bz + 1.3, 0xC0432C, KIND_HIDDEN)
+    }
+
+    // Trees
+    for _ in 0..5000u32 {
+        if (l.trees.len() >= 330) { break }
+        let x = (engine.math.rng_f32(mut rng) - 0.5) * 290.0
+        let z = (engine.math.rng_f32(mut rng) - 0.5) * 290.0
+        let y = land_height(l, x, z)
+        if (y < 2.0 || !is_clear(l, x, z, 3.4) || track_away(l, x, z) < 3.2 || field_noise(lattice, x / 26.0 + 40.0, z / 26.0) < -0.12 + engine.math.rng_f32(mut rng) * 0.3) { continue }
+        let sz = 0.8 + engine.math.rng_f32(mut rng) * 0.65
+        let turn = engine.math.rng_f32(mut rng) * engine.math.TAU
+        let tone = engine.math.rng_f32(mut rng)
+        l.trees.push(PropSpot { x, y, z, size: sz, turn, tone })
+        add_solid(mut l, x - 0.34, y - 1.0, z - 0.34, x + 0.34, y + 3.4 * sz, z + 0.34, 0, KIND_HIDDEN)
+    }
+
+    // Rocks
+    for _ in 0..2000u32 {
+        if (l.rocks.len() >= 90) { break }
+        let x = (engine.math.rng_f32(mut rng) - 0.5) * 290.0
+        let z = (engine.math.rng_f32(mut rng) - 0.5) * 290.0
+        let y = land_height(l, x, z)
+        if (y < 0.7 || !is_clear(l, x, z, 3.4) || track_away(l, x, z) < 3.4) { continue }
+        let u = engine.math.rng_f32(mut rng)
+        let sz = 0.8 + u * u * 2.2
+        let turn = engine.math.rng_f32(mut rng) * engine.math.TAU
+        let tone = engine.math.rng_f32(mut rng)
+        l.rocks.push(PropSpot { x, y, z, size: sz, turn, tone })
+        add_solid(mut l, x - sz * 0.72, y - 1.0, z - sz * 0.72, x + sz * 0.72, y + sz * 0.72, z + sz * 0.72, 0, KIND_HIDDEN)
+    }
+
+    // Camps
+    let camps: u32 = 0
+    for _ in 0..900u32 {
+        if (camps >= 26) { break }
+        let x = (engine.math.rng_f32(mut rng) - 0.5) * 260.0
+        let z = (engine.math.rng_f32(mut rng) - 0.5) * 260.0
+        let y = land_height(l, x, z)
+        if (y < 2.2 || !is_clear(l, x, z, 9.0)) { continue }
+        add_gear(mut l, GEAR_CRATE, x, z, 1.30, engine.math.rng_f32(mut rng))
+        let roll = engine.math.rng_f32(mut rng)
+        if (roll < 0.35) { add_gear(mut l, GEAR_CRATE, x + 1.35, z + 0.15, 0.95, engine.math.rng_f32(mut rng)) }
+        if (roll > 0.25) { add_gear(mut l, if (roll < 0.62) { GEAR_SANDBAGS_X } else { GEAR_SANDBAGS_Z }, x + 0.4, z - 3.1, 1.0, roll) }
+        if (roll > 0.55) { add_gear(mut l, GEAR_DRUM, x + 1.2, z + 1.15, 1.0, engine.math.rng_f32(mut rng)) }
+        l.spots.push(LootSpot { x: x - 1.8, y: 0.0, z: z + 0.4, roof: false })
+        camps += 1
+    }
+
+    // Street furniture in the towns, kept off the doorways
+    for p in 0..l.places.len() {
+        let pl = l.places[p]
+        let put_down: u32 = 0
+        for _ in 0..300u32 {
+            if (put_down >= 7) { break }
+            let ang = engine.math.rng_f32(mut rng) * engine.math.TAU
+            let away = (if (pl.is_hill) { 11.0 } else { 3.0 }) + engine.math.rng_f32(mut rng) * (pl.radius - 6.0)
+            let (sa, ca) = std.f32.sin_cos(ang)
+            let x = pl.x + ca * away
+            let z = pl.z + sa * away
+            if (!is_clear(l, x, z, 3.6)) { continue }
+            let busy = false
+            for g in l.gear { if (std.f32.hypot(g.x - x, g.z - z) < 6.5) { busy = true; break } }
+            for sp in l.spots { if (std.f32.hypot(sp.x - x, sp.z - z) < 3.4) { busy = true; break } }
+            if (busy) { continue }
+            let kind: u32 = match put_down { 0 => GEAR_PICKUP_X, 1 => GEAR_BARRIER_X, 2 => GEAR_SANDBAGS_Z, 3 => GEAR_DRUM, 4 => GEAR_BARRIER_Z, 5 => GEAR_SANDBAGS_X, _ => GEAR_CRATE }
+            if (kind == GEAR_PICKUP_X && p % 2 == 1) { kind = GEAR_PICKUP_Z }
+            add_gear(mut l, kind, x, z, if (kind == GEAR_CRATE) { 1.15 } else { 1.0 }, engine.math.rng_f32(mut rng))
+            put_down += 1
+        }
+    }
+
+    // Undergrowth: hides you, but does not stop anything
+    for _ in 0..4000u32 {
+        if (l.bushes.len() >= 210) { break }
+        let x = (engine.math.rng_f32(mut rng) - 0.5) * 290.0
+        let z = (engine.math.rng_f32(mut rng) - 0.5) * 290.0
+        let y = land_height(l, x, z)
+        if (y < 2.3 || !is_clear(l, x, z, 1.6) || track_away(l, x, z) < 2.6 || field_noise(lattice, x / 18.0 + 11.0, z / 18.0) < 0.02) { continue }
+        l.bushes.push(PropSpot { x, y, z, size: 0.7 + engine.math.rng_f32(mut rng) * 0.7, turn: engine.math.rng_f32(mut rng) * engine.math.TAU, tone: engine.math.rng_f32(mut rng) })
+    }
+
+    for i in 0..l.spots.len() {
+        let sy = land_height(l, l.spots[i].x, l.spots[i].z)
+        l.spots[i].y = if (l.spots[i].roof) { sy - 0.05 + ROOF } else { sy }
+    }
+    l
+}
+
+pub fn land_floor(l: Land, x: f32, z: f32, y: f32) -> f32 {
+    let best = land_height(l, x, z)
+    let bi = pocket_index(x, z)
+    for id in l.buckets[bi] {
+        let b = l.solids[id.to_u64()]
+        if (x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && b.y1 <= y + 0.5 && b.y1 > best) {
+            best = b.y1
+        }
+    }
+    best
+}
+
+pub fn land_blocked(l: Land, x: f32, z: f32, y: f32, radius: f32) -> bool {
+    if (land_height(l, x, z) < -0.7) { return true }
+    let bi = pocket_index(x, z)
+    for id in l.buckets[bi] {
+        let b = l.solids[id.to_u64()]
+        if (x > b.x0 - radius && x < b.x1 + radius && z > b.z0 - radius && z < b.z1 + radius && b.y1 > y + 0.5 && b.y0 < y + 1.7) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn land_trace(mut l: Land, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, reach: f32) -> f32 {
+    let hit = reach
+    l.stamp += 1
+    let st = l.stamp
+    let walked: f32 = 0.0
+    while (walked <= hit + 2.0) {
+        let t = std.f32.min(walked, reach)
+        let bi = pocket_index(x + dx * t, z + dz * t)
+        for id in l.buckets[bi] {
+            let iu = id.to_u64()
+            if (l.solids[iu].mark == st) { continue }
+            l.solids[iu].mark = st
+            let b = l.solids[iu]
+            let from_t: f32 = 0.0
+            let to_t: f32 = hit
+            // X slab
+            if (std.f32.abs(dx) < 1e-6) { if (x < b.x0 || x > b.x1) { to_t = -1.0 } }
+            else {
+                let a = (b.x0 - x) / dx
+                let c = (b.x1 - x) / dx
+                from_t = std.f32.max(from_t, std.f32.min(a, c))
+                to_t = std.f32.min(to_t, std.f32.max(a, c))
+            }
+            // Y slab
+            if (to_t >= from_t) {
+                if (std.f32.abs(dy) < 1e-6) { if (y < b.y0 || y > b.y1) { to_t = -1.0 } }
+                else {
+                    let a = (b.y0 - y) / dy
+                    let c = (b.y1 - y) / dy
+                    from_t = std.f32.max(from_t, std.f32.min(a, c))
+                    to_t = std.f32.min(to_t, std.f32.max(a, c))
+                }
+            }
+            // Z slab
+            if (to_t >= from_t) {
+                if (std.f32.abs(dz) < 1e-6) { if (z < b.z0 || z > b.z1) { to_t = -1.0 } }
+                else {
+                    let a = (b.z0 - z) / dz
+                    let c = (b.z1 - z) / dz
+                    from_t = std.f32.max(from_t, std.f32.min(a, c))
+                    to_t = std.f32.min(to_t, std.f32.max(a, c))
+                }
+            }
+            if (from_t <= to_t) { hit = std.f32.min(hit, from_t) }
+        }
+        walked += 4.0
+    }
+    let tg = std.f32.min(1.2, hit)
+    while (tg <= hit) {
+        if (y + dy * tg < land_height(l, x + dx * tg, z + dz * tg)) {
+            return std.f32.max(0.0, tg - 0.6)
+        }
+        tg += 1.2
+    }
+    hit
+}

@@ -1,0 +1,500 @@
+namespace island
+
+// WASM exports for Fogline: slice-copy pull ABI, no unsafe code.
+
+pub struct IslandRuntime {
+    pub match_state: Match
+    pub scene: IslandScene
+    pub audio: engine.audio_dsp.AudioEngine
+    pub postcard: bool
+    pub calm: bool
+    pub pending_events: Vec<MatchEvent>
+}
+
+priv fn copy_bytes(src: [u8], mut dst: [u8]) -> u32 {
+    let n = std.num.min<u64>(src.len(), dst.len())
+    for i in 0..n { dst[i] = src[i] }
+    n.to_u32()
+}
+
+priv fn copy_u32_le(src: [u8], mut dst: [u32]) -> u32 {
+    let n = std.num.min<u64>(src.len() / 4, dst.len())
+    for i in 0..n {
+        let b = i * 4
+        dst[i] = src[b].to_u32() | (src[b + 1].to_u32() << 8) | (src[b + 2].to_u32() << 16) | (src[b + 3].to_u32() << 24)
+    }
+    n.to_u32()
+}
+
+priv fn copy_f32(src: [f32], mut dst: [f32]) -> u32 {
+    let n = std.num.min<u64>(src.len(), dst.len())
+    for i in 0..n { dst[i] = src[i] }
+    n.to_u32()
+}
+
+priv fn copy_f32_le(src: [u8], mut dst: [f32]) -> u32 {
+    let n = std.num.min<u64>(src.len() / 4, dst.len())
+    for i in 0..n {
+        let b = i * 4
+        let w = src[b].to_u32() | (src[b + 1].to_u32() << 8) | (src[b + 2].to_u32() << 16) | (src[b + 3].to_u32() << 24)
+        dst[i] = std.f32.from_bits(w)
+    }
+    n.to_u32()
+}
+
+@export("island_shader_len")
+pub fn island_shader_len(id: u32) -> u32 {
+    engine.shaders.shader_source(id).len().to_u32()
+}
+
+@export("island_shader_copy")
+pub fn island_shader_copy(id: u32, mut out: [u8]) -> u32 {
+    let s = engine.shaders.shader_source(id)
+    let n = std.num.min<u64>(s.len(), out.len())
+    for i in 0..n { out[i] = s.byte(i) }
+    n.to_u32()
+}
+
+@export("island_create")
+pub fn island_create(seed: u32, skill: f32, sample_rate: f32, calm: u32, has_player: u32) -> u64 {
+    let m = match_new(seed, skill, has_player != 0, 2)
+    let land_copy = land_new(7)
+    let sc = scene_new(land_copy)
+    let rt = IslandRuntime {
+        match_state: move m
+        scene: move sc
+        audio: engine.audio_dsp.audio_new(sample_rate)
+        postcard: true
+        calm: calm != 0
+        pending_events: Vec.with_capacity(48)
+    }
+    std.hot.box_new(move rt)
+}
+
+@export("island_dispose")
+pub fn island_dispose(h: u64) {
+    std.hot.box_drop<IslandRuntime>(h)
+}
+
+/// `tier`: 1 easy, 2 medium, 3 hard; anything else means medium.
+@export("island_start")
+pub fn island_start(h: u64, seed: u32, skill: f32, has_player: u32, postcard: u32, tier: u32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    rt.match_state = match_new(seed, skill, has_player != 0, tier)
+    rt.postcard = postcard != 0
+    rt.pending_events.clear()
+    scene_reset_fx(mut rt.scene)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+@export("island_set_player_bot")
+pub fn island_set_player_bot(h: u64, bot: u32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    rt.match_state.fighters[0].bot = bot != 0
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+@export("island_set_calm")
+pub fn island_set_calm(h: u64, calm: u32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    rt.calm = calm != 0
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+/// Fewer grass blades and smaller shadow texels for phones.
+@export("island_set_low")
+pub fn island_set_low(h: u64, low: u32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    rt.scene.low = low != 0
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+/// Offset of the camera from the aim while the player looks around, and whether the big map is up.
+@export("island_look")
+pub fn island_look(h: u64, yaw: f32, pitch: f32, whole_map: u32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    rt.match_state.free_yaw = yaw
+    rt.match_state.free_pitch = pitch
+    if (rt.scene.whole_map != (whole_map != 0)) { rt.scene.minimap_timer = 0.0 }
+    rt.scene.whole_map = whole_map != 0
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+/// Recoil, its recovery, and help lining up. `mode`: bit 0 = firing or aiming, bit 1 = steering by mouse.
+@export("island_aim_assist")
+pub fn island_aim_assist(h: u64, dt: f32, mode: u32, mut out_yaw: f32, mut out_pitch: f32) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let matched: u32 = 0
+    let p = rt.match_state.fighters[0]
+    let on_foot = p.mode == MODE_FOOT && p.alive
+    out_pitch = out_pitch + rt.match_state.kick_pitch
+    out_yaw = out_yaw + rt.match_state.kick_yaw
+    rt.match_state.kick_pitch = 0.0
+    rt.match_state.kick_yaw = 0.0
+    if (p.since_shot > 0.16 && rt.match_state.climbed > 0.0001) {
+        // The muzzle settles back most of the way once you let go
+        let back = rt.match_state.climbed * (1.0 - std.f32.exp(-dt * 8.0))
+        rt.match_state.climbed -= back
+        out_pitch = out_pitch - back * 0.70
+    }
+    let by_mouse = (mode & 2) != 0
+    let pressing = (mode & 1) != 0
+    let tier = rt.match_state.tier
+    let strength: f32 = if (by_mouse) { if (tier == 1 && pressing) { 2.6 } else { 0.0 } } else { match tier { 1 => if (pressing) { 9.0 } else { 3.5 }, 2 => if (pressing) { 6.0 } else { 2.0 }, _ => if (pressing) { 3.0 } else { 0.0 } } }
+    if (on_foot && strength > 0.0) {
+        if (match_aim_body(mut rt.match_state, 0, if (by_mouse) { 1.3 } else { 3.2 }) is .Some(who)) {
+            let (cam, _) = match_camera(mut rt.match_state, 0)
+            let foe = rt.match_state.fighters[who]
+            let dx = foe.x - cam.x
+            let dy = foe.y + stance_top(foe.stance) * 0.64 - cam.y
+            let dz = foe.z - cam.z
+            let pull = 1.0 - std.f32.exp(-dt * strength)
+            out_yaw = out_yaw + engine.math.wrap_angle(std.f32.atan2(dz, dx) - out_yaw) * pull
+            out_pitch = out_pitch + (std.f32.atan2(dy, std.f32.hypot(dx, dz)) - out_pitch) * pull
+            matched = 1
+        }
+    }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    matched
+}
+
+/// Flag bits: 0 jump, 1 dive, 2 fire, 3 aim, 4 reload, 5 pick up, 6 sprint, 7 crouched, 8 prone,
+/// 9 lean left, 10 lean right, 11 heal, 12 grenade, 13 change fire mode.
+@export("island_step")
+pub fn island_step(h: u64, yaw: f32, pitch: f32, forward: f32, right: f32, flags: u32, slot_req: i32, dt: f32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let intent = MatchIntent {
+        yaw, pitch, forward, right
+        jump: (flags & 1) != 0
+        dive: (flags & 2) != 0
+        fire: (flags & 4) != 0
+        aim: (flags & 8) != 0
+        reload: (flags & 16) != 0
+        use_item: (flags & 32) != 0
+        slot_req
+        sprint: (flags & 64) != 0
+        stance: if ((flags & 256) != 0) { PRONE } else if ((flags & 128) != 0) { CROUCH } else { STAND }
+        lean: (if ((flags & 1024) != 0) { 1.0 } else { 0.0 }) - (if ((flags & 512) != 0) { 1.0 } else { 0.0 })
+        heal: (flags & 2048) != 0
+        grenade: (flags & 4096) != 0
+        mode: (flags & 8192) != 0
+    }
+    match_step(mut rt.match_state, intent, dt)
+
+    let p0 = rt.match_state.fighters[0]
+    let (sy, cy) = std.f32.sin_cos(p0.yaw)
+    for ev in rt.match_state.events {
+        if (ev.kind == EV_OUT || ev.kind == EV_WON || ev.kind == EV_LANDED || ev.kind == EV_LEAPT || ev.kind == EV_FORECAST || ev.kind == EV_CLOSING) {
+            rt.pending_events.push(ev)
+        }
+        let dx = ev.x - p0.x
+        let dz = ev.z - p0.z
+        let dist = std.f32.hypot(dx, dz)
+        let loud = engine.math.clampf(1.0 - dist / 85.0, 0.0, 1.0)
+        let att = loud * loud
+        let pan = if (dist > 0.5) { engine.math.clampf((-dx * sy + dz * cy) / dist, -1.0, 1.0) } else { 0.0 }
+        let own = ev.a == 0
+        match ev.kind {
+            1 => { // shot
+                engine.audio_dsp.sfx_shot(mut rt.audio, ev.b, if (own) { 1.0 } else { std.f32.min(loud, 0.78) }, if (own) { 0.0 } else { pan })
+                scene_shot(mut rt.scene, ev.a.to_u64(), ev.b)
+            }
+            2 => { // splat
+                let body = ev.extra > 0.5
+                let spot = v(ev.x, ev.y, ev.z)
+                scene_burst(mut rt.scene, spot, ev.b, if (body) { 9 } else { 5 }, if (body) { 3.0 } else { 2.4 }, 0.030)
+                if (!body) {
+                    let soil = std.f32.abs(ev.y - land_height(rt.match_state.land, ev.x, ev.z)) < 0.5
+                    scene_dust(mut rt.scene, spot, if (soil) { (0.30, 0.24, 0.16) } else { (0.52, 0.49, 0.44) }, 3, 0.26, 1.6)
+                    scene_stain(mut rt.scene, rt.match_state.land, ev.x, ev.y, ev.z, ev.b, 0.13)
+                }
+            }
+            3 => { // blast
+                scene_blast(mut rt.scene, v(ev.x, ev.y, ev.z), ev.b)
+                scene_stain(mut rt.scene, rt.match_state.land, ev.x, ev.y, ev.z, ev.b, 1.5)
+                for _ in 0..9u32 {
+                    let ax = ev.x + (engine.math.rng_f32(mut rt.scene.rng) - 0.5) * 6.0
+                    let az = ev.z + (engine.math.rng_f32(mut rt.scene.rng) - 0.5) * 6.0
+                    scene_stain(mut rt.scene, rt.match_state.land, ax, land_height(rt.match_state.land, ax, az), az, ev.b, 0.38)
+                }
+                if (att > 0.02) { engine.audio_dsp.sfx_boom(mut rt.audio, loud, pan) }
+            }
+            4 => { // hurt
+                if (own) { engine.audio_dsp.sfx_hurt(mut rt.audio) }
+                else if (ev.b == 0) { engine.audio_dsp.sfx_hit(mut rt.audio, rt.match_state.hit_head) }
+            }
+            5 => { // out
+                scene_burst(mut rt.scene, v(ev.x, ev.y + 1.1, ev.z), fighter_color(ev.b), 26, 4.0, 0.05)
+                if (ev.b == 0 && !own) { engine.audio_dsp.sfx_prize(mut rt.audio) }
+                if (own) { engine.audio_dsp.sfx_lose(mut rt.audio) }
+            }
+            6 => if (own) { engine.audio_dsp.sfx_win(mut rt.audio) }
+            7 => engine.audio_dsp.sfx_pickup(mut rt.audio)
+            10 => {
+                if (own) { engine.audio_dsp.sfx_land(mut rt.audio) }
+                if (loud > 0.3) { scene_dust(mut rt.scene, v(ev.x, ev.y + 0.1, ev.z), (0.30, 0.25, 0.17), 7, 0.55, 2.4) }
+            }
+            9 => engine.audio_dsp.sfx_jump(mut rt.audio)
+            11 => if (own) { engine.audio_dsp.audio_hiss(mut rt.audio, 0.0, 0.9, 0.5, 0.10, 0.35, 0.0, 1.4, 0.0, 0.1) }
+            12 => engine.audio_dsp.sfx_count(mut rt.audio)
+            13 => engine.audio_dsp.sfx_go(mut rt.audio)
+            14 => if (own) { engine.audio_dsp.sfx_reload_steps(mut rt.audio, ev.b, ev.extra) }
+            15 => if (own) { engine.audio_dsp.sfx_swap(mut rt.audio) }
+            16 => if (own) { engine.audio_dsp.sfx_throw(mut rt.audio) }
+            17 => if (own) { engine.audio_dsp.sfx_heal(mut rt.audio) }
+            18 => {
+                let near = engine.math.clampf(1.0 - dist / 17.0, 0.0, 1.0)
+                let force = engine.math.clampf(ev.extra / 6.5, 0.0, 1.2)
+                if (own) { engine.audio_dsp.sfx_step(mut rt.audio, 0.55 * force, 0.0) } else if (near > 0.05) { engine.audio_dsp.sfx_step(mut rt.audio, near * force * 1.2, pan) }
+                if (ev.extra > 5.8 && loud > 0.6) { scene_dust(mut rt.scene, v(ev.x, ev.y + 0.04, ev.z), (0.30, 0.25, 0.17), 1, 0.20, 0.5) }
+            }
+            19 => if (own) { engine.audio_dsp.sfx_canopy(mut rt.audio) }
+            20 => if (own) { engine.audio_dsp.sfx_dry(mut rt.audio) }
+            _ => ()
+        }
+    }
+    rt.match_state.events.clear()
+    let falling = p0.mode == MODE_GLIDE && !p0.chute
+    rt.audio.wind_gain = if (rt.postcard) { 0.0 } else if (falling) { 0.95 } else if (p0.mode == MODE_GLIDE) { 0.42 } else if (p0.mode == MODE_ABOARD) { 0.30 } else if (p0.fogged) { 0.50 } else { 0.13 }
+    let plane_away = engine.math.v3_dist(v(rt.match_state.plane.x, rt.match_state.plane.y, rt.match_state.plane.z), v(p0.x, p0.y, p0.z))
+    rt.audio.prop_gain = if (rt.postcard) { 0.0 } else if (p0.mode == MODE_ABOARD) { 0.55 } else { 0.50 * engine.math.clampf(1.0 - plane_away / 230.0, 0.0, 1.0) }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+@export("island_build_frame")
+pub fn island_build_frame(h: u64, dt: f32, alpha: f32, aspect: f32) {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    scene_build_frame(mut rt.scene, mut rt.match_state, dt, aspect, alpha, rt.calm, rt.postcard)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+}
+
+@export("island_pull_audio")
+pub fn island_pull_audio(h: u64, mut out_l: [f32], mut out_r: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote: u32 = if (rt.postcard) {
+        for i in 0..out_l.len() { out_l[i] = 0.0; out_r[i] = 0.0 }
+        out_l.len().to_u32()
+    } else {
+        engine.audio_dsp.audio_render(mut rt.audio, mut out_l, mut out_r)
+    }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_header")
+pub fn island_header(h: u64, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote = copy_u32_le(rt.scene.st.header.data, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_mesh_meta")
+pub fn island_mesh_meta(h: u64, idx: u32, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let m = rt.scene.meshes[idx.to_u64()]
+    out[0] = m.id; out[1] = m.verts.data.len().to_u32(); out[2] = m.idxs.len().to_u32(); out[3] = m.gen; out[4] = m.flags
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    5
+}
+
+@export("island_mesh_copy")
+pub fn island_mesh_copy(h: u64, idx: u32, mut vout: [u8], mut iout: [u32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let m = rt.scene.meshes[idx.to_u64()]
+    let _ = copy_bytes(m.verts.data, mut vout)
+    let ic = std.num.min<u64>(m.idxs.len(), iout.len())
+    for i in 0..ic { iout[i] = m.idxs[i] }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    ic.to_u32()
+}
+
+@export("island_tex_meta")
+pub fn island_tex_meta(h: u64, idx: u32, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let t = rt.scene.textures[idx.to_u64()]
+    out[0] = t.id; out[1] = t.width; out[2] = t.height; out[3] = t.fmt; out[4] = t.flags; out[5] = t.pixels.len().to_u32(); out[6] = t.gen
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    7
+}
+
+@export("island_tex_copy")
+pub fn island_tex_copy(h: u64, idx: u32, mut out: [u8]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote = copy_bytes(rt.scene.textures[idx.to_u64()].pixels, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_copy_globals")
+pub fn island_copy_globals(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let n = std.num.min<u64>(rt.scene.st.globals.len(), out.len())
+    for i in 0..n { out[i] = rt.scene.st.globals[i] }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    n.to_u32()
+}
+
+@export("island_copy_lights")
+pub fn island_copy_lights(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote = copy_f32_le(rt.scene.st.lights.data, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_copy_instances")
+pub fn island_copy_instances(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote = copy_f32(rt.scene.st.instances, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_copy_bones")
+pub fn island_copy_bones(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote = copy_f32(rt.scene.bones, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_copy_draws")
+pub fn island_copy_draws(h: u64, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let wrote = copy_u32_le(rt.scene.st.draws.data, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_minimap_copy")
+pub fn island_minimap_copy(h: u64, mut out: [u8]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    rt.scene.minimap_dirty = false
+    let wrote = copy_bytes(rt.scene.minimap.pixels, mut out)
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    wrote
+}
+
+@export("island_drain_events")
+pub fn island_drain_events(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let total = rt.pending_events.len()
+    let max_ev = out.len() / 4
+    let n = std.num.min<u64>(total, max_ev)
+    for i in 0..n {
+        let e = rt.pending_events[i]
+        out[i * 4] = e.kind.to_f32()
+        out[i * 4 + 1] = e.a.to_f32()
+        out[i * 4 + 2] = e.b.to_f32()
+        out[i * 4 + 3] = e.extra
+    }
+    if (n == total) {
+        rt.pending_events.clear()
+    } else {
+        let keep: Vec<MatchEvent> = Vec.with_capacity(total - n)
+        for i in n..total { keep.push(rt.pending_events[i]) }
+        rt.pending_events = move keep
+    }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    n.to_u32()
+}
+
+@export("island_get_state")
+pub fn island_get_state(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<IslandRuntime>(h)
+    let m = rt.match_state
+    let p = m.fighters[0]
+    let held_kind = p.slots[p.slot.to_u64()].kind
+    let offer: i32 = -1
+    if (p.mode == MODE_FOOT) {
+        for item in m.loot {
+            if (item.kind >= 5) { continue }
+            if (!p.slots[0].valid || !p.slots[1].valid) { break }
+            if (std.f32.abs(item.x - p.x) < 1.5 && std.f32.abs(item.z - p.z) < 1.5 && std.f32.abs(item.y - p.y) < 1.6) {
+                let already = (p.slots[0].valid && p.slots[0].kind == item.kind) || (p.slots[1].valid && p.slots[1].kind == item.kind)
+                if (!already) { offer = item.kind.to_i32(); break }
+            }
+        }
+    }
+    out[0] = m.time
+    out[1] = m.alive.to_f32()
+    out[2] = if (m.over) { 1.0 } else { 0.0 }
+    out[3] = if (p.alive) { 1.0 } else { 0.0 }
+    out[4] = p.mode.to_f32()
+    out[5] = p.x
+    out[6] = p.y
+    out[7] = p.z
+    out[8] = p.yaw
+    out[9] = p.pitch
+    out[10] = p.health
+    out[11] = p.shield
+    out[12] = p.kills.to_f32()
+    out[13] = p.place.to_f32()
+    out[14] = p.slot.to_f32()
+    out[15] = if (p.slots[0].valid) { p.slots[0].kind.to_f32() } else { -1.0 }
+    out[16] = p.slots[0].ammo.to_f32()
+    out[17] = if (p.slots[1].valid) { p.slots[1].kind.to_f32() } else { -1.0 }
+    out[18] = p.slots[1].ammo.to_f32()
+    out[19] = p.loading
+    out[20] = if (p.aiming) { 1.0 } else { 0.0 }
+    out[21] = if (p.fogged) { 1.0 } else { 0.0 }
+    out[22] = if (p.aiming && p.ads > 0.8 && weapon_spec(held_kind).zoom > 0.0) { 1.0 } else { 0.0 }
+    out[23] = m.storm.stage.to_f32()
+    out[24] = if (m.storm.moving) { 1.0 } else { 0.0 }
+    out[25] = m.storm.left
+    out[26] = offer.to_f32()
+    out[27] = m.hit_id.to_f32()
+    out[28] = m.hit_amount.to_f32()
+    out[29] = if (m.hit_head) { 1.0 } else { 0.0 }
+    out[30] = if (m.hit_shield) { 1.0 } else { 0.0 }
+    out[31] = if (m.hurt_left > 0.0) { std.f32.atan2(m.hurt_from_z - p.z, m.hurt_from_x - p.x) - p.yaw } else { 999.0 }
+    // Export fighter summaries for Node unit test verification (16 * 5 = 80 floats starting at index 32)
+    for i in 0..16u64 {
+        let b = 32 + i * 5
+        let f = m.fighters[i]
+        out[b] = if (f.alive) { 1.0 } else { 0.0 }
+        out[b + 1] = f.place.to_f32()
+        out[b + 2] = f.x
+        out[b + 3] = f.y
+        out[b + 4] = f.z
+    }
+    // Extras past the fighter table, only written when the caller asks for them
+    if (out.len() >= 128) {
+        out[112] = if (p.slots[2].valid) { p.slots[2].kind.to_f32() } else { -1.0 }
+        out[113] = p.slots[2].ammo.to_f32()
+        out[114] = p.stance.to_f32()
+        out[115] = p.kits.to_f32()
+        out[116] = p.nades.to_f32()
+        out[117] = p.healing
+        out[118] = if (p.single) { 1.0 } else { 0.0 }
+        out[119] = if (p.chute) { 1.0 } else { 0.0 }
+        out[120] = p.y - land_height(m.land, p.x, p.z)
+        out[121] = std.f32.sqrt(p.vx * p.vx + p.vy * p.vy + p.vz * p.vz)
+        out[122] = p.ads
+        out[123] = if (p.sprint) { 1.0 } else { 0.0 }
+        out[124] = held_kind.to_f32()
+        out[125] = p.slots[p.slot.to_u64()].ammo.to_f32()
+        out[126] = m.tier.to_f32()
+        out[127] = if (p.throwing > 0.0) { 1.0 } else { 0.0 }
+    }
+    std.hot.box_put<IslandRuntime>(h, move rt)
+    112
+}
+
+@export("island_spot_count")
+pub fn island_spot_count(seed: u32) -> u32 {
+    land_new(seed).spots.len().to_u32()
+}
+
+@export("island_spots_copy")
+pub fn island_spots_copy(seed: u32, mut out: [f32]) -> u32 {
+    let l = land_new(seed)
+    let n = std.num.min<u64>(l.spots.len(), out.len() / 3)
+    for i in 0..n {
+        out[i * 3] = l.spots[i].x
+        out[i * 3 + 1] = l.spots[i].y
+        out[i * 3 + 2] = l.spots[i].z
+    }
+    n.to_u32()
+}

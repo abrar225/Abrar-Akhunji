@@ -1,0 +1,367 @@
+namespace engine.audio_dsp
+
+// Stereo synthesiser for both games. One-shot voices mix a pitched body with filtered noise and can
+// start late, so a reload or a gear change is a short sequence. Engines, tyres, propellers and wind
+// run continuously. A small feedback network gives shots and crashes an outdoor or indoor tail.
+
+@derive(Copy)
+pub struct Voice {
+    pub active: bool
+    pub wave: u32      // 0 sine, 1 triangle, 2 square, 3 saw
+    pub freq: f32
+    pub freq_end: f32
+    pub phase: f32
+    pub age: f32       // negative while waiting to start
+    pub dur: f32
+    pub gain: f32      // pitched part
+    pub noise: f32     // noise part
+    pub cut: f32       // noise low-pass, 0..1, at the start and end of the voice
+    pub cut_end: f32
+    pub thin: f32      // how much low end to take out of the noise
+    pub curve: f32     // decay steepness
+    pub pan: f32       // -1 left .. +1 right
+    pub wet: f32
+    pub lp: f32
+    pub hp: f32
+}
+
+pub struct AudioEngine {
+    pub sr: f32
+    pub rng: engine.math.Rng
+    pub voices: Vec<Voice>
+    // Car engine
+    pub drone_on: bool
+    pub drone_freq: f32
+    pub drone_target: f32
+    pub drone_gain: f32
+    pub drone_phase: f32
+    pub drone_level: f32
+    pub throttle: f32
+    pub throttle_now: f32
+    pub drone_lp: f32
+    pub drone_lp2: f32
+    // Tyres, propellers, wind
+    pub tire_gain: f32
+    pub tire_now: f32
+    pub tire_lp: f32
+    pub tire_bp: f32
+    pub tire_phase: f32
+    pub prop_gain: f32
+    pub prop_now: f32
+    pub prop_phase: f32
+    pub wind_gain: f32
+    pub wind_now: f32
+    pub wind_lp: f32
+    pub wind_lp2: f32
+    pub gust: f32
+    // Tail
+    pub room: f32      // feedback amount
+    pub line: Vec<f32>
+    pub line_at: u64
+    pub damp_l: f32
+    pub damp_r: f32
+}
+
+const LINE: u64 = 16384
+
+pub fn audio_new(sr: f32) -> AudioEngine {
+    AudioEngine {
+        sr: if (sr > 8000.0) { sr } else { 48000.0 }
+        rng: engine.math.rng_seeded(0xA0D1_0519)
+        voices: Vec.filled(36, Voice { active: false, wave: 0, freq: 220.0, freq_end: 220.0, phase: 0.0, age: 0.0, dur: 0.1, gain: 0.0, noise: 0.0, cut: 1.0, cut_end: 1.0, thin: 0.0, curve: 2.0, pan: 0.0, wet: 0.0, lp: 0.0, hp: 0.0 })
+        drone_on: false, drone_freq: 62.0, drone_target: 62.0, drone_gain: 0.0, drone_phase: 0.0, drone_level: 0.0
+        throttle: 0.0, throttle_now: 0.0, drone_lp: 0.0, drone_lp2: 0.0
+        tire_gain: 0.0, tire_now: 0.0, tire_lp: 0.0, tire_bp: 0.0, tire_phase: 0.0
+        prop_gain: 0.0, prop_now: 0.0, prop_phase: 0.0
+        wind_gain: 0.0, wind_now: 0.0, wind_lp: 0.0, wind_lp2: 0.0, gust: 0.0
+        room: 0.55, line: Vec.filled(LINE * 2, 0.0), line_at: 0, damp_l: 0.0, damp_r: 0.0
+    }
+}
+
+fn start(mut a: AudioEngine, v: Voice) {
+    let slot: u64 = 0
+    let oldest: f32 = -9.0
+    for i in 0..a.voices.len() {
+        if (!a.voices[i].active) { slot = i; break }
+        let used = a.voices[i].age / a.voices[i].dur
+        if (used > oldest) { oldest = used; slot = i }
+    }
+    a.voices[slot] = Voice { active: true, ..v }
+}
+
+/// Pitched note with an optional touch of noise.
+pub fn audio_play(mut a: AudioEngine, wave: u32, f0: f32, f1: f32, dur: f32, gain: f32, noise: f32, pan: f32) {
+    let bend = 0.985 + engine.math.rng_f32(mut a.rng) * 0.03
+    start(mut a, Voice { active: true, wave, freq: f0 * bend, freq_end: f1 * bend, phase: 0.0, age: 0.0, dur: std.f32.max(dur, 0.01), gain, noise, cut: 0.6, cut_end: 0.3, thin: 0.2, curve: 2.0, pan, wet: 0.12, lp: 0.0, hp: 0.0 })
+}
+/// Burst of shaped noise.
+pub fn audio_hiss(mut a: AudioEngine, delay: f32, dur: f32, noise: f32, cut: f32, cut_end: f32, thin: f32, curve: f32, pan: f32, wet: f32) {
+    start(mut a, Voice { active: true, wave: 0, freq: 100.0, freq_end: 100.0, phase: 0.0, age: -delay, dur, gain: 0.0, noise, cut, cut_end, thin, curve, pan, wet, lp: 0.0, hp: 0.0 })
+}
+/// Low thump.
+pub fn audio_thump(mut a: AudioEngine, delay: f32, f0: f32, f1: f32, dur: f32, gain: f32, pan: f32, wet: f32) {
+    start(mut a, Voice { active: true, wave: 0, freq: f0, freq_end: f1, phase: 0.0, age: -delay, dur, gain, noise: 0.0, cut: 1.0, cut_end: 1.0, thin: 0.0, curve: 2.4, pan, wet, lp: 0.0, hp: 0.0 })
+}
+/// Metal on metal: a tiny tick with a short ring.
+pub fn audio_click(mut a: AudioEngine, delay: f32, pitch: f32, loud: f32, pan: f32) {
+    audio_hiss(mut a, delay, 0.022, loud * 0.9, 0.85, 0.5, 0.75, 3.0, pan, 0.06)
+    start(mut a, Voice { active: true, wave: 1, freq: pitch, freq_end: pitch * 0.94, phase: 0.0, age: -delay, dur: 0.045, gain: loud * 0.22, noise: 0.0, cut: 1.0, cut_end: 1.0, thin: 0.0, curve: 3.0, pan, wet: 0.05, lp: 0.0, hp: 0.0 })
+}
+
+pub fn sfx_count(mut a: AudioEngine) { audio_play(mut a, 0, 440.0, 440.0, 0.20, 0.20, 0.0, 0.0) }
+pub fn sfx_go(mut a: AudioEngine) { audio_play(mut a, 0, 880.0, 880.0, 0.55, 0.22, 0.0, 0.0) }
+pub fn sfx_boost(mut a: AudioEngine) {
+    audio_hiss(mut a, 0.0, 0.75, 0.34, 0.10, 0.65, 0.35, 1.4, 0.0, 0.15)
+    audio_thump(mut a, 0.0, 120.0, 46.0, 0.28, 0.40, 0.0, 0.1)
+}
+pub fn sfx_charge(mut a: AudioEngine, lvl: f32) { audio_play(mut a, 0, 520.0 + lvl * 170.0, 640.0 + lvl * 210.0, 0.10, 0.13, 0.0, 0.0) }
+pub fn sfx_scrape(mut a: AudioEngine, side: f32) {
+    audio_hiss(mut a, 0.0, 0.26, 0.34, 0.75, 0.40, 0.55, 1.5, side * 0.6, 0.12)
+    audio_thump(mut a, 0.0, 170.0, 70.0, 0.10, 0.30, side * 0.6, 0.1)
+}
+pub fn sfx_bump(mut a: AudioEngine) {
+    audio_thump(mut a, 0.0, 150.0, 48.0, 0.18, 0.62, 0.0, 0.2)
+    audio_hiss(mut a, 0.0, 0.13, 0.40, 0.55, 0.15, 0.15, 2.5, 0.0, 0.2)
+    audio_click(mut a, 0.012, 1900.0, 0.18, 0.0)
+}
+pub fn sfx_jump(mut a: AudioEngine) { audio_hiss(mut a, 0.0, 0.14, 0.14, 0.22, 0.08, 0.1, 2.0, 0.0, 0.05) }
+pub fn sfx_land(mut a: AudioEngine) {
+    audio_thump(mut a, 0.0, 120.0, 45.0, 0.14, 0.46, 0.0, 0.1)
+    audio_hiss(mut a, 0.0, 0.12, 0.24, 0.30, 0.08, 0.0, 2.2, 0.0, 0.1)
+}
+pub fn sfx_hurt(mut a: AudioEngine) {
+    audio_thump(mut a, 0.0, 190.0, 60.0, 0.13, 0.52, 0.0, 0.05)
+    audio_hiss(mut a, 0.0, 0.09, 0.32, 0.45, 0.12, 0.1, 2.5, 0.0, 0.05)
+}
+pub fn sfx_prize(mut a: AudioEngine) {
+    audio_play(mut a, 0, 784.0, 784.0, 0.16, 0.15, 0.0, 0.0)
+    audio_play(mut a, 0, 1175.0, 1175.0, 0.34, 0.13, 0.0, 0.0)
+}
+pub fn sfx_win(mut a: AudioEngine) {
+    audio_play(mut a, 1, 523.0, 523.0, 0.6, 0.16, 0.0, -0.3)
+    audio_play(mut a, 1, 659.0, 659.0, 0.8, 0.16, 0.0, 0.0)
+    audio_play(mut a, 1, 784.0, 784.0, 1.0, 0.16, 0.0, 0.3)
+    audio_play(mut a, 1, 1046.0, 1046.0, 1.4, 0.15, 0.0, 0.0)
+}
+pub fn sfx_lose(mut a: AudioEngine) { audio_play(mut a, 1, 294.0, 147.0, 1.0, 0.22, 0.0, 0.0) }
+
+/// Gunshot. `loud` is 1 in your own hands and falls with distance, where the crack goes first.
+pub fn sfx_shot(mut a: AudioEngine, kind: u32, loud: f32, pan: f32) {
+    if (loud < 0.015) { return }
+    let near = loud * loud
+    let wob = 0.94 + engine.math.rng_f32(mut a.rng) * 0.12
+    match kind {
+        0 => {
+            audio_hiss(mut a, 0.0, 0.045, 0.85 * near, 0.95, 0.40, 0.30, 2.6, pan, 0.35)
+            audio_thump(mut a, 0.0, 240.0 * wob, 70.0, 0.075, 0.62 * loud, pan, 0.30)
+            audio_hiss(mut a, 0.004, 0.22, 0.24 * loud, 0.30, 0.06, 0.05, 2.0, pan, 0.55)
+        }
+        1 => {
+            audio_hiss(mut a, 0.0, 0.040, 0.95 * near, 1.00, 0.45, 0.35, 2.8, pan, 0.30)
+            audio_thump(mut a, 0.0, 200.0 * wob, 58.0, 0.085, 0.70 * loud, pan, 0.30)
+            audio_hiss(mut a, 0.004, 0.26, 0.28 * loud, 0.34, 0.05, 0.05, 2.0, pan, 0.60)
+            if (loud > 0.8) { audio_click(mut a, 0.045, 2600.0, 0.10, pan + 0.1) }
+        }
+        2 => {
+            audio_hiss(mut a, 0.0, 0.075, 1.05 * near, 0.85, 0.30, 0.10, 2.2, pan, 0.45)
+            audio_thump(mut a, 0.0, 150.0 * wob, 38.0, 0.20, 0.95 * loud, pan, 0.40)
+            audio_hiss(mut a, 0.006, 0.55, 0.42 * loud, 0.24, 0.03, 0.0, 1.8, pan, 0.75)
+            if (loud > 0.8) { audio_click(mut a, 0.27, 1100.0, 0.34, 0.1); audio_click(mut a, 0.52, 1500.0, 0.38, 0.1) }
+        }
+        3 => {
+            audio_hiss(mut a, 0.0, 0.060, 1.15 * near, 1.00, 0.55, 0.45, 2.4, pan, 0.55)
+            audio_thump(mut a, 0.0, 170.0 * wob, 40.0, 0.17, 0.95 * loud, pan, 0.45)
+            audio_hiss(mut a, 0.006, 0.95, 0.44 * loud, 0.30, 0.02, 0.0, 1.6, pan, 0.95)
+            if (loud > 0.8) { audio_click(mut a, 0.36, 1300.0, 0.30, 0.15); audio_click(mut a, 0.66, 900.0, 0.24, 0.15); audio_click(mut a, 0.92, 1700.0, 0.34, 0.15) }
+        }
+        _ => {
+            audio_thump(mut a, 0.0, 210.0 * wob, 62.0, 0.14, 0.85 * loud, pan, 0.30)
+            audio_hiss(mut a, 0.0, 0.12, 0.42 * loud, 0.32, 0.06, 0.0, 2.2, pan, 0.40)
+        }
+    }
+}
+pub fn sfx_boom(mut a: AudioEngine, loud: f32, pan: f32) {
+    audio_thump(mut a, 0.0, 95.0, 24.0, 0.55, 1.05 * loud, pan, 0.55)
+    audio_hiss(mut a, 0.0, 0.10, 0.95 * loud, 0.75, 0.25, 0.0, 2.0, pan, 0.5)
+    audio_hiss(mut a, 0.01, 1.25, 0.60 * loud, 0.22, 0.02, 0.0, 1.7, pan, 0.95)
+}
+pub fn sfx_hit(mut a: AudioEngine, head: bool) {
+    audio_play(mut a, 0, if (head) { 1760.0 } else { 1180.0 }, if (head) { 1660.0 } else { 1100.0 }, 0.07, 0.15, 0.0, 0.0)
+    if (head) { audio_play(mut a, 0, 2350.0, 2350.0, 0.11, 0.09, 0.0, 0.0) }
+}
+/// Magazine out, magazine in, action home: spread across however long the reload lasts.
+pub fn sfx_reload_steps(mut a: AudioEngine, kind: u32, span: f32) {
+    if (kind == 2 || kind == 4) {
+        for i in 0..4u32 { audio_click(mut a, span * (0.20 + i.to_f32() * 0.16), 900.0 + i.to_f32() * 40.0, 0.22, 0.0) }
+        audio_click(mut a, span * 0.90, 1300.0, 0.36, 0.05)
+        return
+    }
+    audio_click(mut a, span * 0.18, 1400.0, 0.24, 0.0)
+    audio_hiss(mut a, span * 0.20, 0.10, 0.10, 0.30, 0.12, 0.2, 1.8, 0.0, 0.05)
+    audio_thump(mut a, span * 0.74, 260.0, 130.0, 0.05, 0.28, 0.0, 0.05)
+    audio_click(mut a, span * 0.74, 1000.0, 0.36, 0.0)
+    audio_click(mut a, span * 0.90, 1800.0, 0.28, 0.05)
+    audio_click(mut a, span * 0.94, 1250.0, 0.36, 0.05)
+}
+pub fn sfx_swap(mut a: AudioEngine) {
+    audio_hiss(mut a, 0.0, 0.16, 0.13, 0.26, 0.12, 0.2, 1.6, 0.0, 0.05)
+    audio_click(mut a, 0.24, 1500.0, 0.20, 0.05)
+}
+pub fn sfx_dry(mut a: AudioEngine) { audio_click(mut a, 0.0, 2100.0, 0.24, 0.0) }
+pub fn sfx_throw(mut a: AudioEngine) {
+    audio_click(mut a, 0.02, 2900.0, 0.22, -0.1)
+    audio_hiss(mut a, 0.24, 0.22, 0.18, 0.20, 0.45, 0.4, 1.4, -0.1, 0.05)
+}
+pub fn sfx_heal(mut a: AudioEngine) { for i in 0..4u32 { audio_hiss(mut a, 0.15 + i.to_f32() * 0.55, 0.30, 0.11, 0.35, 0.20, 0.45, 1.3, 0.0, 0.04) } }
+pub fn sfx_step(mut a: AudioEngine, loud: f32, pan: f32) {
+    let k = 0.85 + engine.math.rng_f32(mut a.rng) * 0.3
+    audio_thump(mut a, 0.0, 105.0 * k, 52.0, 0.055, 0.20 * loud, pan, 0.05)
+    audio_hiss(mut a, 0.0, 0.085, 0.17 * loud, 0.26 * k, 0.10, 0.12, 2.0, pan, 0.06)
+}
+pub fn sfx_canopy(mut a: AudioEngine) {
+    audio_hiss(mut a, 0.0, 0.55, 0.60, 0.30, 0.12, 0.0, 1.5, 0.0, 0.25)
+    audio_thump(mut a, 0.24, 90.0, 36.0, 0.26, 0.65, 0.0, 0.3)
+}
+pub fn sfx_pickup(mut a: AudioEngine) {
+    audio_hiss(mut a, 0.0, 0.10, 0.15, 0.34, 0.16, 0.2, 1.8, 0.0, 0.04)
+    audio_click(mut a, 0.07, 1250.0, 0.26, 0.0)
+}
+pub fn sfx_gear(mut a: AudioEngine) {
+    audio_click(mut a, 0.0, 700.0, 0.16, 0.0)
+    audio_hiss(mut a, 0.02, 0.10, 0.10, 0.18, 0.40, 0.3, 1.5, 0.0, 0.05)
+}
+pub fn sfx_horn(mut a: AudioEngine) {
+    audio_play(mut a, 3, 415.0, 415.0, 0.42, 0.10, 0.0, 0.0)
+    audio_play(mut a, 3, 523.0, 523.0, 0.42, 0.10, 0.0, 0.0)
+}
+
+priv fn osc_sample(wave: u32, p: f32) -> f32 {
+    let f = p - std.f32.floor(p)
+    match wave {
+        0 => std.f32.sin(f * engine.math.TAU)
+        1 => if (f < 0.5) { f * 4.0 - 1.0 } else { 3.0 - f * 4.0 }
+        2 => if (f < 0.5) { 1.0 } else { -1.0 }
+        _ => f * 2.0 - 1.0
+    }
+}
+
+priv fn soft_clip(x: f32) -> f32 {
+    let c = engine.math.clampf(x, -3.0, 3.0)
+    c * (27.0 + c * c) / (27.0 + 9.0 * c * c)
+}
+
+pub fn audio_render(mut a: AudioEngine, mut out_l: [f32], mut out_r: [f32]) -> u32 {
+    let n = std.num.min<u64>(out_l.len(), out_r.len())
+    let dt = 1.0 / a.sr
+    let glide = 1.0 - std.f32.exp(-dt * 13.0)
+    let slow = 1.0 - std.f32.exp(-dt * 7.0)
+    let dg = if (a.drone_on) { a.drone_gain } else { 0.0 }
+    // Block-rate envelopes keep the inner loop light
+    let live: Vec<u64> = Vec.with_capacity(36)
+    for i in 0..a.voices.len() { if (a.voices[i].active) { live.push(i) } }
+
+    for s in 0..n {
+        let nz = engine.math.rng_f32(mut a.rng) * 2.0 - 1.0
+        let ml: f32 = 0.0
+        let mr: f32 = 0.0
+        let wl: f32 = 0.0
+        let wr: f32 = 0.0
+
+        a.drone_freq += (a.drone_target - a.drone_freq) * glide
+        a.drone_level += (dg - a.drone_level) * slow
+        a.throttle_now += (a.throttle - a.throttle_now) * glide
+        if (a.drone_level > 0.0005) {
+            // Flat-six firing pulses: uneven orders give the growl, the filter opens with throttle
+            a.drone_phase += a.drone_freq * dt
+            if (a.drone_phase > 60.0) { a.drone_phase -= 60.0 }
+            let p = a.drone_phase
+            let one = p - std.f32.floor(p)
+            let half = p * 0.5 - std.f32.floor(p * 0.5)
+            let third = p / 3.0 - std.f32.floor(p / 3.0)
+            let pulse = (1.0 - one) * (1.0 - one) * 1.7 - 0.55
+            let raw = pulse * 0.62 + (half * 2.0 - 1.0) * 0.30 + (if (third < 0.5) { 0.16 } else { -0.16 }) + nz * (0.05 + 0.10 * a.throttle_now)
+            let open = 0.055 + a.throttle_now * 0.16 + a.drone_freq * 0.00035
+            a.drone_lp += (soft_clip(raw * (1.2 + a.throttle_now * 1.6)) - a.drone_lp) * open
+            a.drone_lp2 += (a.drone_lp - a.drone_lp2) * (open * 1.6)
+            let e = a.drone_lp2 * a.drone_level * 0.95
+            ml += e
+            mr += e
+        }
+        a.tire_now += (a.tire_gain - a.tire_now) * slow
+        if (a.tire_now > 0.002) {
+            a.tire_phase += dt * (760.0 + 60.0 * a.tire_lp * 8.0)
+            if (a.tire_phase > 1.0) { a.tire_phase -= 1.0 }
+            a.tire_lp += (nz - a.tire_lp) * 0.22
+            a.tire_bp += (a.tire_lp - a.tire_bp) * 0.10
+            let sq = (a.tire_lp - a.tire_bp) * (0.6 + 0.4 * std.f32.sin(a.tire_phase * engine.math.TAU)) + std.f32.sin(a.tire_phase * engine.math.TAU) * 0.05
+            ml += sq * a.tire_now * 0.34
+            mr += sq * a.tire_now * 0.34
+        }
+        a.prop_now += (a.prop_gain - a.prop_now) * (slow * 0.35)
+        if (a.prop_now > 0.002) {
+            a.prop_phase += dt * 68.0
+            if (a.prop_phase > 96.0) { a.prop_phase -= 96.0 }
+            let p = a.prop_phase
+            let beat = 0.72 + 0.28 * std.f32.sin(p * 0.021 * engine.math.TAU)
+            let hum = std.f32.sin(p * engine.math.TAU) * 0.55 + std.f32.sin(p * 2.0 * engine.math.TAU + 0.4) * 0.30 + std.f32.sin(p * 3.01 * engine.math.TAU) * 0.16 + (a.wind_lp2 * 2.6) * (0.6 + 0.4 * std.f32.sin(p * engine.math.TAU))
+            ml += hum * beat * a.prop_now * 0.42
+            mr += hum * (1.44 - beat) * a.prop_now * 0.42
+        }
+        a.wind_now += (a.wind_gain - a.wind_now) * (slow * 0.6)
+        a.wind_lp += (nz - a.wind_lp) * (0.020 + 0.075 * a.wind_now)
+        a.wind_lp2 += (a.wind_lp - a.wind_lp2) * 0.12
+        if (a.wind_now > 0.002) {
+            a.gust += dt
+            if (a.gust > 4096.0) { a.gust = 0.0 }
+            let g = 0.72 + 0.28 * std.f32.sin(a.gust * 0.7) * std.f32.sin(a.gust * 0.23 + 1.0)
+            ml += a.wind_lp2 * a.wind_now * g * 1.10
+            mr += a.wind_lp2 * a.wind_now * (1.44 - g) * 1.10
+        }
+
+        for i in live {
+            let v = a.voices[i]
+            if (!v.active) { continue }
+            v.age += dt
+            if (v.age >= 0.0) {
+                let t = v.age / v.dur
+                if (t >= 1.0) { v.active = false } else {
+                    let k = 1.0 - t
+                    let env = (if (v.curve > 2.2) { k * k * k } else if (v.curve > 1.7) { k * k } else { k * std.f32.sqrt(k) }) * std.f32.min(1.0, v.age * 1400.0)
+                    let sig: f32 = 0.0
+                    if (v.gain > 0.0) {
+                        // Thumps fall in pitch quickly at first
+                        v.phase += (v.freq_end + (v.freq - v.freq_end) * k * k) * dt
+                        sig = osc_sample(v.wave, v.phase) * v.gain
+                    }
+                    if (v.noise > 0.0) {
+                        let c = v.cut_end + (v.cut - v.cut_end) * k * k
+                        v.lp += (nz - v.lp) * c
+                        v.hp += (v.lp - v.hp) * 0.06
+                        sig += (v.lp - v.hp * v.thin) * v.noise
+                    }
+                    let q = sig * env
+                    ml += q * std.f32.min(1.0, 1.0 - v.pan)
+                    mr += q * std.f32.min(1.0, 1.0 + v.pan)
+                    wl += q * v.wet * (1.0 - v.pan * 0.5)
+                    wr += q * v.wet * (1.0 + v.pan * 0.5)
+                }
+            }
+            a.voices[i] = v
+        }
+
+        // Two cross-fed delay lines with damping
+        let w = a.line_at
+        let l1 = a.line[(w + LINE - 5273) % LINE]
+        let l2 = a.line[(w + LINE - 12109) % LINE]
+        let r1 = a.line[LINE + (w + LINE - 7411) % LINE]
+        let r2 = a.line[LINE + (w + LINE - 14983) % LINE]
+        a.damp_l += ((l1 * 0.6 + r2 * 0.6) - a.damp_l) * 0.24
+        a.damp_r += ((r1 * 0.6 + l2 * 0.6) - a.damp_r) * 0.24
+        a.line[w] = wl + a.damp_r * a.room
+        a.line[LINE + w] = wr + a.damp_l * a.room
+        a.line_at = (w + 1) % LINE
+        out_l[s] = soft_clip((ml + a.damp_l * 0.8) * 0.9)
+        out_r[s] = soft_clip((mr + a.damp_r * 0.8) * 0.9)
+    }
+    n.to_u32()
+}

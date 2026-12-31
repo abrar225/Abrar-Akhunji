@@ -1,0 +1,244 @@
+namespace island
+
+// Unit and property-based tests verifying Fogline invariants in pure Blood.
+
+test "loot spots are on dry land" {
+    let l = land_new(7)
+    assert l.spots.len() > 20
+    for sp in l.spots {
+        assert sp.y > 1.5
+    }
+}
+
+test "matches always end with one winner and ranks 1..16" {
+    for seed in 1..=4u32 {
+        let m = match_new(seed, 0.75, false, 2)
+        while (!m.over && m.time < 400.0) {
+            match_step(mut m, intent_still(0.0, 0.0), 1.0 / 60.0)
+            m.events.clear()
+        }
+        assert m.over
+        let alive_cnt: u32 = 0
+        let seen: Vec<u32> = Vec.filled(17, 0)
+        for f in m.fighters {
+            if (f.alive) { alive_cnt += 1 }
+            assert f.place >= 1 && f.place <= 16
+            seen[f.place.to_u64()] += 1
+            assert std.f32.is_finite(f.x) && std.f32.is_finite(f.y) && std.f32.is_finite(f.z)
+        }
+        assert alive_cnt == 1
+        for rank in 1..=16u64 { assert seen[rank] == 1 }
+    }
+}
+
+test "standing still in Fogline does not win" {
+    let m = match_new(5, 0.75, true, 2)
+    while (!m.over && m.fighters[0].alive && m.time < 400.0) {
+        match_step(mut m, intent_still(0.0, 0.0), 1.0 / 60.0)
+        m.events.clear()
+    }
+    assert !m.fighters[0].alive
+}
+
+// --- Controls and difficulty -------------------------------------------------------------------------
+
+const TICK: f32 = 1.0 / 60.0
+
+/// A match with rivals out of the way and the player standing on open ground.
+priv fn practice(tier: u32) -> Match {
+    let m = match_new(3, 0.75, true, tier)
+    for i in 1..m.fighters.len() { m.fighters[i].alive = false }
+    m.loot.clear()
+    let t = m.plane.t
+    while (m.fighters[0].mode == MODE_ABOARD && t < 400.0) {
+        let go = intent_still(0.0, -0.2)
+        go.jump = m.plane.t > -20.0
+        match_step(mut m, go, TICK)
+        t += TICK
+    }
+    while (m.fighters[0].mode != MODE_FOOT && m.time < 120.0) { match_step(mut m, intent_still(0.0, 0.0), TICK) }
+    m.fighters[0].x = 60.0
+    m.fighters[0].z = 10.0
+    m.fighters[0].y = land_floor(m.land, 60.0, 10.0, 60.0)
+    hold(mut m, intent_still(0.0, 0.0), 30)
+    m
+}
+priv fn hold(mut m: Match, i: MatchIntent, ticks: u32) { for _ in 0..ticks { match_step(mut m, i, TICK) } }
+
+test "the parachute opens by itself and everyone lands softly" {
+    let m = match_new(3, 0.75, true, 2)
+    let opened = false
+    let hardest: f32 = 0.0
+    while (m.fighters[0].mode != MODE_FOOT && m.time < 90.0) {
+        let go = intent_still(0.0, -0.4)
+        go.jump = m.plane.t > -30.0
+        go.forward = 1.0
+        match_step(mut m, go, TICK)
+        if (m.fighters[0].chute) { opened = true; hardest = std.f32.min(hardest, if (m.fighters[0].air_time > 1.5) { m.fighters[0].vy } else { 0.0 }) }
+    }
+    assert opened
+    assert m.fighters[0].mode == MODE_FOOT
+    assert hardest > -16.0
+    assert m.fighters[0].health == 100.0
+}
+
+test "easy starts armed, medium and hard start with a pistol" {
+    let easy = match_new(1, 0.4, true, 1)
+    assert easy.fighters[0].slots[0].valid && easy.fighters[0].slots[0].kind == W_SPRAYER
+    assert easy.fighters[0].shield == 50.0 && easy.fighters[0].kits == 1
+    for tier in 2..=3u32 {
+        let m = match_new(1, 0.75, true, tier)
+        assert !m.fighters[0].slots[0].valid && !m.fighters[0].slots[1].valid
+        assert m.fighters[0].slots[SIDEARM].valid && m.fighters[0].slot.to_u64() == SIDEARM
+    }
+}
+
+test "rivals hit softer on easier levels" {
+    let left: Vec<f32> = Vec.with_capacity(3)
+    for tier in 1..=3u32 {
+        let m = practice(tier)
+        m.fighters[0].shield = 0.0
+        m.fighters[0].health = 100.0
+        hurt_fighter(mut m, 0, 40.0, 1, false)
+        left.push(m.fighters[0].health)
+    }
+    assert left[0] > left[1] && left[1] > left[2]
+    assert left[2] == 60.0
+}
+
+test "crouching and lying down lower the body and slow it" {
+    let m = practice(2)
+    let far: Vec<f32> = Vec.with_capacity(3)
+    for s in 0..3u32 {
+        let go = intent_still(0.0, 0.0)
+        go.stance = s
+        hold(mut m, go, 60)
+        assert m.fighters[0].stance == s
+        assert std.f32.abs(m.fighters[0].eye - stance_eye(s)) < 0.05
+        let x = m.fighters[0].x
+        let z = m.fighters[0].z
+        go.forward = 1.0
+        hold(mut m, go, 60)
+        far.push(std.f32.hypot(m.fighters[0].x - x, m.fighters[0].z - z))
+    }
+    assert far[0] > far[1] && far[1] > far[2] && far[2] > 0.5
+}
+
+test "sprinting is faster, and firing stops it" {
+    let m = practice(1)
+    let go = intent_still(0.0, 0.0)
+    go.forward = 1.0
+    go.sprint = true
+    hold(mut m, go, 60)
+    assert m.fighters[0].sprint
+    go.fire = true
+    hold(mut m, go, 10)
+    assert !m.fighters[0].sprint
+}
+
+test "automatic keeps firing, single shot waits for the trigger" {
+    let m = practice(2)
+    m.fighters[0].slots[0] = WeaponSlot { valid: true, kind: W_SPRAYER, ammo: 30 }
+    let go = intent_still(0.0, 0.3)
+    go.slot_req = 0
+    match_step(mut m, go, TICK)
+    go.slot_req = -1
+    hold(mut m, go, 40)
+    go.fire = true
+    hold(mut m, go, 40)
+    assert m.fighters[0].slots[0].ammo < 27
+    go.fire = false
+    go.mode = true
+    match_step(mut m, go, TICK)
+    go.mode = false
+    hold(mut m, go, 20)
+    let before = m.fighters[0].slots[0].ammo
+    go.fire = true
+    hold(mut m, go, 40)
+    assert m.fighters[0].single
+    assert m.fighters[0].slots[0].ammo == before - 1
+}
+
+test "a reload takes its time and fills the magazine" {
+    let m = practice(2)
+    m.fighters[0].slots[SIDEARM].ammo = 3
+    let go = intent_still(0.0, 0.0)
+    go.reload = true
+    match_step(mut m, go, TICK)
+    go.reload = false
+    hold(mut m, go, 40)
+    assert m.fighters[0].slots[SIDEARM].ammo == 3 && m.fighters[0].loading > 0.0
+    hold(mut m, go, 60)
+    assert m.fighters[0].slots[SIDEARM].ammo == weapon_spec(W_DROPPER).clip
+}
+
+test "picking up a third gun swaps the one in hand and leaves it behind" {
+    let m = practice(2)
+    m.fighters[0].slots[0] = WeaponSlot { valid: true, kind: W_SPRAYER, ammo: 30 }
+    m.fighters[0].slots[1] = WeaponSlot { valid: true, kind: W_SCATTER, ammo: 6 }
+    m.fighters[0].slot = 1
+    drop_loot(mut m, W_LONGSHOT, m.fighters[0].x, m.fighters[0].y, m.fighters[0].z)
+    hold(mut m, intent_still(0.0, 0.0), 5)
+    assert m.fighters[0].slots[1].kind == W_SCATTER
+    let go = intent_still(0.0, 0.0)
+    go.use_item = true
+    match_step(mut m, go, TICK)
+    assert m.fighters[0].slots[1].kind == W_LONGSHOT && m.fighters[0].slots[0].kind == W_SPRAYER
+    let left = false
+    for l in m.loot { if (l.kind == W_SCATTER) { left = true } }
+    assert left
+}
+
+test "a bandage heals after a moment and is used up" {
+    let m = practice(3)
+    m.fighters[0].health = 20.0
+    m.fighters[0].since_hurt = 0.0
+    m.fighters[0].kits = 1
+    let go = intent_still(0.0, 0.0)
+    go.heal = true
+    match_step(mut m, go, TICK)
+    go.heal = false
+    hold(mut m, go, 60)
+    assert m.fighters[0].health == 20.0
+    hold(mut m, go, 120)
+    assert m.fighters[0].health == 85.0 && m.fighters[0].kits == 0
+}
+
+test "a grenade leaves the hand, bursts, and hurts whoever is near" {
+    // Thrown downhill from the practice spot it carries about 25 metres
+    let m = practice(2)
+    m.fighters[1].alive = true
+    m.fighters[1].mode = MODE_FOOT
+    m.fighters[1].bot = true
+    m.fighters[1].x = m.fighters[0].x + 23.0
+    m.fighters[1].z = m.fighters[0].z
+    m.fighters[1].y = land_height(m.land, m.fighters[1].x, m.fighters[1].z)
+    m.fighters[1].health = 100.0
+    let start = m.fighters[0].nades
+    let go = intent_still(0.0, -0.10)
+    go.grenade = true
+    match_step(mut m, go, TICK)
+    go.grenade = false
+    let burst = false
+    for _ in 0..240u32 {
+        m.fighters[1].x = m.fighters[0].x + 23.0
+        m.fighters[1].z = m.fighters[0].z
+        match_step(mut m, go, TICK)
+        for e in m.events { if (e.kind == EV_SPLASH) { burst = true } }
+    }
+    assert m.fighters[0].nades == start - 1
+    assert burst
+    assert m.fighters[1].health < 100.0
+}
+
+test "aiming down the sight brings the camera to the eye and tightens the shot" {
+    let m = practice(2)
+    let (wide, _) = match_camera(mut m, 0)
+    let go = intent_still(0.0, 0.0)
+    go.aim = true
+    hold(mut m, go, 40)
+    let (near, _) = match_camera(mut m, 0)
+    let eye = sight_eye(m.fighters[0])
+    assert engine.math.v3_dist(near, eye) < 0.05
+    assert engine.math.v3_dist(wide, eye) > 2.0
+}

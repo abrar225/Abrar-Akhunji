@@ -1,0 +1,1005 @@
+namespace engine.shaders
+
+// GLSL ES 3.00 shader library authored in Blood. The host prepends the version line, the
+// precision block and any variant defines, and swaps "//@common" for the shared chunk.
+
+pub const SHADER_COUNT: u32 = 25
+
+pub fn shader_source(id: u32) -> str {
+    match id {
+        0 => COMMON
+        1 => PBR_VS
+        2 => PBR_FS
+        3 => SKY_VS
+        4 => SKY_FS
+        5 => OCEAN_VS
+        6 => OCEAN_FS
+        7 => FOG_VS
+        8 => FOG_FS
+        9 => PARTICLE_VS
+        10 => PARTICLE_FS
+        11 => HOLO_VS
+        12 => HOLO_FS
+        13 => SHADOW_VS
+        14 => SHADOW_FS
+        15 => QUAD_VS
+        16 => BRIGHT_FS
+        17 => BLUR_FS
+        18 => COMPOSITE_FS
+        19 => engine.materials.BAKE_FS
+        20 => TERRAIN_FS
+        21 => GRASS_VS
+        22 => GRASS_FS
+        23 => AO_FS
+        24 => engine.materials.SCALES
+        _ => ""
+    }
+}
+
+pub const COMMON: str = """
+layout(std140) uniform Frame {
+    mat4 uView;
+    mat4 uProj;
+    mat4 uViewProj;
+    mat4 uShadowVP;
+    vec4 uCamPos;
+    vec4 uSunDir;
+    vec4 uSunColor;
+    vec4 uSkyLow;
+    vec4 uSkyMid;
+    vec4 uSkyHigh;
+    vec4 uGroundColor;
+    vec4 uFogColor;
+    vec4 uFogParams;   // near, far, density, height falloff
+    vec4 uEnvParams;   // ambient, night, sea level, spare
+    mat4 uShadowFar;
+    vec4 uProbe;       // probe position, shadow normal offset in world units
+    vec4 uMisc;        // time, light count, probe ready, small device
+};
+layout(std140) uniform Lights { vec4 uLight[24]; };
+#define uTime uMisc.x
+const float PI = 3.14159265359;
+
+#ifdef FRAGMENT
+uniform highp sampler2DShadow uShadowMap;
+uniform highp sampler2DShadow uShadowFarMap;
+uniform highp sampler2DArray uMatA;
+uniform highp sampler2DArray uMatB;
+uniform samplerCube uProbeMap;
+
+struct Surf {
+    vec3 base;
+    vec3 N;
+    float rough;
+    float metal;
+    float ao;
+    float trans;
+    float coat;
+};
+
+vec3 toLinear(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+
+float ggx(float nh, float r) {
+    float a = r * r;
+    float a2 = a * a;
+    float d = nh * nh * (a2 - 1.0) + 1.0;
+    return a2 / max(PI * d * d, 1e-6);
+}
+float smithV(float nv, float nl, float r) {
+    float a = r * r;
+    float gv = nl * (nv * (1.0 - a) + a);
+    float gl = nv * (nl * (1.0 - a) + a);
+    return 0.5 / max(gv + gl, 1e-5);
+}
+vec3 schlick(float c, vec3 f0) { return f0 + (1.0 - f0) * pow(clamp(1.0 - c, 0.0, 1.0), 5.0); }
+
+vec3 skyColor(vec3 d) {
+    float h = clamp(d.y, -1.0, 1.0);
+    vec3 sky = mix(uSkyLow.rgb, uSkyMid.rgb, smoothstep(-0.02, 0.22, h));
+    sky = mix(sky, uSkyHigh.rgb, smoothstep(0.14, 0.8, h));
+    return h >= 0.0 ? sky : mix(uSkyLow.rgb * 0.8, uGroundColor.rgb, smoothstep(0.0, -0.18, h));
+}
+vec3 envSpec(vec3 d, float rough) {
+    if (uMisc.z > 0.5) return textureLod(uProbeMap, d, sqrt(rough) * 6.0).rgb;
+    vec3 c = skyColor(d);
+    c += uSunColor.rgb * pow(max(dot(d, uSunDir.xyz), 0.0), mix(200.0, 6.0, rough)) * mix(1.4, 0.06, rough);
+    return c;
+}
+vec3 envBrdf(vec3 f0, float rough, float nv) {
+    vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a004 + r.zw;
+    return f0 * ab.x + ab.y;
+}
+
+const vec2 DISK[12] = vec2[12](
+    vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696, 0.457), vec2(-0.203, 0.621),
+    vec2(0.962, -0.195), vec2(0.473, -0.480), vec2(0.519, 0.767), vec2(0.185, -0.893),
+    vec2(0.507, 0.064), vec2(0.896, 0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
+
+float pcf(highp sampler2DShadow map, vec3 p, float spread) {
+    vec2 px = spread / vec2(textureSize(map, 0));
+    float s = 0.0;
+    for (int i = 0; i < 12; i++) s += texture(map, vec3(p.xy + DISK[i] * px, p.z));
+    return s / 12.0;
+}
+float sunShadow(vec3 P, vec3 N) {
+    float slope = 1.0 - clamp(dot(N, uSunDir.xyz), 0.0, 1.0);
+    vec4 a = uShadowVP * vec4(P + N * uProbe.w * (0.5 + 1.3 * slope), 1.0);
+    vec3 p = a.xyz * 0.5 + 0.5;
+    vec2 e = abs(p.xy - 0.5) * 2.0;
+    float edge = max(e.x, e.y);
+    float near = 1.0;
+    if (edge < 1.0 && p.z < 1.0) near = pcf(uShadowMap, vec3(p.xy, p.z - uSunDir.w), 1.9);
+    if (edge < 0.86) return near;
+    vec4 b = uShadowFar * vec4(P + N * uProbe.w * 4.0, 1.0);
+    vec3 q = b.xyz * 0.5 + 0.5;
+    vec2 g = abs(q.xy - 0.5) * 2.0;
+    float far = max(g.x, g.y) < 1.0 && q.z < 1.0 ? pcf(uShadowFarMap, vec3(q.xy, q.z - uSunDir.w * 8.0), 1.7) : 1.0;
+    return mix(near, far, smoothstep(0.86, 1.0, edge));
+}
+
+vec3 shade(Surf s, vec3 P, vec3 V, float shadow) {
+    s.rough = clamp(s.rough, 0.045, 1.0);
+    float nv = max(dot(s.N, V), 0.001);
+    vec3 f0 = mix(vec3(0.04), s.base, s.metal);
+    vec3 diff = s.base * (1.0 - s.metal);
+    vec3 L = uSunDir.xyz;
+    vec3 H = normalize(V + L);
+    float nl = max(dot(s.N, L), 0.0);
+    float nh = max(dot(s.N, H), 0.0);
+    float hv = max(dot(H, V), 0.0);
+    vec3 F = schlick(hv, f0);
+    vec3 sun = uSunColor.rgb * uSunColor.a * shadow;
+    vec3 o = (diff * (1.0 - F) / PI + F * ggx(nh, s.rough) * smithV(nv, nl, s.rough)) * sun * nl;
+    if (s.trans > 0.0) {
+        float back = max(dot(-s.N, L), 0.0) * 0.55 + pow(max(dot(-V, L), 0.0), 5.0) * 0.6;
+        o += diff * vec3(1.15, 1.2, 0.55) * back * sun * s.trans / PI;
+    }
+    if (s.coat > 0.0) {
+        float fc = 0.04 + 0.96 * pow(1.0 - hv, 5.0);
+        o = o * (1.0 - fc * s.coat) + fc * ggx(nh, 0.07) * smithV(nv, nl, 0.07) * sun * nl * s.coat;
+    }
+    int n = int(uMisc.y);
+    for (int i = 0; i < 8; i++) {
+        if (i >= n) break;
+        vec4 lp = uLight[i * 3];
+        vec4 lc = uLight[i * 3 + 1];
+        vec4 ld = uLight[i * 3 + 2];
+        vec3 to = lp.xyz - P;
+        float dist = max(length(to), 0.05);
+        vec3 l = to / dist;
+        float pl = max(dot(s.N, l), 0.0);
+        if (pl <= 0.0) continue;
+        float w = clamp(1.0 - dist / max(ld.w, 1.0), 0.0, 1.0);
+        w = w * w / (1.0 + dist * dist * 0.04);
+        if (lp.w > 0.5) w *= smoothstep(0.80, 0.95, dot(-l, normalize(ld.xyz)));
+        vec3 h = normalize(V + l);
+        vec3 f = schlick(max(dot(h, V), 0.0), f0);
+        o += (diff * (1.0 - f) / PI + f * ggx(max(dot(s.N, h), 0.0), s.rough) * smithV(nv, pl, s.rough)) * lc.rgb * lc.a * w * pl;
+    }
+    vec3 R = reflect(-V, s.N);
+    float up = s.N.y * 0.5 + 0.5;
+    vec3 hemi = mix(uGroundColor.rgb, mix(uSkyLow.rgb, uSkyHigh.rgb, 0.5), up) * uEnvParams.x;
+    o += diff * hemi * s.ao;
+    float so = clamp(pow(nv + s.ao, 2.0 * s.rough) - 1.0 + s.ao, 0.0, 1.0);
+    so *= 1.0 - 0.75 * min(s.trans, 1.0); // leaves are too thin to mirror the sky
+    // The probe already holds the lit scene; only the stand-in sky needs scaling
+    float ek = uMisc.z > 0.5 ? 1.0 : uEnvParams.x;
+    o += envSpec(R, s.rough) * envBrdf(f0, s.rough, nv) * so * ek;
+    if (s.coat > 0.0) {
+        float fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+        o = o * (1.0 - fc * s.coat) + envSpec(R, 0.02) * fc * s.coat * ek;
+    }
+    return o;
+}
+
+vec3 haze(vec3 c, vec3 P) {
+    vec3 d = P - uCamPos.xyz;
+    float dist = length(d);
+    float t = clamp((dist - uFogParams.x) / max(uFogParams.y - uFogParams.x, 1.0), 0.0, 1.0);
+    float amt = (1.0 - exp(-t * t * 3.2)) * uFogParams.z * mix(0.55, 1.0, exp(-max(P.y - uEnvParams.z, 0.0) * uFogParams.w));
+    float toSun = pow(max(dot(d / max(dist, 0.001), uSunDir.xyz), 0.0), 8.0);
+    return mix(c, uFogColor.rgb + uSunColor.rgb * toSun * 0.22, clamp(amt, 0.0, 1.0));
+}
+
+mat3 frameOf(vec3 N, vec3 p, vec2 uv) {
+    vec3 dp1 = dFdx(p);
+    vec3 dp2 = dFdy(p);
+    vec2 d1 = dFdx(uv);
+    vec2 d2 = dFdy(uv);
+    vec3 a = cross(dp2, N);
+    vec3 b = cross(N, dp1);
+    vec3 T = a * d1.x + b * d2.x;
+    vec3 B = a * d1.y + b * d2.y;
+    float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-14));
+    return mat3(T * k, B * k, N);
+}
+#endif
+"""
+
+pub const PBR_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+layout(location=2) in vec2 aUv;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec4 aMat;
+layout(location=5) in vec4 iM0;
+layout(location=6) in vec4 iM1;
+layout(location=7) in vec4 iM2;
+layout(location=8) in vec4 iM3;
+layout(location=9) in vec4 iTint;
+layout(location=10) in vec4 iParams;
+//@common
+uniform vec2 uUvScale;
+uniform uint uFlags;
+out vec3 vPos;
+out vec3 vNormal;
+out vec2 vUv;
+out vec3 vRest;
+out vec3 vRestN;
+out vec4 vCol;
+out vec4 vMat;
+out vec4 vTint;
+out vec4 vParams;
+#ifdef SKINNED
+uniform highp sampler2D uBones;
+mat4 bone(float id) {
+    int x = int(id + 0.5) * 3;
+    int y = int(iM0.x + 0.5);
+    vec4 a = texelFetch(uBones, ivec2(x, y), 0);
+    vec4 b = texelFetch(uBones, ivec2(x + 1, y), 0);
+    vec4 c = texelFetch(uBones, ivec2(x + 2, y), 0);
+    return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
+}
+#endif
+void main() {
+    vRest = aPos;
+    vRestN = aNorm;
+#ifdef SKINNED
+    float ids = floor(aUv.x + 0.5);
+    float second = floor(ids / 64.0);
+    mat4 M = bone(ids - second * 64.0) * (1.0 - aUv.y) + bone(second) * aUv.y;
+    vec4 wp = M * vec4(aPos, 1.0);
+    vNormal = mat3(M) * aNorm;
+    vUv = vec2(0.0);
+#else
+    mat4 M = mat4(iM0, iM1, iM2, iM3);
+    vec4 wp = M * vec4(aPos, 1.0);
+    if ((uFlags & 2048u) != 0u) {
+        float w1 = sin(uTime * 1.3 + wp.x * 0.23 + wp.z * 0.19);
+        float w2 = cos(uTime * 1.9 + wp.z * 0.31 - wp.x * 0.17);
+        float fine = sin(uTime * 4.7 + aPos.x * 5.0 + aPos.y * 3.0 + wp.z);
+        wp.xz += vec2(w1 * 0.17 + fine * 0.03, w2 * 0.11 + fine * 0.02) * aMat.a;
+    }
+    mat3 R = mat3(M);
+    vec3 k = vec3(1.0 / max(dot(R[0], R[0]), 1e-9), 1.0 / max(dot(R[1], R[1]), 1e-9), 1.0 / max(dot(R[2], R[2]), 1e-9));
+    vNormal = R * (aNorm * k);
+    vRest *= vec3(length(R[0]), length(R[1]), length(R[2]));
+    vUv = aUv * uUvScale;
+#endif
+    vPos = wp.xyz;
+    vCol = aCol;
+    vMat = aMat;
+    vTint = iTint;
+    vParams = iParams;
+    gl_Position = uViewProj * wp;
+}
+"""
+
+pub const PBR_FS: str = """
+//@common
+in vec3 vPos;
+in vec3 vNormal;
+in vec2 vUv;
+in vec3 vRest;
+in vec3 vRestN;
+in vec4 vCol;
+in vec4 vMat;
+in vec4 vTint;
+in vec4 vParams;
+uniform sampler2D uAlbedo;
+uniform uint uFlags;
+uniform vec2 uExtra;
+uniform vec2 uUvScale;
+out vec4 fragColor;
+
+void main() {
+    vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing && (uFlags & 32u) != 0u) N = -N;
+    float alpha = vTint.a;
+#ifdef SKINNED
+    vec3 base = toLinear(vCol.rgb) * mix(vec3(1.0), vTint.rgb, vMat.a);
+#else
+    vec3 base = toLinear(vCol.rgb) * vTint.rgb;
+#endif
+    if ((uFlags & 1048576u) != 0u) {
+        vec4 t = texture(uAlbedo, vUv);
+        base *= t.rgb;
+        alpha *= t.a;
+    }
+    if (alpha < 0.02) discard;
+    if ((uFlags & 128u) != 0u) {
+        fragColor = vec4(base * (1.0 + vParams.z), alpha);
+        return;
+    }
+    float rough = vParams.x >= 0.0 ? vParams.x : vMat.r;
+    float metal = vParams.y >= 0.0 ? vParams.y : vMat.g;
+    float ao = 1.0;
+    float layer = floor((1.0 - vCol.a) * 255.0 + 0.5);
+    if (layer > 0.5) {
+        vec2 uv = vUv;
+#ifdef SKINNED
+        bool tri = true;
+#else
+        bool tri = (uFlags & 8192u) != 0u;
+#endif
+        if (tri) {
+            vec3 n = abs(vRestN);
+            uv = n.y > 0.62 && n.y > n.x ? vRest.xz : (n.x > n.z ? vRest.zy : vRest.xy);
+            uv *= uUvScale;
+        }
+        uv *= MAT_SCALE[int(layer)];
+        vec3 g = vRest;
+        vec2 gx = tri ? max(abs(dFdx(g.xy)), abs(dFdx(g.zz))) * uUvScale * MAT_SCALE[int(layer)] : dFdx(uv);
+        vec2 gy = tri ? max(abs(dFdy(g.xy)), abs(dFdy(g.zz))) * uUvScale * MAT_SCALE[int(layer)] : dFdy(uv);
+        vec4 a = textureGrad(uMatA, vec3(uv, layer), gx, gy);
+        vec4 b = textureGrad(uMatB, vec3(uv, layer), gx, gy);
+        if ((uFlags & 16384u) != 0u) {
+            float cut = (a.a - 0.42) / max(fwidth(a.a), 0.0001) + 0.5;
+            if (cut < 0.05) discard;
+            alpha = clamp(cut, 0.0, 1.0);
+        }
+        base *= a.rgb;
+        rough = clamp(rough * mix(0.55, 1.45, b.b), 0.04, 1.0);
+        ao = b.a;
+        vec2 nm = b.rg * 2.0 - 1.0;
+        vec3 px = dFdx(vPos);
+        vec3 py = dFdy(vPos);
+        if (tri) {
+            vec3 t0 = normalize(abs(N.y) > 0.9 ? cross(N, vec3(0.0, 0.0, 1.0)) : cross(vec3(0.0, 1.0, 0.0), N));
+            N = normalize(N + (t0 * nm.x + cross(N, t0) * nm.y) * 0.9);
+        } else {
+            mat3 T = frameOf(N, vPos, uv);
+            N = normalize(T * vec3(nm, sqrt(max(1.0 - dot(nm, nm), 0.05))));
+        }
+    }
+    vec3 V = normalize(uCamPos.xyz - vPos);
+    Surf s;
+    s.base = base;
+    s.N = N;
+    s.rough = rough;
+    s.metal = metal;
+    s.ao = ao;
+    s.trans = (uFlags & 16384u) != 0u ? 1.0 : 0.0;
+    s.coat = (uFlags & 1024u) != 0u ? 1.0 : 0.0;
+    float sh = (uFlags & 2u) != 0u ? sunShadow(vPos, normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0)) : 1.0;
+    vec3 c = shade(s, vPos, V, sh) + base * (vMat.b * 3.0 + max(vParams.z, 0.0));
+#ifdef GLASS
+    float fr = 0.05 + 0.95 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    c = c * alpha + envSpec(reflect(-V, N), 0.02) * fr;
+    alpha = clamp(alpha + fr, 0.0, 1.0);
+    fragColor = vec4((uFlags & 256u) == 0u ? haze(c / max(alpha, 0.05), vPos) : c / max(alpha, 0.05), alpha);
+#else
+    if ((uFlags & 256u) == 0u) c = haze(c, vPos);
+    fragColor = vec4(max(c, vec3(0.0)), alpha);
+#endif
+}
+"""
+
+pub const TERRAIN_FS: str = """
+//@common
+in vec3 vPos;
+in vec3 vNormal;
+in vec2 vUv;
+uniform sampler2D uAlbedo;  // splat map: r = worn path, g = grass, b = dryness
+uniform vec2 uExtra;
+out vec4 fragColor;
+
+struct Lay { vec3 c; vec4 b; };
+Lay lay(float id, vec2 uv, float far) {
+    vec3 a1 = texture(uMatA, vec3(uv, id)).rgb;
+    vec4 b1 = texture(uMatB, vec3(uv, id));
+    vec3 a2 = texture(uMatA, vec3(uv.yx * 0.173 + 0.37, id)).rgb;
+    Lay l;
+    l.c = mix(a1, a2, 0.3 + 0.45 * far);
+    l.b = b1;
+    return l;
+}
+void main() {
+    vec3 G = normalize(vNormal);
+    vec3 V = uCamPos.xyz - vPos;
+    float dist = length(V);
+    V /= dist;
+    float far = smoothstep(12.0, 90.0, dist);
+    vec2 w = vPos.xz;
+    float macro = texture(uMatB, vec3(w * 0.011, 1.0)).a * 0.6 + texture(uMatB, vec3(w.yx * 0.031 + 0.2, 1.0)).a * 0.4;
+    Lay grass = lay(1.0, w * 0.42, far);
+    Lay dirt = lay(2.0, w * 0.30, far);
+    Lay sand = lay(4.0, w * 0.26, far);
+    vec2 side = abs(G.x) > abs(G.z) ? vPos.zy : vPos.xy;
+    Lay rock = lay(3.0, side * 0.16, far);
+    vec4 sp = texture(uAlbedo, w / uExtra.x + 0.5);
+    float slope = 1.0 - G.y;
+    float wr = smoothstep(0.20, 0.36, slope + (rock.b.a - 0.5) * 0.12) * smoothstep(1.4, 3.6, vPos.y);
+    float ws = 1.0 - smoothstep(1.25, 2.6, vPos.y + (sand.b.a - 0.5) * 1.1 + (macro - 0.5) * 1.6);
+    float wd = smoothstep(0.30, 0.62, sp.r + (dirt.b.a - 0.5) * 0.45 + (macro - 0.5) * 0.3);
+    vec3 lush = grass.c * mix(vec3(0.82, 1.06, 0.62), vec3(1.34, 1.18, 0.74), smoothstep(0.30, 0.74, macro + sp.b * 0.35 - 0.1));
+    vec3 c = lush;
+    vec4 b = grass.b;
+    c = mix(c, dirt.c, wd);
+    b = mix(b, dirt.b, wd);
+    c = mix(c, sand.c, ws);
+    b = mix(b, sand.b, ws);
+    c = mix(c, rock.c, wr);
+    b = mix(b, rock.b, wr);
+    float wet = 1.0 - smoothstep(0.35, 0.95, vPos.y);
+    c *= mix(1.0, 0.45, wet);
+    vec2 nm = (b.rg * 2.0 - 1.0) * mix(1.0, 0.35, far);
+    Surf s;
+    s.base = c * mix(0.86, 1.12, macro);
+    s.N = normalize(G + vec3(nm.x, 0.0, nm.y) * 0.85);
+    s.rough = mix(clamp(0.72 + (b.b - 0.5) * 0.4, 0.4, 1.0), 0.22, wet);
+    s.metal = 0.0;
+    s.ao = mix(b.a * 0.55 + 0.45, 1.0, far * 0.6);
+    s.trans = 0.0;
+    s.coat = 0.0;
+    vec3 o = shade(s, vPos, V, sunShadow(vPos, G));
+    fragColor = vec4(haze(o, vPos), 1.0);
+}
+"""
+
+pub const GRASS_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+layout(location=2) in vec2 aUv;
+//@common
+uniform highp sampler2D uTerrainDepth;
+uniform sampler2D uAlbedo;
+uniform vec2 uExtra;   // terrain span, cell size
+uniform vec2 uUvScale; // cells per side, blade height
+out vec3 vPos;
+out vec3 vNormal;
+out vec4 vGrass;
+float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + 1.0), f.x), f.y);
+}
+float ground(vec2 xz) {
+    vec2 g = (xz / uExtra.x + 0.5) * (vec2(textureSize(uTerrainDepth, 0)) - 1.0);
+    ivec2 i = ivec2(floor(g));
+    vec2 f = g - floor(g);
+    float a = texelFetch(uTerrainDepth, i, 0).r, b = texelFetch(uTerrainDepth, i + ivec2(1, 0), 0).r;
+    float c = texelFetch(uTerrainDepth, i + ivec2(0, 1), 0).r, d = texelFetch(uTerrainDepth, i + ivec2(1, 1), 0).r;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+void main() {
+    float n = uUvScale.x;
+    float cs = uExtra.y;
+    float id = float(gl_InstanceID);
+    vec2 at = vec2(mod(id, n), floor(id / n)) - n * 0.5;
+    vec2 cell = floor(uCamPos.xz / cs) + at;
+    vec2 seed = mod(cell, 4096.0);
+    float r1 = h1(seed), r2 = h1(seed + 17.3), r3 = h1(seed + 41.9), r4 = h1(seed + 77.1);
+    vec2 xz = (cell + vec2(r1, r2)) * cs;
+    float half_span = uExtra.x * 0.5 - 3.0;
+    float away = length(xz - uCamPos.xz) / (n * cs * 0.5);
+    vec4 splat = texture(uAlbedo, xz / uExtra.x + 0.5);
+    float keep = step(abs(xz.x), half_span) * step(abs(xz.y), half_span);
+    float dens = splat.g * keep;
+    float patchy = vn(xz * 0.16);
+    float tall = (0.45 + 0.75 * patchy + 0.4 * r3) * smoothstep(0.12, 0.6, dens - r4 * 0.35);
+    tall *= 1.0 - smoothstep(0.62, 0.98, away);
+    float y = ground(xz);
+    float ang = r3 * 6.2831;
+    vec2 cs2 = vec2(cos(ang), sin(ang));
+    vec3 p = aPos * vec3(1.0, uUvScale.y * max(tall, 0.0), 1.0) * step(0.03, tall);
+    p.xz = vec2(p.x * cs2.x - p.z * cs2.y, p.x * cs2.y + p.z * cs2.x);
+    float t = aUv.y;
+    vec2 wind = vec2(sin(uTime * 1.5 + xz.x * 0.35 + xz.y * 0.22), cos(uTime * 1.2 + xz.y * 0.31)) * 0.10
+              + vec2(sin(uTime * 4.1 + r1 * 40.0), cos(uTime * 3.7 + r2 * 40.0)) * 0.025;
+    p.xz += wind * t * t * uUvScale.y * 2.2 * tall;
+    vec3 world = vec3(xz.x, y - 0.02, xz.y) + p;
+    vPos = tall < 0.03 ? vec3(0.0, -500.0, 0.0) : world;
+    vec3 bn = vec3(aNorm.x * cs2.x - aNorm.z * cs2.y, aNorm.y, aNorm.x * cs2.y + aNorm.z * cs2.x);
+    float e = 1.1;
+    vec3 gn = normalize(vec3(ground(xz - vec2(e, 0.0)) - ground(xz + vec2(e, 0.0)), 2.0 * e, ground(xz - vec2(0.0, e)) - ground(xz + vec2(0.0, e))));
+    vNormal = normalize(gn * 1.5 + bn * 0.55);
+    vGrass = vec4(t, patchy, r4, splat.b);
+    gl_Position = uViewProj * vec4(vPos, 1.0);
+}
+"""
+
+pub const GRASS_FS: str = """
+//@common
+in vec3 vPos;
+in vec3 vNormal;
+in vec4 vGrass;
+out vec4 fragColor;
+void main() {
+    vec3 V = normalize(uCamPos.xyz - vPos);
+    vec3 root = vec3(0.028, 0.040, 0.012);
+    vec3 tip = mix(vec3(0.098, 0.168, 0.034), vec3(0.225, 0.220, 0.075), smoothstep(0.35, 0.85, vGrass.y * 0.75 + vGrass.z * 0.35));
+    Surf s;
+    s.base = mix(root, tip, smoothstep(0.0, 0.85, vGrass.x)) * (0.82 + vGrass.z * 0.36);
+    s.N = normalize(vNormal);
+    s.rough = 0.62;
+    s.metal = 0.0;
+    s.ao = mix(0.35, 1.0, vGrass.x);
+    s.trans = 0.75 * vGrass.x;
+    s.coat = 0.0;
+    fragColor = vec4(haze(shade(s, vPos, V, sunShadow(vPos, vec3(0.0, 1.0, 0.0))), vPos), 1.0);
+}
+"""
+
+pub const SHADOW_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=2) in vec2 aUv;
+layout(location=3) in vec4 aCol;
+layout(location=4) in vec4 aMat;
+layout(location=5) in vec4 iM0;
+layout(location=6) in vec4 iM1;
+layout(location=7) in vec4 iM2;
+layout(location=8) in vec4 iM3;
+uniform mat4 uLightVP;
+uniform float uClock;
+uniform uint uFlags;
+uniform vec2 uUvScale;
+out vec2 vUv;
+flat out float vLayer;
+#ifdef SKINNED
+uniform highp sampler2D uBones;
+mat4 bone(float id) {
+    int x = int(id + 0.5) * 3;
+    int y = int(iM0.x + 0.5);
+    vec4 a = texelFetch(uBones, ivec2(x, y), 0);
+    vec4 b = texelFetch(uBones, ivec2(x + 1, y), 0);
+    vec4 c = texelFetch(uBones, ivec2(x + 2, y), 0);
+    return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
+}
+#endif
+void main() {
+#ifdef SKINNED
+    float ids = floor(aUv.x + 0.5);
+    float second = floor(ids / 64.0);
+    vec4 wp = (bone(ids - second * 64.0) * (1.0 - aUv.y) + bone(second) * aUv.y) * vec4(aPos, 1.0);
+#else
+    vec4 wp = mat4(iM0, iM1, iM2, iM3) * vec4(aPos, 1.0);
+    if ((uFlags & 2048u) != 0u) {
+        wp.xz += vec2(sin(uClock * 1.3 + wp.x * 0.23 + wp.z * 0.19) * 0.17, cos(uClock * 1.9 + wp.z * 0.31 - wp.x * 0.17) * 0.11) * aMat.a;
+    }
+#endif
+    vUv = aUv * uUvScale;
+    vLayer = floor((1.0 - aCol.a) * 255.0 + 0.5);
+    gl_Position = uLightVP * wp;
+}
+"""
+
+pub const SHADOW_FS: str = """
+in vec2 vUv;
+flat in float vLayer;
+uniform uint uFlags;
+uniform highp sampler2DArray uMatA;
+void main() {
+    if ((uFlags & 16384u) != 0u && vLayer > 0.5) {
+        if (texture(uMatA, vec3(vUv * MAT_SCALE[int(vLayer)], vLayer)).a < 0.42) discard;
+    }
+}
+"""
+
+pub const SKY_VS: str = """
+layout(location=0) in vec3 aPos;
+//@common
+out vec3 vDir;
+void main() {
+    vDir = aPos;
+    gl_Position = (uViewProj * vec4(aPos * 620.0 + uCamPos.xyz, 1.0)).xyww;
+}
+"""
+
+pub const SKY_FS: str = """
+//@common
+in vec3 vDir;
+out vec4 fragColor;
+float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + 1.0), f.x), f.y);
+}
+float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { v += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; }
+    return v;
+}
+void main() {
+    vec3 d = normalize(vDir);
+    vec3 c = skyColor(vec3(d.x, max(d.y, 0.0), d.z));
+    float mu = max(dot(d, uSunDir.xyz), 0.0);
+    float day = 1.0 - uEnvParams.y;
+    c += uSunColor.rgb * (pow(mu, 6.0) * 0.10 + pow(mu, 64.0) * 0.35 + pow(mu, 900.0) * 1.5) * (0.35 + 0.65 * day);
+    c += uSunColor.rgb * smoothstep(0.99955, 0.99985, mu) * 40.0 * day;
+    if (d.y > 0.015) {
+        vec2 q = d.xz / (d.y + 0.12) * 0.95 + vec2(uTime * 0.0045, uTime * 0.002);
+        float n = fbm(q + fbm(q * 0.6) * 0.55);
+        float cover = smoothstep(0.50, 0.70, n);
+        vec2 toSun = normalize(uSunDir.xz + 1e-4) * 0.11;
+        float lit = clamp(0.62 + (n - fbm(q + toSun + fbm(q * 0.6) * 0.55)) * 3.4, 0.0, 1.0);
+        vec3 shadeCol = mix(uSkyMid.rgb, uSkyLow.rgb, 0.6) * mix(0.55, 0.78, day);
+        vec3 lightCol = mix(uSkyLow.rgb, uSunColor.rgb * 1.25, 0.65) * mix(0.35, 1.0, day);
+        vec3 cc = mix(shadeCol, lightCol, lit) + uSunColor.rgb * pow(mu, 10.0) * 0.35 * day;
+        c = mix(c, cc, cover * smoothstep(0.015, 0.20, d.y) * 0.9);
+        float cirrus = smoothstep(0.52, 0.95, fbm(q * vec2(0.55, 2.3) + 31.0)) * smoothstep(0.1, 0.4, d.y);
+        c = mix(c, lightCol, cirrus * 0.22 * (1.0 - cover));
+    }
+    if (uEnvParams.y > 0.4 && d.y > 0.03) {
+        vec2 g = d.xz / max(d.y, 0.12) * 90.0;
+        float st = h1(floor(g));
+        c += vec3(0.8, 0.9, 1.0) * smoothstep(0.994, 1.0, st) * smoothstep(0.35, 0.05, length(fract(g) - 0.5)) * uEnvParams.y * 2.2;
+    }
+    float low = smoothstep(0.09, -0.01, d.y);
+    c = mix(c, uFogColor.rgb, low * clamp(uFogParams.z, 0.0, 1.0));
+    fragColor = vec4(max(c, vec3(0.0)), 1.0);
+}
+"""
+
+pub const OCEAN_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=5) in vec4 iM0;
+layout(location=6) in vec4 iM1;
+layout(location=7) in vec4 iM2;
+layout(location=8) in vec4 iM3;
+//@common
+out vec3 vPos;
+void main() {
+    vec3 p = (mat4(iM0, iM1, iM2, iM3) * vec4(aPos, 1.0)).xyz;
+    p.y += sin(p.x * 0.13 + p.z * 0.07 - uTime * 1.1) * 0.13 + sin(p.x * -0.09 + p.z * 0.19 - uTime * 1.45) * 0.09 + sin(p.x * 0.27 - p.z * 0.23 - uTime * 2.0) * 0.04;
+    vPos = p;
+    gl_Position = uViewProj * vec4(p, 1.0);
+}
+"""
+
+pub const OCEAN_FS: str = """
+//@common
+in vec3 vPos;
+uniform highp sampler2D uTerrainDepth;
+uniform vec2 uExtra;
+out vec4 fragColor;
+float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + 1.0), f.x), f.y);
+}
+float ridged(vec2 p) { float n = 1.0 - abs(vn(p) * 2.0 - 1.0); return n * n; }
+void main() {
+    vec2 tUv = vPos.xz / uExtra.x + 0.5;
+    float ground = -5.0;
+    if (tUv.x > 0.0 && tUv.x < 1.0 && tUv.y > 0.0 && tUv.y < 1.0) ground = texture(uTerrainDepth, tUv).r;
+    float depth = max(uEnvParams.z - ground, 0.0);
+    float foot = 2.0 * (fwidth(vPos.x) + fwidth(vPos.z));
+    vec2 dH = vec2(0.0);
+    float crest = 0.0;
+    float dirA = 0.52, k = 0.14, amp = 0.20, sp = 1.05;
+    for (int i = 0; i < 9; i++) {
+        vec2 dir = vec2(cos(dirA), sin(dirA));
+        float L = 6.28318 / k;
+        float fade = 1.0 - smoothstep(0.18 * L, 0.52 * L, foot);
+        float ph = dot(dir, vPos.xz) * k - uTime * sp + float(i) * 1.7;
+        dH += dir * cos(ph) * amp * k * fade;
+        crest += sin(ph) * amp * fade;
+        dirA += 2.39996;
+        k *= 1.52;
+        amp *= 0.66;
+        sp *= 1.23;
+    }
+    vec3 N = normalize(vec3(-dH.x * 1.5, 1.0, -dH.y * 1.5));
+    vec3 V = normalize(uCamPos.xyz - vPos);
+    vec3 R = reflect(-V, N);
+    R.y = abs(R.y) + 0.002;
+    R = normalize(R);
+    float fr = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    vec3 sky = skyColor(R);
+    float sh = sunShadow(vPos, vec3(0.0, 1.0, 0.0));
+    vec3 body = mix(vec3(0.060, 0.260, 0.255), vec3(0.008, 0.052, 0.098), 1.0 - exp(-depth * 0.55));
+    body += vec3(0.02, 0.16, 0.14) * pow(max(dot(V, -uSunDir.xyz), 0.0), 2.0) * max(crest + 0.1, 0.0) * 2.0;
+    float cp = ridged(vPos.xz * 0.62 + vec2(uTime * 0.28, -uTime * 0.21)) * ridged(vPos.xz * 1.1 - vec2(uTime * 0.22, uTime * 0.29));
+    body += vec3(0.09, 0.22, 0.20) * cp * (1.0 - smoothstep(0.0, 2.6, depth));
+    body *= 0.35 + 0.65 * sh;
+    float rl = max(dot(R, uSunDir.xyz), 0.0);
+    vec3 glint = uSunColor.rgb * (pow(rl, 60.0) * 0.10 + pow(rl, 520.0) * 3.2) * sh;
+    float lace = vn(vPos.xz * 2.4 + uTime * 0.2) * vn(vPos.xz * 5.1 - uTime * 0.3);
+    float edge = (1.0 - smoothstep(0.02, 0.55, depth)) + smoothstep(0.80, 0.98, sin(depth * 5.2 - uTime * 1.5 + cp * 2.0)) * (1.0 - smoothstep(0.3, 1.7, depth));
+    float foam = clamp(edge * smoothstep(0.10, 0.34, lace + 0.08), 0.0, 1.0);
+    vec3 c = mix(body, sky, fr) + glint;
+    c = mix(c, vec3(0.82, 0.86, 0.88) * (0.5 + 0.5 * sh), foam * 0.85);
+    float clear = smoothstep(0.0, 0.30, depth);
+    fragColor = vec4(haze(c, vPos), max(clear, foam));
+}
+"""
+
+pub const FOG_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=5) in vec4 iM0;
+layout(location=6) in vec4 iM1;
+layout(location=7) in vec4 iM2;
+layout(location=8) in vec4 iM3;
+//@common
+out vec3 vLocal;
+out vec3 vPos;
+void main() {
+    vLocal = aPos;
+    vec4 wp = mat4(iM0, iM1, iM2, iM3) * vec4(aPos, 1.0);
+    vPos = wp.xyz;
+    gl_Position = uViewProj * wp;
+}
+"""
+
+pub const FOG_FS: str = """
+//@common
+in vec3 vLocal;
+in vec3 vPos;
+out vec4 fragColor;
+float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + 1.0), f.x), f.y);
+}
+float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.1 + 3.1) * 0.27 + vn(p * 4.3 + 9.2) * 0.15 + vn(p * 8.9 + 1.7) * 0.08; }
+void main() {
+    // Slanted through the wall in world space, so the ring has no seam
+    vec2 q = vPos.xz * 0.045 + vPos.y * vec2(0.034, 0.029) + vec2(uTime * 0.05, -uTime * 0.02);
+    float n = fbm(q + fbm(q * 1.7 + 4.0) * 1.1);
+    float top = 1.0 - smoothstep(0.10, 0.85, vLocal.y + (n - 0.5) * 0.75);
+    float near = smoothstep(2.0, 14.0, length(vPos - uCamPos.xyz));
+    float a = clamp(top * (0.50 + n * 0.62), 0.0, 0.93) * mix(0.35, 1.0, near);
+    vec3 lit = mix(uFogColor.rgb * vec3(0.72, 0.74, 0.86), uFogColor.rgb * 1.12 + 0.05, n);
+    fragColor = vec4(lit, a);
+}
+"""
+
+pub const PARTICLE_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=5) in vec4 iM0;
+layout(location=6) in vec4 iM1;
+layout(location=7) in vec4 iM2;
+layout(location=8) in vec4 iM3;
+layout(location=9) in vec4 iTint;
+layout(location=10) in vec4 iParams;
+//@common
+out vec4 vTint;
+out vec2 vAt;
+out vec4 vKind;
+out float vRise;
+void main() {
+    vRise = 1.0;
+    vTint = iTint;
+    vTint.rgb *= 1.0 + max(iParams.z, 0.0);
+    vAt = aPos.xy;
+    vKind = iParams;
+    if (iParams.x > 0.5) {
+        // Camera-facing sprite: iM3 = centre, iM0 = (size, spin, stretch, _), iM1.xyz = stretch direction
+        vec3 right = vec3(uView[0][0], uView[1][0], uView[2][0]);
+        vec3 up = vec3(uView[0][1], uView[1][1], uView[2][1]);
+        vec3 c = iM3.xyz;
+        vec2 p = aPos.xy;
+        vec3 w;
+        if (iM0.z > 0.0) {
+            vec3 ax = normalize(iM1.xyz);
+            vec3 sd = normalize(cross(ax, uCamPos.xyz - c));
+            w = c + ax * p.y * iM0.z + sd * p.x * iM0.x;
+        } else {
+            float s = sin(iM0.y), k = cos(iM0.y);
+            p = vec2(p.x * k - p.y * s, p.x * s + p.y * k);
+            w = c + (right * p.x + up * p.y) * iM0.x;
+            vRise = (w.y - iM2.x) / max(iM0.x * 0.55, 0.01);
+        }
+        gl_Position = uViewProj * vec4(w, 1.0);
+    } else {
+        gl_Position = uViewProj * mat4(iM0, iM1, iM2, iM3) * vec4(aPos, 1.0);
+    }
+}
+"""
+
+pub const PARTICLE_FS: str = """
+in vec4 vTint;
+in vec2 vAt;
+in vec4 vKind;
+in float vRise;
+out vec4 fragColor;
+float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h1(i), h1(i + vec2(1.0, 0.0)), f.x), mix(h1(i + vec2(0.0, 1.0)), h1(i + 1.0), f.x), f.y);
+}
+void main() {
+    vec4 c = vTint;
+    float r = length(vAt);
+    if (vKind.x > 3.5) {          // tracer streak
+        c.a *= smoothstep(1.0, 0.0, abs(vAt.x)) * smoothstep(-1.0, 0.9, vAt.y);
+    } else if (vKind.x > 2.5) {   // soft glow
+        c.a *= pow(max(1.0 - r, 0.0), 2.0) * smoothstep(0.0, 1.0, vRise);
+    } else if (vKind.x > 1.5) {   // muzzle flash
+        float a = atan(vAt.y, vAt.x);
+        float star = 0.34 + 0.40 * pow(abs(cos(a * 2.5 + vKind.w)), 5.0) + 0.16 * vn(vec2(a * 3.0, vKind.w));
+        float m = smoothstep(star, star * 0.15, r);
+        c.rgb = mix(c.rgb, vec3(3.2, 2.9, 2.2), smoothstep(0.35, 0.0, r));
+        c.a *= m;
+    } else if (vKind.x > 0.5) {   // smoke or dust puff
+        float n = vn(vAt * 2.3 + vKind.w) * 0.6 + vn(vAt * 5.1 - vKind.w) * 0.4;
+        c.a *= smoothstep(1.0, 0.15, r + (n - 0.5) * 0.7);
+        c.a *= smoothstep(0.0, 1.0, vRise);   // thins out before it cuts into the ground
+        c.rgb *= 0.78 + 0.32 * vAt.y + (n - 0.5) * 0.3;
+    }
+    if (c.a < 0.004) discard;
+    fragColor = c;
+}
+"""
+
+pub const HOLO_VS: str = """
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+layout(location=5) in vec4 iM0;
+layout(location=6) in vec4 iM1;
+layout(location=7) in vec4 iM2;
+layout(location=8) in vec4 iM3;
+//@common
+out vec3 vPos;
+out vec3 vNormal;
+void main() {
+    mat4 M = mat4(iM0, iM1, iM2, iM3);
+    vec4 wp = M * vec4(aPos, 1.0);
+    vPos = wp.xyz;
+    vNormal = mat3(M) * aNorm;
+    gl_Position = uViewProj * wp;
+}
+"""
+
+pub const HOLO_FS: str = """
+//@common
+in vec3 vPos;
+in vec3 vNormal;
+out vec4 fragColor;
+void main() {
+    float rim = pow(1.0 - max(dot(normalize(vNormal), normalize(uCamPos.xyz - vPos)), 0.0), 2.2);
+    fragColor = vec4(mix(vec3(0.42, 0.62, 0.82), vec3(0.95, 1.0, 1.15), rim), clamp(0.10 + rim * 0.5, 0.0, 0.62));
+}
+"""
+
+pub const QUAD_VS: str = """
+out vec2 vUv;
+void main() {
+    vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);
+    vUv = p * 0.5 + 0.5;
+    gl_Position = vec4(p, 0.0, 1.0);
+}
+"""
+
+pub const AO_FS: str = """
+uniform highp sampler2D uDepth;
+uniform vec4 uLens;   // 1/proj00, 1/proj11, near, far
+uniform vec2 uReach;  // world radius, fade distance
+out vec4 fragColor;
+float lin(float d) { return uLens.z * uLens.w / (uLens.w - d * (uLens.w - uLens.z)); }
+vec3 at(vec2 uv0) { vec2 sz = vec2(textureSize(uDepth, 0)); vec2 uv = (floor(uv0 * sz) + 0.5) / sz; float z = lin(textureLod(uDepth, uv, 0.0).r); return vec3((uv * 2.0 - 1.0) * uLens.xy * z, -z); }
+void main() {
+    vec2 px = 1.0 / vec2(textureSize(uDepth, 0));
+    // Half-size pixels fall between depth texels, so settle on one of the four
+    vec2 vUv = (floor(gl_FragCoord.xy) * 2.0 + 0.5) * px;
+    float raw = textureLod(uDepth, vUv, 0.0).r;
+    vec3 p = at(vUv);
+    if (raw > 0.99999 || -p.z > uReach.y) { fragColor = vec4(1.0, 1.0, 0.0, 1.0); return; }
+    vec3 r = at(vUv + vec2(px.x, 0.0)) - p, l = p - at(vUv - vec2(px.x, 0.0));
+    vec3 u = at(vUv + vec2(0.0, px.y)) - p, d = p - at(vUv - vec2(0.0, px.y));
+    vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+    float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831;
+    float size = clamp(uReach.x / (-p.z * uLens.y), 0.004, 0.22);
+    float sum = 0.0;
+    for (int i = 0; i < 14; i++) {
+        float t = (float(i) + 0.5) / 14.0;
+        float a = spin + float(i) * 2.39996;
+        vec2 o = vec2(cos(a) * uLens.y / uLens.x, sin(a)) * t * size;
+        vec3 v = at(vUv + o) - p;
+        float dd = dot(v, v);
+        sum += max(dot(v, n) - 0.012 * -p.z * 0.12 - 0.01 * uReach.x, 0.0) / (dd + 0.06 * uReach.x * uReach.x) * step(dd, uReach.x * uReach.x * 2.2) * uReach.x;
+    }
+    float ao = clamp(1.0 - sum * 0.155, 0.0, 1.0);
+    ao = mix(ao, 1.0, smoothstep(uReach.y * 0.6, uReach.y, -p.z));
+    fragColor = vec4(ao, ao, clamp(-p.z / uReach.y, 0.0, 1.0), 1.0);
+}
+"""
+
+pub const BRIGHT_FS: str = """
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform float uThreshold;
+out vec4 fragColor;
+void main() {
+    vec2 px = 0.5 / vec2(textureSize(uSrc, 0));
+    vec3 c = (texture(uSrc, vUv + px).rgb + texture(uSrc, vUv - px).rgb + texture(uSrc, vUv + vec2(px.x, -px.y)).rgb + texture(uSrc, vUv + vec2(-px.x, px.y)).rgb) * 0.25;
+    if (uThreshold > 0.0) {
+        c = min(c, vec3(14.0));
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c *= smoothstep(uThreshold * 0.8, uThreshold * 1.9, l);
+    }
+    fragColor = vec4(c, 1.0);
+}
+"""
+
+pub const BLUR_FS: str = """
+in vec2 vUv;
+uniform sampler2D uSrc;
+uniform vec2 uStep;
+uniform float uGuide;
+out vec4 fragColor;
+void main() {
+    if (uGuide > 0.5) {
+        vec4 c = texture(uSrc, vUv);
+        float sum = c.r * 2.0, w = 2.0;
+        for (int i = -4; i <= 4; i++) {
+            if (i == 0) continue;
+            vec4 t = texture(uSrc, vUv + uStep * float(i));
+            float k = exp(-abs(t.b - c.b) * 420.0);
+            sum += t.r * k;
+            w += k;
+        }
+        fragColor = vec4(sum / w, 0.0, c.b, 1.0);
+        return;
+    }
+    vec3 s = texture(uSrc, vUv).rgb * 0.227027;
+    s += (texture(uSrc, vUv + uStep * 1.384615).rgb + texture(uSrc, vUv - uStep * 1.384615).rgb) * 0.316216;
+    s += (texture(uSrc, vUv + uStep * 3.230769).rgb + texture(uSrc, vUv - uStep * 3.230769).rgb) * 0.070270;
+    fragColor = vec4(s, 1.0);
+}
+"""
+
+pub const COMPOSITE_FS: str = """
+in vec2 vUv;
+uniform sampler2D uScene;
+uniform sampler2D uBloom0;
+uniform sampler2D uBloom1;
+uniform sampler2D uBloom2;
+uniform sampler2D uAo;
+uniform float uExposure;
+uniform float uBloomIntensity;
+uniform float uRadialBlur;
+uniform float uAoAmount;
+uniform vec4 uVignette;
+out vec4 fragColor;
+vec3 aces(vec3 v) {
+    v = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777) * v;
+    vec3 a = v * (v + 0.0245786) - 0.000090537;
+    vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+    v = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602) * (a / b);
+    return clamp(v, 0.0, 1.0);
+}
+vec3 pick(vec2 uv) {
+    vec3 c = texture(uScene, uv).rgb;
+    float ao = mix(1.0, texture(uAo, uv).r, uAoAmount);
+    float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return c * mix(ao, 1.0, smoothstep(1.2, 4.0, l));
+}
+void main() {
+    vec3 c;
+    if (uRadialBlur > 0.002) {
+        vec2 d = vUv - 0.5;
+        c = vec3(0.0);
+        for (int i = 0; i < 7; i++) c += pick(vUv - d * dot(d, d) * uRadialBlur * 0.16 * float(i) / 6.0);
+        c /= 7.0;
+    } else {
+        c = pick(vUv);
+    }
+    c += (texture(uBloom0, vUv).rgb * 0.5 + texture(uBloom1, vUv).rgb * 0.32 + texture(uBloom2, vUv).rgb * 0.24) * uBloomIntensity;
+    float r = length((vUv - 0.5) * vec2(1.05, 0.9));
+    c *= 1.0 - smoothstep(0.35, 0.95, r) * 0.28;
+    c = aces(c * uExposure);
+    c = mix(c, uVignette.rgb, clamp(smoothstep(0.36, 0.82, r) * uVignette.a, 0.0, 0.8));
+    c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+    float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+    fragColor = vec4(c + g / 255.0, 1.0);
+}
+"""

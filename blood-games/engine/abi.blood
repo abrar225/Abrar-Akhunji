@@ -1,0 +1,166 @@
+namespace engine.abi
+
+// Binary frame ABI shared verbatim with src/games/blood-runtime/abi.js.
+
+pub const FRAME_MAGIC: u32 = 0x424C_4447
+pub const ABI_VERSION: u32 = 2
+
+pub const VERTEX_STRIDE: u32 = 40
+pub const INSTANCE_STRIDE: u32 = 96
+pub const DRAW_CMD_STRIDE: u32 = 48
+pub const MESH_UPLOAD_STRIDE: u32 = 28
+pub const TEX_UPLOAD_STRIDE: u32 = 28
+pub const LIGHT_STRIDE: u32 = 48
+pub const FRAME_HEADER_BYTES: u32 = 128
+pub const CAMERA_GLOBALS_FLOATS: u32 = 128
+pub const EVENT_STRIDE: u32 = 16
+pub const MAX_LIGHTS: u32 = 8
+pub const NO_TEX: u32 = 0xFFFF_FFFF
+
+pub const SHADER_PBR: u32 = 0
+pub const SHADER_SKY: u32 = 1
+pub const SHADER_OCEAN: u32 = 2
+pub const SHADER_FOG_WALL: u32 = 3
+pub const SHADER_PARTICLE: u32 = 4
+pub const SHADER_DECAL: u32 = 5
+pub const SHADER_HOLO: u32 = 6
+pub const SHADER_GLASS: u32 = 7
+pub const SHADER_SHADOW_ONLY: u32 = 8
+pub const SHADER_TERRAIN: u32 = 9
+pub const SHADER_GRASS: u32 = 10
+pub const SHADER_SKIN: u32 = 11
+
+pub const TEX_RGBA8_SRGB: u32 = 0
+pub const TEX_RGBA8_LINEAR: u32 = 1
+pub const TEX_R32F_LINEAR: u32 = 2
+
+pub const TEX_REPEAT: u32 = 1
+pub const TEX_MIPMAP: u32 = 2
+pub const TEX_NEAREST: u32 = 4
+
+pub const DF_CAST_SHADOW: u32 = 1
+pub const DF_RECEIVE_SHADOW: u32 = 2
+pub const DF_ALPHA_BLEND: u32 = 4
+pub const DF_ADDITIVE: u32 = 8
+pub const DF_DEPTH_WRITE_OFF: u32 = 16
+pub const DF_DOUBLE_SIDED: u32 = 32
+pub const DF_USE_VERTEX_COLOR: u32 = 64
+pub const DF_TONE_UNMAPPED: u32 = 128
+pub const DF_FOG_OFF: u32 = 256
+pub const DF_USE_TERRAIN_DEPTH: u32 = 512
+pub const DF_CLEARCOAT: u32 = 1024
+pub const DF_WIND_SWAY: u32 = 2048
+pub const DF_DYNAMIC: u32 = 4096       // moves: left out of the baked far shadow and the reflection probe
+pub const DF_TRIPLANAR: u32 = 8192
+pub const DF_LEAF: u32 = 16384        // alpha tested, lets light through
+pub const DF_NEAR_SHADOW: u32 = 32768 // too small to matter in the far shadow
+pub const DF_FAR_SHADOW: u32 = 65536  // too far away to matter in the near shadow
+
+pub const FF_CALM: u32 = 1
+pub const FF_FOGGED: u32 = 2
+pub const FF_BOOSTING: u32 = 4
+pub const FF_SCOPED: u32 = 8
+pub const FF_ORBIT: u32 = 16
+pub const FF_SHADOWS: u32 = 32
+
+pub struct ByteWriter {
+    pub data: Vec<u8>
+}
+
+pub fn writer_new(cap: u64) -> ByteWriter {
+    ByteWriter { data: Vec.with_capacity(cap) }
+}
+
+pub fn push_u32(mut w: ByteWriter, v: u32) {
+    w.data.push((v & 0xFF).to_u8())
+    w.data.push(((v >> 8) & 0xFF).to_u8())
+    w.data.push(((v >> 16) & 0xFF).to_u8())
+    w.data.push(((v >> 24) & 0xFF).to_u8())
+}
+
+pub fn push_f32(mut w: ByteWriter, v: f32) {
+    push_u32(mut w, v.to_bits())
+}
+
+pub fn set_u32(mut w: ByteWriter, byte_off: u64, v: u32) {
+    w.data[byte_off] = (v & 0xFF).to_u8()
+    w.data[byte_off + 1] = ((v >> 8) & 0xFF).to_u8()
+    w.data[byte_off + 2] = ((v >> 16) & 0xFF).to_u8()
+    w.data[byte_off + 3] = ((v >> 24) & 0xFF).to_u8()
+}
+
+pub fn push_rgba(mut w: ByteWriter, r: u8, g: u8, b: u8, a: u8) {
+    w.data.push(r)
+    w.data.push(g)
+    w.data.push(b)
+    w.data.push(a)
+}
+
+pub fn push_vertex(
+    mut w: ByteWriter,
+    px: f32, py: f32, pz: f32,
+    nx: f32, ny: f32, nz: f32,
+    u: f32, v: f32,
+    r: u8, g: u8, b: u8, a: u8,
+    rough: u8, metal: u8, emissive: u8, sway: u8
+) {
+    push_f32(mut w, px)
+    push_f32(mut w, py)
+    push_f32(mut w, pz)
+    push_f32(mut w, nx)
+    push_f32(mut w, ny)
+    push_f32(mut w, nz)
+    push_f32(mut w, u)
+    push_f32(mut w, v)
+    push_rgba(mut w, r, g, b, a)
+    push_rgba(mut w, rough, metal, emissive, sway)
+}
+
+pub fn push_draw_cmd(
+    mut w: ByteWriter,
+    shader_id: u32,
+    mesh_id: u32,
+    tex_albedo: u32,
+    tex_normal: u32,
+    tex_orm: u32,
+    inst_offset: u32,
+    inst_count: u32,
+    flags: u32,
+    uv_sx: f32,
+    uv_sy: f32,
+    extra_a: f32,
+    extra_b: f32
+) {
+    push_u32(mut w, shader_id)
+    push_u32(mut w, mesh_id)
+    push_u32(mut w, tex_albedo)
+    push_u32(mut w, tex_normal)
+    push_u32(mut w, tex_orm)
+    push_u32(mut w, inst_offset)
+    push_u32(mut w, inst_count)
+    push_u32(mut w, flags)
+    push_f32(mut w, uv_sx)
+    push_f32(mut w, uv_sy)
+    push_f32(mut w, extra_a)
+    push_f32(mut w, extra_b)
+}
+
+pub fn push_light(
+    mut w: ByteWriter,
+    px: f32, py: f32, pz: f32, kind: f32,
+    cr: f32, cg: f32, cb: f32, intensity: f32,
+    dx: f32, dy: f32, dz: f32, range_or_cos: f32
+) {
+    push_f32(mut w, px)
+    push_f32(mut w, py)
+    push_f32(mut w, pz)
+    push_f32(mut w, kind)
+    push_f32(mut w, cr)
+    push_f32(mut w, cg)
+    push_f32(mut w, cb)
+    push_f32(mut w, intensity)
+    push_f32(mut w, dx)
+    push_f32(mut w, dy)
+    push_f32(mut w, dz)
+    push_f32(mut w, range_or_cos)
+}

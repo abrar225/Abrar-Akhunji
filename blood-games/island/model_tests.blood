@@ -1,0 +1,21 @@
+namespace island
+
+// Finished models: nothing inside out, nothing missing, and no stray coordinates.
+
+test "every Fogline model is closed the right way round" {
+    let land = land_new(7)
+    let sc = scene_new(land)
+    let wrong: u32 = 0
+    for m in sc.meshes {
+        // Leaves, water, sails and flat sprites are drawn from both sides
+        let two_sided = m.id == M_SKY || m.id == M_OCEAN || m.id == M_GRASS || (m.id >= M_BROADLEAF && m.id <= M_BUSH) || m.id == M_FOG_WALL || m.id == M_CANOPY || m.id == M_QUAD || m.id == M_DECAL
+        let verts = engine.mesh.mesh_vert_count(m)
+        let tris = (m.idxs.len() / 3).to_u32()
+        let bad = if (two_sided) { 0 } else { engine.mesh.inside_out(m) }
+        if (bad * 50 > tris) { dbg((m.id, verts, tris, bad)) }
+        assert tris > 0 || m.id == M_ACTION + 1 // the rifle has no visible moving part
+        assert engine.mesh.all_finite(m)
+        if (bad * 50 > tris) { wrong += 1 }
+    }
+    assert wrong == 0
+}

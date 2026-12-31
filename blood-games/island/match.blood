@@ -1,0 +1,1274 @@
+namespace island
+
+// Fogline match simulation: 16 fighters, the drop, freefall and parachute, five firearms that shoot
+// paint, grenades, stances, healing, a five-stage fog bank, loot, rivals and three difficulty levels.
+
+pub const MODE_ABOARD: u32 = 0
+pub const MODE_GLIDE: u32 = 1
+pub const MODE_FOOT: u32 = 2
+
+pub const W_DROPPER: u32 = 0
+pub const W_SPRAYER: u32 = 1
+pub const W_SCATTER: u32 = 2
+pub const W_LONGSHOT: u32 = 3
+pub const W_SPLASH: u32 = 4
+pub const LOOT_SHIELD: u32 = 5
+pub const LOOT_PATCH: u32 = 6
+pub const LOOT_NADE: u32 = 7
+pub const W_NADE: u32 = 5        // thrown, never held in a slot
+pub const SIDEARM: u64 = 2       // slot that always holds the pistol
+
+pub const STAND: u32 = 0
+pub const CROUCH: u32 = 1
+pub const PRONE: u32 = 2
+
+pub const HEAL_TIME: f32 = 2.6
+pub const THROW_TIME: f32 = 0.62
+pub const SWAP_TIME: f32 = 0.45
+pub const DROP_HEIGHT: f32 = 150.0
+
+pub const EV_SHOT: u32 = 1
+pub const EV_SPLAT: u32 = 2
+pub const EV_SPLASH: u32 = 3
+pub const EV_HURT: u32 = 4
+pub const EV_OUT: u32 = 5
+pub const EV_WON: u32 = 6
+pub const EV_FOUND: u32 = 7
+pub const EV_LOADED: u32 = 8
+pub const EV_JUMPED: u32 = 9
+pub const EV_LANDED: u32 = 10
+pub const EV_LEAPT: u32 = 11
+pub const EV_FORECAST: u32 = 12
+pub const EV_CLOSING: u32 = 13
+pub const EV_RELOAD: u32 = 14
+pub const EV_SWAP: u32 = 15
+pub const EV_THROW: u32 = 16
+pub const EV_HEAL: u32 = 17
+pub const EV_STEP: u32 = 18
+pub const EV_CHUTE: u32 = 19
+pub const EV_DRY: u32 = 20
+
+pub const GRAVITY: f32 = 21.0
+pub const EYE_H: f32 = 1.55
+
+@derive(Copy)
+pub struct WeaponSpec {
+    pub damage: f32
+    pub every: f32
+    pub spread: f32
+    pub speed: f32
+    pub life: f32
+    pub clip: u32
+    pub reload: f32
+    pub pellets: u32
+    pub drop: f32
+    pub blast: f32
+    pub zoom: f32     // field of view through the sight, 0 for a plain sight
+    pub reach: f32
+    pub auto: bool
+    pub climb: f32    // recoil per shot, radians up
+}
+
+pub fn weapon_spec(kind: u32) -> WeaponSpec {
+    match kind {
+        0 => WeaponSpec { damage: 15.0, every: 0.17, spread: 0.012, speed: 150.0, life: 0.60, clip: 15, reload: 1.35, pellets: 1, drop: 0.0, blast: 0.0, zoom: 0.0, reach: 30.0, auto: false, climb: 0.0150 }
+        1 => WeaponSpec { damage: 11.5, every: 0.095, spread: 0.020, speed: 260.0, life: 0.65, clip: 30, reload: 2.1, pellets: 1, drop: 0.0, blast: 0.0, zoom: 0.0, reach: 46.0, auto: true, climb: 0.0078 }
+        2 => WeaponSpec { damage: 11.0, every: 0.82, spread: 0.070, speed: 130.0, life: 0.24, clip: 6, reload: 2.4, pellets: 9, drop: 0.0, blast: 0.0, zoom: 0.0, reach: 13.0, auto: false, climb: 0.0520 }
+        3 => WeaponSpec { damage: 78.0, every: 1.35, spread: 0.030, speed: 420.0, life: 0.70, clip: 5, reload: 2.7, pellets: 1, drop: 0.0, blast: 0.0, zoom: 14.0, reach: 95.0, auto: false, climb: 0.0600 }
+        4 => WeaponSpec { damage: 62.0, every: 0.95, spread: 0.010, speed: 40.0, life: 3.0, clip: 6, reload: 2.8, pellets: 1, drop: 13.0, blast: 5.2, zoom: 0.0, reach: 28.0, auto: false, climb: 0.0420 }
+        _ => WeaponSpec { damage: 76.0, every: 1.0, spread: 0.0, speed: 20.0, life: 4.0, clip: 1, reload: 1.0, pellets: 1, drop: 14.0, blast: 5.8, zoom: 0.0, reach: 18.0, auto: false, climb: 0.0 }
+    }
+}
+
+pub fn fighter_color(idx: u32) -> u32 {
+    match idx {
+        0 => 0xFF7A45, 1 => 0xF04F78, 2 => 0xFFD34D, 3 => 0x5AD1A4,
+        4 => 0x4AA8FF, 5 => 0xA678FF, 6 => 0xFF9ED1, 7 => 0x7BE0FF,
+        8 => 0xC6E05A, 9 => 0xFF5A3C, 10 => 0x35C2C2, 11 => 0xE8A13A,
+        12 => 0x8A8DFF, 13 => 0xE86AD6, 14 => 0x7CCF6A, _ => 0xFF7A45
+    }
+}
+
+@derive(Copy)
+pub struct MatchEvent {
+    pub kind: u32
+    pub a: u32      // target / fighter / weapon kind
+    pub b: u32      // from fighter / color / head flag
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub extra: f32  // amount / body flag
+}
+
+@derive(Copy)
+pub struct MatchIntent {
+    pub yaw: f32
+    pub pitch: f32
+    pub forward: f32
+    pub right: f32
+    pub jump: bool
+    pub dive: bool
+    pub fire: bool
+    pub aim: bool
+    pub reload: bool
+    pub use_item: bool
+    pub slot_req: i32 // -1 none, else 0, 1 or 2
+    pub sprint: bool
+    pub stance: u32
+    pub lean: f32
+    pub heal: bool
+    pub grenade: bool
+    pub mode: bool    // switch between single shots and automatic
+}
+
+pub fn intent_still(yaw: f32, pitch: f32) -> MatchIntent {
+    MatchIntent {
+        yaw, pitch, forward: 0.0, right: 0.0, jump: false, dive: false, fire: false, aim: false, reload: false, use_item: false,
+        slot_req: -1, sprint: false, stance: STAND, lean: 0.0, heal: false, grenade: false, mode: false
+    }
+}
+
+@derive(Copy)
+pub struct WeaponSlot {
+    pub valid: bool
+    pub kind: u32
+    pub ammo: u32
+}
+
+pub struct Fighter {
+    pub index: u32
+    pub color: u32
+    pub bot: bool
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub prev_x: f32
+    pub prev_y: f32
+    pub prev_z: f32
+    pub vx: f32
+    pub vy: f32
+    pub vz: f32
+    pub yaw: f32
+    pub pitch: f32
+    pub health: f32
+    pub shield: f32
+    pub alive: bool
+    pub mode: u32
+    pub kills: u32
+    pub place: u32
+    pub slots: Vec<WeaponSlot>
+    pub slot: u32
+    pub cool: f32
+    pub loading: f32
+    pub step: f32
+    pub grounded: bool
+    pub hurt: f32
+    pub kick: f32
+    pub aiming: bool
+    pub fogged: bool
+    pub coyote: f32
+    pub jump_buf: f32
+    pub stance: u32
+    pub sprint: bool
+    pub lean: f32
+    pub ads: f32         // 0 over the shoulder .. 1 through the sight
+    pub eye: f32         // smoothed eye height above the feet
+    pub chute: bool
+    pub air_time: f32
+    pub kits: u32
+    pub nades: u32
+    pub healing: f32     // seconds left
+    pub throwing: f32    // seconds left
+    pub swapping: f32    // seconds left
+    pub single: bool
+    pub latched: bool    // trigger still held since the last single shot
+    pub since_shot: f32
+    pub since_hurt: f32
+    pub dead_for: f32
+    pub m_stance: u32
+    // AI mind
+    pub m_leap: f32
+    pub m_think: f32
+    pub m_aim: f32
+    pub m_seen: f32
+    pub m_jink: f32
+    pub m_side: f32
+    pub m_burst: f32
+    pub m_rest: f32
+    pub m_skill: f32
+    pub m_stuck: f32
+    pub m_turn: f32
+    pub m_detour: f32
+    pub m_has_goal: bool
+    pub m_goal_x: f32
+    pub m_goal_z: f32
+    pub m_goal_safe: bool
+    pub m_goal_item: i32
+    pub m_skip_item: i32
+    pub m_foe: i32
+    pub m_last_x: f32
+    pub m_last_z: f32
+    pub m_tries: u32
+}
+
+@derive(Copy)
+pub struct PaintBall {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub dx: f32
+    pub dy: f32
+    pub dz: f32
+    pub fall: f32
+    pub life: f32
+    pub gun_kind: u32
+    pub from_idx: u32
+    pub color: u32
+    pub big: bool
+}
+
+@derive(Copy)
+pub struct LootItem {
+    pub id: u32
+    pub kind: u32
+    pub x: f32
+    pub y: f32
+    pub z: f32
+}
+
+pub struct Storm {
+    pub x: f32
+    pub z: f32
+    pub radius: f32
+    pub from_x: f32
+    pub from_z: f32
+    pub from_r: f32
+    pub next_x: f32
+    pub next_z: f32
+    pub next_r: f32
+    pub stage: i32
+    pub moving: bool
+    pub left: f32
+    pub damage: f32
+}
+
+pub struct Plane {
+    pub x: f32
+    pub y: f32
+    pub z: f32
+    pub dx: f32
+    pub dz: f32
+    pub t: f32
+    pub side: f32
+}
+
+pub struct Match {
+    pub tier: u32          // 1 easy, 2 medium, 3 hard
+    pub free_yaw: f32      // looking around without turning
+    pub free_pitch: f32
+    pub kick_pitch: f32    // recoil not yet handed to the player's view
+    pub kick_yaw: f32
+    pub climbed: f32       // how much of the view's height is recoil, for settling back
+    pub land: Land
+    pub fighters: Vec<Fighter>
+    pub balls: Vec<PaintBall>
+    pub loot: Vec<LootItem>
+    pub events: Vec<MatchEvent>
+    pub storm: Storm
+    pub plane: Plane
+    pub rng: engine.math.Rng
+    pub time: f32
+    pub alive: u32
+    pub over: bool
+    pub next_loot_id: u32
+    pub hit_id: u32
+    pub hit_amount: u32
+    pub hit_head: bool
+    pub hit_shield: bool
+    pub hurt_from_x: f32
+    pub hurt_from_z: f32
+    pub hurt_left: f32
+    pub muzzle_x: f32
+    pub muzzle_y: f32
+    pub muzzle_z: f32
+    pub muzzle_life: f32
+    pub shake: f32
+}
+
+priv fn ring_spec(stage: u32) -> (f32, f32, f32, f32) {
+    // (wait, shrink_dur, radius, dps)
+    match stage {
+        0 => (34.0, 28.0, 104.0, 1.0)
+        1 => (22.0, 24.0, 62.0, 2.0)
+        2 => (17.0, 20.0, 33.0, 4.0)
+        3 => (12.0, 17.0, 13.0, 7.0)
+        _ => (8.0, 16.0, 0.5, 11.0)
+    }
+}
+
+pub fn look_dir(yaw: f32, pitch: f32) -> engine.math.Vec3 {
+    let (sp, cp) = std.f32.sin_cos(pitch)
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    engine.math.v3(cy * cp, sp, sy * cp)
+}
+
+pub fn stance_eye(stance: u32) -> f32 { match stance { 0 => 1.62, 1 => 1.16, _ => 0.44 } }
+pub fn stance_top(stance: u32) -> f32 { match stance { 0 => 1.86, 1 => 1.38, _ => 0.62 } }
+
+/// Where the player's eye sits when looking down a sight.
+pub fn sight_eye(f: Fighter) -> engine.math.Vec3 {
+    let (sy, cy) = std.f32.sin_cos(f.yaw)
+    v(f.x + cy * 0.07 - sy * f.lean * 0.42, f.y + f.eye - std.f32.abs(f.lean) * 0.06, f.z + sy * 0.07 + cy * f.lean * 0.42)
+}
+
+pub fn match_camera(mut m: Match, idx: u64) -> (engine.math.Vec3, engine.math.Vec3) {
+    let f = m.fighters[idx]
+    let own = idx == 0
+    let yaw = f.yaw + (if (own) { m.free_yaw } else { 0.0 })
+    let pitch = engine.math.clampf(f.pitch + (if (own) { m.free_pitch } else { 0.0 }), -1.4, 1.3)
+    let d = look_dir(yaw, pitch)
+    let flying = f.mode != MODE_FOOT
+    let shoulder: f32 = if (flying) { 0.0 } else { 0.50 + f.lean * 0.42 }
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    let px = f.x - sy * shoulder
+    let py = f.y + (if (flying) { if (f.chute) { 3.0 } else { 1.6 } } else { f.eye + 0.12 })
+    let pz = f.z + cy * shoulder
+    let want: f32 = if (flying) { if (f.chute) { 11.5 } else { 7.0 } } else { 2.75 }
+    let room = std.f32.max(0.25, land_trace(mut m.land, px, py, pz, -d.x, -d.y, -d.z, want + 0.3) - 0.3)
+    let cx = px - d.x * room
+    let cz = pz - d.z * room
+    let cy_pos = std.f32.max(py - d.y * room, land_height(m.land, cx, cz) + 0.30)
+    let cam = v(cx, cy_pos, cz)
+    if (f.ads > 0.001) { cam = engine.math.v3_lerp(cam, sight_eye(f), ease(f.ads)) }
+    (cam, d)
+}
+
+priv fn first_body(m: Match, shooter: i32, x: f32, y: f32, z: f32, dx: f32, dy: f32, dz: f32, reach: f32, wide: f32) -> Option<(u64, f32, bool)> {
+    let best = reach
+    let hit_idx: i32 = -1
+    let hit_head = false
+    let flat = std.f32.max(dx * dx + dz * dz, 1e-6)
+    for i in 0..m.fighters.len() {
+        if (i.to_i32() == shooter) { continue }
+        let o = m.fighters[i]
+        if (!o.alive || o.mode == MODE_ABOARD) { continue }
+        let ox = o.x - x
+        let oz = o.z - z
+        let t = engine.math.clampf((ox * dx + oz * dz) / flat, 0.0, best)
+        let h = y + dy * t - o.y
+        let top = stance_top(o.stance)
+        let girth = if (o.stance == PRONE) { wide + 0.30 } else { wide }
+        if (std.f32.hypot(ox - dx * t, oz - dz * t) < girth && h > -0.1 && h < top + 0.06 && t < best) {
+            best = t
+            hit_idx = i.to_i32()
+            hit_head = o.stance != PRONE && h > top - 0.36
+        }
+    }
+    if (hit_idx >= 0) { .Some((hit_idx.to_u64(), best, hit_head)) } else { .None }
+}
+
+pub fn match_aim_body(mut m: Match, idx: u64, wide: f32) -> Option<u64> {
+    let (cam, d) = match_camera(mut m, idx)
+    let wall = land_trace(mut m.land, cam.x, cam.y, cam.z, d.x, d.y, d.z, 90.0)
+    if (first_body(m, idx.to_i32(), cam.x, cam.y, cam.z, d.x, d.y, d.z, wall, wide) is .Some((who, _, _))) {
+        .Some(who)
+    } else {
+        .None
+    }
+}
+
+priv fn drop_loot(mut m: Match, kind: u32, x: f32, y: f32, z: f32) {
+    let id = m.next_loot_id
+    m.next_loot_id += 1
+    m.loot.push(LootItem { id, kind, x, y, z })
+}
+
+priv fn hurt_fighter(mut m: Match, target_i: u64, amount_in: f32, from_i: i32, headshot: bool) {
+    let amount = amount_in
+    if (!m.fighters[target_i].alive || m.over) { return }
+    if (target_i == 0 && !m.fighters[0].bot && from_i > 0) { amount = amount * (match m.tier { 1 => 0.38, 2 => 0.78, _ => 1.0 }) }
+    m.fighters[target_i].since_hurt = 0.0
+    m.fighters[target_i].healing = 0.0
+    let soaked = std.f32.min(m.fighters[target_i].shield, amount)
+    m.fighters[target_i].shield -= soaked
+    m.fighters[target_i].health -= amount - soaked
+    m.fighters[target_i].hurt = 0.35
+    if (from_i == 0 && target_i != 0) {
+        m.hit_id += 1
+        m.hit_amount = amount.round().to_u32()
+        m.hit_head = headshot
+        m.hit_shield = soaked >= amount
+        m.events.push(MatchEvent { kind: EV_HURT, a: target_i.to_u32(), b: 0, x: 0.0, y: 0.0, z: 0.0, extra: amount })
+    }
+    if (target_i == 0 && !m.fighters[0].bot) {
+        if (from_i >= 0) {
+            m.hurt_from_x = m.fighters[from_i.to_u64()].x
+            m.hurt_from_z = m.fighters[from_i.to_u64()].z
+            m.hurt_left = 0.9
+        }
+        m.events.push(MatchEvent { kind: EV_HURT, a: 0, b: (if (from_i >= 0) { from_i.to_u32() } else { 99 }), x: 0.0, y: 0.0, z: 0.0, extra: amount })
+    }
+    if (m.fighters[target_i].bot && from_i >= 0 && m.fighters[target_i].m_foe < 0) {
+        m.fighters[target_i].m_foe = from_i
+        m.fighters[target_i].m_seen = 0.2
+        m.fighters[target_i].m_think = 0.0
+    }
+    if (m.fighters[target_i].health > 0.0) { return }
+    m.fighters[target_i].alive = false
+    m.fighters[target_i].health = 0.0
+    m.fighters[target_i].place = m.alive
+    m.alive -= 1
+    if (from_i >= 0 && from_i.to_u64() != target_i) {
+        let fi = from_i.to_u64()
+        m.fighters[fi].kills += 1
+        m.fighters[fi].shield = std.f32.min(100.0, m.fighters[fi].shield + 25.0)
+    }
+    let tx = m.fighters[target_i].x
+    let ty = m.fighters[target_i].y
+    let tz = m.fighters[target_i].z
+    m.events.push(MatchEvent { kind: EV_OUT, a: target_i.to_u32(), b: (if (from_i >= 0) { from_i.to_u32() } else { 99 }), x: tx, y: ty, z: tz, extra: 0.0 })
+    for sl in 0..2u64 {
+        let ws = m.fighters[target_i].slots[sl]
+        if (ws.valid) {
+            drop_loot(mut m, ws.kind, tx + engine.math.rng_f32(mut m.rng) - 0.5, ty, tz + engine.math.rng_f32(mut m.rng) - 0.5)
+        }
+    }
+    let drop_k = if (engine.math.rng_f32(mut m.rng) < 0.6) { LOOT_SHIELD } else { LOOT_PATCH }
+    drop_loot(mut m, drop_k, tx + 0.9, ty, tz)
+    if (m.alive == 1) {
+        m.over = true
+        for i in 0..m.fighters.len() {
+            if (m.fighters[i].alive) {
+                m.fighters[i].place = 1
+                m.events.push(MatchEvent { kind: EV_WON, a: i.to_u32(), b: 0, x: m.fighters[i].x, y: m.fighters[i].y, z: m.fighters[i].z, extra: 0.0 })
+                break
+            }
+        }
+    }
+}
+
+/// Straight line from the gun to whatever sits under the crosshair.
+priv fn aim_line(mut m: Match, fi: u64, from: engine.math.Vec3) -> engine.math.Vec3 {
+    let (cam, cd) = match_camera(mut m, fi)
+    let wall = land_trace(mut m.land, cam.x, cam.y, cam.z, cd.x, cd.y, cd.z, 200.0)
+    let far = match first_body(m, fi.to_i32(), cam.x, cam.y, cam.z, cd.x, cd.y, cd.z, wall, 0.46) {
+        .Some((_, bt, _)) => std.f32.max(4.0, bt)
+        .None => std.f32.max(4.0, wall)
+    }
+    engine.math.v3_norm(v(cam.x + cd.x * far - from.x, cam.y + cd.y * far - from.y, cam.z + cd.z * far - from.z))
+}
+
+priv fn shoot_fighter(mut m: Match, fi: u64) {
+    let slot_i = m.fighters[fi].slot.to_u64()
+    let gun_kind = m.fighters[fi].slots[slot_i].kind
+    let gun = weapon_spec(gun_kind)
+    let f = m.fighters[fi]
+    let bot = f.bot
+    let stance = f.stance
+    let ads = f.ads
+    let moving = std.f32.hypot(f.vx, f.vz) > 2.8
+    let airborne = !f.grounded
+    let color = f.color
+    let index = f.index
+    let d0 = look_dir(f.yaw, f.pitch)
+    let (sy, cy) = std.f32.sin_cos(f.yaw)
+    let out_r: f32 = mix(0.16, 0.0, ads) + f.lean * 0.42
+    let mx = f.x + d0.x * 0.62 - sy * out_r
+    let my = f.y + f.eye - mix(0.20, 0.06, ads) + d0.y * 0.55
+    let mz = f.z + d0.z * 0.62 + cy * out_r
+    let dir = if (bot) { d0 } else { aim_line(mut m, fi, v(mx, my, mz)) }
+    m.fighters[fi].slots[slot_i].ammo -= 1
+    m.fighters[fi].cool = gun.every
+    m.fighters[fi].kick = 1.0
+    m.fighters[fi].since_shot = 0.0
+    m.muzzle_x = mx; m.muzzle_y = my; m.muzzle_z = mz; m.muzzle_life = 0.055
+    let steady = (match stance { 0 => 1.0, 1 => 0.72, _ => 0.50 }) * mix(1.0, if (gun.zoom > 0.0) { 0.03 } else { 0.30 }, ads)
+        * (if (airborne) { 2.4 } else if (moving) { 1.45 } else { 1.0 })
+    let loose = gun.spread * (if (gun.pellets > 1) { mix(1.0, 0.8, ads) } else { steady })
+    for _ in 0..gun.pellets {
+        let a = dir.x + (engine.math.rng_f32(mut m.rng) - 0.5) * 2.0 * loose
+        let b = dir.y + (engine.math.rng_f32(mut m.rng) - 0.5) * 2.0 * loose
+        let c = dir.z + (engine.math.rng_f32(mut m.rng) - 0.5) * 2.0 * loose
+        let nd = engine.math.v3_norm(v(a, b, c))
+        m.balls.push(PaintBall {
+            x: mx, y: my, z: mz, dx: nd.x, dy: nd.y, dz: nd.z,
+            fall: 0.0, life: gun.life, gun_kind, from_idx: index, color, big: gun.blast > 0.0
+        })
+    }
+    if (!bot) {
+        let soft = gun.climb * (match stance { 0 => 1.0, 1 => 0.75, _ => 0.50 }) * (if (m.tier == 1) { 0.45 } else { 1.0 })
+        m.kick_pitch += soft
+        m.climbed += soft
+        m.kick_yaw += soft * 0.55 * (engine.math.rng_f32(mut m.rng) - 0.42)
+    }
+    m.events.push(MatchEvent { kind: EV_SHOT, a: index, b: gun_kind, x: mx, y: my, z: mz, extra: 0.0 })
+    if (m.fighters[fi].slots[slot_i].ammo == 0) { begin_reload(mut m, fi) }
+}
+
+priv fn begin_reload(mut m: Match, fi: u64) {
+    let f = m.fighters[fi]
+    if (f.loading > 0.0) { return }
+    let gun = weapon_spec(f.slots[f.slot.to_u64()].kind)
+    let kind = f.slots[f.slot.to_u64()].kind
+    m.events.push(MatchEvent { kind: EV_RELOAD, a: f.index, b: kind, x: f.x, y: f.y, z: f.z, extra: gun.reload })
+    m.fighters[fi].loading = gun.reload
+}
+
+priv fn throw_grenade(mut m: Match, fi: u64) {
+    let f = m.fighters[fi]
+    let (sy, cy) = std.f32.sin_cos(f.yaw)
+    let from = v(f.x + cy * 0.45 + sy * 0.18, f.y + f.eye + 0.12, f.z + sy * 0.45 - cy * 0.18)
+    let bot = f.bot
+    let color = f.color
+    let index = f.index
+    let aim = look_dir(f.yaw, f.pitch)
+    let d = if (bot) { aim } else { aim_line(mut m, fi, from) }
+    let nd = engine.math.v3_norm(v(d.x, d.y + 0.24, d.z))
+    m.fighters[fi].nades -= 1
+    m.balls.push(PaintBall { x: from.x, y: from.y, z: from.z, dx: nd.x, dy: nd.y, dz: nd.z, fall: 0.0, life: weapon_spec(W_NADE).life, gun_kind: W_NADE, from_idx: index, color, big: true })
+}
+
+priv fn splash_at(mut m: Match, gun_kind: u32, from_idx: u32, color: u32, x: f32, y: f32, z: f32) {
+    let gun = weapon_spec(gun_kind)
+    m.events.push(MatchEvent { kind: EV_SPLASH, a: from_idx, b: color, x, y, z, extra: 0.0 })
+    let px = m.fighters[0].x
+    let pz = m.fighters[0].z
+    if (std.f32.hypot(x - px, z - pz) < 28.0) {
+        m.shake = std.f32.max(m.shake, 0.30)
+    }
+    for i in 0..m.fighters.len() {
+        if (!m.fighters[i].alive || m.fighters[i].mode == MODE_ABOARD) { continue }
+        let away = engine.math.v3_dist(engine.math.v3(m.fighters[i].x, m.fighters[i].y + 0.9, m.fighters[i].z), engine.math.v3(x, y, z))
+        if (away < gun.blast) {
+            let self_mul: f32 = if (i.to_u32() == from_idx) { 0.4 } else { 1.0 }
+            let dmg = gun.damage * (1.0 - away / gun.blast * 0.65) * self_mul
+            hurt_fighter(mut m, i, dmg, from_idx.to_i32(), false)
+        }
+    }
+}
+
+priv fn move_balls(mut m: Match, dt: f32) {
+    let keep: Vec<PaintBall> = Vec.with_capacity(m.balls.len())
+    let count = m.balls.len()
+    for i in 0..count {
+        let b = m.balls[i]
+        b.life -= dt
+        let gun = weapon_spec(b.gun_kind)
+        if (gun.drop > 0.0) { b.fall += gun.drop * dt }
+        let vx = b.dx * gun.speed
+        let vy = b.dy * gun.speed - b.fall
+        let vz = b.dz * gun.speed
+        let spd = std.f32.max(engine.math.v3_len(engine.math.v3(vx, vy, vz)), 0.001)
+        let reach = spd * dt
+        let nx = vx / spd; let ny = vy / spd; let nz = vz / spd
+        let wall = land_trace(mut m.land, b.x, b.y, b.z, nx, ny, nz, reach)
+        let body = first_body(m, b.from_idx.to_i32(), b.x, b.y, b.z, nx, ny, nz, wall, 0.46)
+        let went = match body { .Some((_, bt, _)) => bt, .None => wall }
+        b.x += nx * went
+        b.y += ny * went
+        b.z += nz * went
+        if (body is .Some((who, _, head))) {
+            if (gun.blast > 0.0) { splash_at(mut m, b.gun_kind, b.from_idx, b.color, b.x, b.y, b.z) }
+            else {
+                let dmg = gun.damage * (if (head) { if (gun.pellets > 1) { 1.2 } else { 1.7 } } else { 1.0 })
+                hurt_fighter(mut m, who, dmg, b.from_idx.to_i32(), head)
+                m.events.push(MatchEvent { kind: EV_SPLAT, a: b.from_idx, b: b.color, x: b.x, y: b.y, z: b.z, extra: 1.0 })
+            }
+        } else if (wall < reach) {
+            if (gun.blast > 0.0) { splash_at(mut m, b.gun_kind, b.from_idx, b.color, b.x, b.y, b.z) }
+            else { m.events.push(MatchEvent { kind: EV_SPLAT, a: b.from_idx, b: b.color, x: b.x, y: b.y, z: b.z, extra: 0.0 }) }
+        } else if (b.life <= 0.0) {
+            if (gun.blast > 0.0) { splash_at(mut m, b.gun_kind, b.from_idx, b.color, b.x, b.y, b.z) }
+        } else {
+            keep.push(b)
+        }
+    }
+    m.balls = move keep
+}
+
+priv fn collect_loot(mut m: Match, fi: u64, swap_in: bool) {
+    let swap = swap_in
+    let keep: Vec<LootItem> = Vec.with_capacity(m.loot.len())
+    let count = m.loot.len()
+    let fx = m.fighters[fi].x
+    let fy = m.fighters[fi].y
+    let fz = m.fighters[fi].z
+    for i in 0..count {
+        let item = m.loot[i]
+        if (std.f32.abs(item.x - fx) > 1.5 || std.f32.abs(item.z - fz) > 1.5 || std.f32.abs(item.y - fy) > 1.6) {
+            keep.push(item)
+            continue
+        }
+        let taken = false
+        let bot = m.fighters[fi].bot
+        if (item.kind == LOOT_SHIELD) {
+            if (m.fighters[fi].shield < 100.0) {
+                m.fighters[fi].shield = std.f32.min(100.0, m.fighters[fi].shield + 50.0)
+                taken = true
+            }
+        } else if (item.kind == LOOT_PATCH) {
+            if (bot && m.fighters[fi].health < 100.0) {
+                m.fighters[fi].health = std.f32.min(100.0, m.fighters[fi].health + 50.0)
+                taken = true
+            } else if (!bot && m.fighters[fi].kits < 3) {
+                m.fighters[fi].kits += 1
+                taken = true
+            }
+        } else if (item.kind == LOOT_NADE) {
+            if (m.fighters[fi].nades < 4) {
+                m.fighters[fi].nades += 1
+                taken = true
+            }
+        } else {
+            let one = m.fighters[fi].slots[0]
+            let two = m.fighters[fi].slots[1]
+            if (!(one.valid && one.kind == item.kind) && !(two.valid && two.kind == item.kind)) {
+                let held = m.fighters[fi].slot
+                let into: i32 = if (!one.valid) { 0 } else if (!two.valid) { 1 } else if (swap) { if (held < 2) { held.to_i32() } else { 0 } } else { -1 }
+                if (into >= 0) {
+                    let sidx = into.to_u64()
+                    let old = m.fighters[fi].slots[sidx]
+                    if (old.valid) {
+                        keep.push(LootItem { id: m.next_loot_id, kind: old.kind, x: fx + 0.2, y: fy, z: fz })
+                        m.next_loot_id += 1
+                    }
+                    m.fighters[fi].slots[sidx] = WeaponSlot { valid: true, kind: item.kind, ammo: weapon_spec(item.kind).clip }
+                    // Raise it at once if it replaces what was in hand, or if only the pistol was
+                    if (held == into.to_u32() || held.to_u64() == SIDEARM) {
+                        m.fighters[fi].slot = into.to_u32()
+                        m.fighters[fi].loading = 0.0
+                        m.fighters[fi].swapping = SWAP_TIME
+                    }
+                    swap = false
+                    taken = true
+                }
+            }
+        }
+        if (taken) {
+            if (!m.fighters[fi].bot) { m.events.push(MatchEvent { kind: EV_FOUND, a: item.kind, b: 0, x: fx, y: fy, z: fz, extra: 0.0 }) }
+        } else {
+            keep.push(item)
+        }
+    }
+    m.loot = move keep
+}
+
+priv fn act_fighter(mut m: Match, fi: u64, intent: MatchIntent, dt: f32) {
+    m.fighters[fi].prev_x = m.fighters[fi].x
+    m.fighters[fi].prev_y = m.fighters[fi].y
+    m.fighters[fi].prev_z = m.fighters[fi].z
+    m.fighters[fi].yaw = intent.yaw
+    m.fighters[fi].pitch = engine.math.clampf(intent.pitch, -1.35, 1.25)
+    m.fighters[fi].hurt = std.f32.max(0.0, m.fighters[fi].hurt - dt)
+    m.fighters[fi].kick = std.f32.max(0.0, m.fighters[fi].kick - dt * 9.0)
+    m.fighters[fi].since_shot += dt
+    m.fighters[fi].since_hurt += dt
+
+    if (m.fighters[fi].mode == MODE_ABOARD) {
+        // Seated in the hold, so everyone leaves by the ramp at the back
+        m.fighters[fi].x = m.plane.x - m.plane.dx * 9.0
+        m.fighters[fi].y = m.plane.y - 2.0
+        m.fighters[fi].z = m.plane.z - m.plane.dz * 9.0
+        if (!intent.jump && m.plane.t < 165.0) { return }
+        m.fighters[fi].mode = MODE_GLIDE
+        m.fighters[fi].vx = m.plane.dx * 20.0
+        m.fighters[fi].vz = m.plane.dz * 20.0
+        m.fighters[fi].vy = -3.0
+        m.fighters[fi].y -= 2.0
+        m.fighters[fi].air_time = 0.0
+        m.fighters[fi].chute = false
+        m.events.push(MatchEvent { kind: EV_LEAPT, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+        return
+    }
+
+    let push_mag = std.f32.hypot(intent.forward, intent.right)
+    let push = if (push_mag > 0.001) { push_mag } else { 1.0 }
+    let force = std.f32.min(1.0, push_mag)
+    let (sy, cy) = std.f32.sin_cos(m.fighters[fi].yaw)
+    let wx = (cy * intent.forward - sy * intent.right) / push * force
+    let wz = (sy * intent.forward + cy * intent.right) / push * force
+
+    if (m.fighters[fi].mode == MODE_GLIDE) {
+        m.fighters[fi].air_time += dt
+        let under = m.fighters[fi].y - land_height(m.land, m.fighters[fi].x, m.fighters[fi].z)
+        if (!m.fighters[fi].chute && m.fighters[fi].air_time > 0.7 && (under < 44.0 || (under < 78.0 && (intent.jump || intent.use_item)))) {
+            m.fighters[fi].chute = true
+            m.fighters[fi].air_time = 0.0
+            m.events.push(MatchEvent { kind: EV_CHUTE, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+        }
+        let open = m.fighters[fi].chute
+        let nose = engine.math.clampf(-m.fighters[fi].pitch, 0.0, 1.2)
+        // Tipping forward trades height for ground covered, in freefall and under the canopy alike
+        let spd = if (open) { 10.5 + nose * 5.0 } else { 17.0 + nose * 9.0 }
+        let sink = if (open) { if (intent.dive) { 15.0 } else { 6.4 + nose * 6.0 } } else { (if (intent.dive) { 52.0 } else { 34.0 }) + nose * 10.0 }
+        let steer = 1.0 - std.f32.exp(-dt * (if (open) { 2.0 } else { 1.5 }))
+        let brake = 1.0 - std.f32.exp(-dt * (if (open) { 2.8 } else { 1.6 }))
+        m.fighters[fi].vx += (wx * spd - m.fighters[fi].vx) * steer
+        m.fighters[fi].vz += (wz * spd - m.fighters[fi].vz) * steer
+        m.fighters[fi].vy += (-sink - m.fighters[fi].vy) * brake
+        let nx = m.fighters[fi].x + m.fighters[fi].vx * dt
+        let nz = m.fighters[fi].z + m.fighters[fi].vz * dt
+        let rad = std.f32.hypot(nx, nz)
+        let back: f32 = if (rad > 118.0) { 26.0 * dt / rad } else { 0.0 }
+        m.fighters[fi].x = nx - nx * back
+        m.fighters[fi].z = nz - nz * back
+        m.fighters[fi].y += m.fighters[fi].vy * dt
+        let gnd = land_floor(m.land, m.fighters[fi].x, m.fighters[fi].z, m.fighters[fi].y + 0.6)
+        if (m.fighters[fi].y <= gnd) {
+            m.fighters[fi].y = gnd
+            m.fighters[fi].vy = 0.0
+            m.fighters[fi].mode = MODE_FOOT
+            m.fighters[fi].chute = false
+            m.fighters[fi].grounded = true
+            m.fighters[fi].air_time = 0.0
+            let bx = m.fighters[fi].x
+            let bz = m.fighters[fi].z
+            if (land_blocked(m.land, bx, bz, gnd, 0.4)) {
+                for ring in 1..60u32 {
+                    let ang = ring.to_f32() * 2.4
+                    let rc = ring.to_f32() * 0.4
+                    let (sa, ca) = std.f32.sin_cos(ang)
+                    let tx = bx + ca * rc
+                    let tz = bz + sa * rc
+                    let ty = land_height(m.land, tx, tz)
+                    if (!land_blocked(m.land, tx, tz, ty, 0.4)) {
+                        m.fighters[fi].x = tx
+                        m.fighters[fi].z = tz
+                        m.fighters[fi].y = land_floor(m.land, tx, tz, ty + 0.2)
+                        break
+                    }
+                }
+            }
+            m.events.push(MatchEvent { kind: EV_LANDED, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+        }
+        return
+    }
+
+    // Stance, lean and aim
+    let busy = m.fighters[fi].healing > 0.0
+    let sprinting = intent.sprint && intent.forward > 0.35 && m.fighters[fi].since_shot > 0.35 && !busy && m.fighters[fi].loading <= 0.0 && !intent.fire && !intent.aim
+    let want = if (sprinting || intent.jump) { STAND } else { intent.stance }
+    if (want < m.fighters[fi].stance && land_trace(mut m.land, m.fighters[fi].x, m.fighters[fi].y + 0.3, m.fighters[fi].z, 0.0, 1.0, 0.0, stance_top(want)) < stance_top(want) - 0.35) { want = m.fighters[fi].stance }
+    m.fighters[fi].stance = want
+    m.fighters[fi].sprint = sprinting && force > 0.3
+    m.fighters[fi].eye = engine.math.exp_smooth(m.fighters[fi].eye, stance_eye(want), if (want == PRONE) { 7.0 } else { 11.0 }, dt)
+    let aiming = intent.aim && !busy && m.fighters[fi].swapping <= 0.0 && m.fighters[fi].loading <= 0.0 && m.fighters[fi].throwing <= 0.0
+    m.fighters[fi].aiming = aiming
+    m.fighters[fi].ads = engine.math.clampf(m.fighters[fi].ads + (if (aiming) { dt / 0.20 } else { -dt / 0.16 }), 0.0, 1.0)
+    let lean_goal = if (want == PRONE || m.fighters[fi].sprint) { 0.0 } else { intent.lean }
+    // No leaning into a wall
+    if (lean_goal != 0.0 && land_blocked(m.land, m.fighters[fi].x - sy * lean_goal * 0.45, m.fighters[fi].z + cy * lean_goal * 0.45, m.fighters[fi].y + 0.9, 0.16)) { lean_goal = 0.0 }
+    m.fighters[fi].lean = engine.math.exp_smooth(m.fighters[fi].lean, lean_goal, 11.0, dt)
+
+    let base: f32 = match want { 0 => if (m.fighters[fi].sprint) { 7.2 } else { 4.9 }, 1 => 2.9, _ => 1.15 }
+    let spd = base * (if (aiming) { 0.58 } else { 1.0 }) * (if (busy) { 0.45 } else { 1.0 }) * (if (intent.forward < -0.2) { 0.80 } else { 1.0 })
+    let grip = 1.0 - std.f32.exp(-dt * (if (m.fighters[fi].grounded) { 11.0 } else { 3.0 }))
+    m.fighters[fi].vx += (wx * spd - m.fighters[fi].vx) * grip
+    m.fighters[fi].vz += (wz * spd - m.fighters[fi].vz) * grip
+    // A little forgiveness on the edge of a ledge, and just before landing
+    if (m.fighters[fi].grounded) { m.fighters[fi].coyote = 0.1 } else { m.fighters[fi].coyote = std.f32.max(0.0, m.fighters[fi].coyote - dt) }
+    if (intent.jump) { m.fighters[fi].jump_buf = 0.1 } else { m.fighters[fi].jump_buf = std.f32.max(0.0, m.fighters[fi].jump_buf - dt) }
+    if (m.fighters[fi].jump_buf > 0.0 && m.fighters[fi].coyote > 0.0) {
+        m.fighters[fi].vy = 8.0
+        m.fighters[fi].grounded = false
+        m.fighters[fi].coyote = 0.0
+        m.fighters[fi].jump_buf = 0.0
+        m.fighters[fi].healing = 0.0
+        if (!m.fighters[fi].bot) { m.events.push(MatchEvent { kind: EV_JUMPED, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 }) }
+    }
+
+    let nx = m.fighters[fi].x + m.fighters[fi].vx * dt
+    let nz = m.fighters[fi].z + m.fighters[fi].vz * dt
+    if (!land_blocked(m.land, nx, m.fighters[fi].z, m.fighters[fi].y, 0.4)) { m.fighters[fi].x = nx } else { m.fighters[fi].vx = 0.0 }
+    if (!land_blocked(m.land, m.fighters[fi].x, nz, m.fighters[fi].y, 0.4)) { m.fighters[fi].z = nz } else { m.fighters[fi].vz = 0.0 }
+    m.fighters[fi].vy -= GRAVITY * dt
+    let rise = m.fighters[fi].y + m.fighters[fi].vy * dt
+    if (m.fighters[fi].vy > 0.0 && land_trace(mut m.land, m.fighters[fi].x, m.fighters[fi].y + 1.7, m.fighters[fi].z, 0.0, 1.0, 0.0, 0.3) < 0.2) {
+        m.fighters[fi].vy = 0.0
+    }
+    let gnd = land_floor(m.land, m.fighters[fi].x, m.fighters[fi].z, m.fighters[fi].y)
+    if (rise <= gnd || (m.fighters[fi].grounded && m.fighters[fi].vy <= 0.0 && m.fighters[fi].y - gnd < 0.45)) {
+        if (!m.fighters[fi].grounded && m.fighters[fi].vy < -6.0) { m.events.push(MatchEvent { kind: EV_STEP, a: fi.to_u32(), b: 1, x: m.fighters[fi].x, y: gnd, z: m.fighters[fi].z, extra: 7.0 }) }
+        m.fighters[fi].y = gnd
+        m.fighters[fi].vy = 0.0
+        m.fighters[fi].grounded = true
+    } else {
+        m.fighters[fi].y = rise
+        m.fighters[fi].grounded = false
+    }
+    if (m.fighters[fi].grounded) {
+        let pace = std.f32.hypot(m.fighters[fi].vx, m.fighters[fi].vz)
+        let stride: f32 = if (pace > 5.8) { 1.62 } else { 1.05 }
+        let before = std.f32.floor(m.fighters[fi].step / stride)
+        m.fighters[fi].step += pace * dt
+        if (std.f32.floor(m.fighters[fi].step / stride) != before && want != PRONE) {
+            m.events.push(MatchEvent { kind: EV_STEP, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: pace * (if (want == CROUCH) { 0.4 } else { 1.0 }) })
+        }
+    }
+
+    // Weapon in hand
+    m.fighters[fi].swapping = std.f32.max(0.0, m.fighters[fi].swapping - dt)
+    if (intent.slot_req >= 0 && intent.slot_req < 3) {
+        let sreq = intent.slot_req.to_u32()
+        if (m.fighters[fi].slots[sreq.to_u64()].valid && m.fighters[fi].slot != sreq) {
+            m.fighters[fi].slot = sreq
+            m.fighters[fi].loading = 0.0
+            m.fighters[fi].cool = SWAP_TIME
+            m.fighters[fi].swapping = SWAP_TIME
+            m.fighters[fi].healing = 0.0
+            m.events.push(MatchEvent { kind: EV_SWAP, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+        }
+    }
+    collect_loot(mut m, fi, intent.use_item)
+    let cur = m.fighters[fi].slot.to_u64()
+    let gun = weapon_spec(m.fighters[fi].slots[cur].kind)
+    if (intent.mode && gun.auto) {
+        m.fighters[fi].single = !m.fighters[fi].single
+        m.events.push(MatchEvent { kind: EV_DRY, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+    }
+
+    // Bandages: stand still-ish and do nothing else
+    if (intent.heal && m.fighters[fi].kits > 0 && m.fighters[fi].health < 100.0 && m.fighters[fi].healing <= 0.0) {
+        m.fighters[fi].healing = HEAL_TIME
+        m.fighters[fi].loading = 0.0
+        m.events.push(MatchEvent { kind: EV_HEAL, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+    }
+    if (m.fighters[fi].healing > 0.0) {
+        if (intent.fire) { m.fighters[fi].healing = 0.0 } else {
+            m.fighters[fi].healing -= dt
+            if (m.fighters[fi].healing <= 0.0) {
+                m.fighters[fi].healing = 0.0
+                m.fighters[fi].kits -= 1
+                m.fighters[fi].health = std.f32.min(100.0, m.fighters[fi].health + 65.0)
+                m.events.push(MatchEvent { kind: EV_FOUND, a: LOOT_PATCH, b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+            }
+            return
+        }
+    }
+
+    // Grenades leave the hand partway through the throw
+    if (m.fighters[fi].throwing > 0.0) {
+        let before = m.fighters[fi].throwing
+        m.fighters[fi].throwing = std.f32.max(0.0, before - dt)
+        if (before > THROW_TIME * 0.42 && m.fighters[fi].throwing <= THROW_TIME * 0.42) { throw_grenade(mut m, fi) }
+        return
+    }
+    if (intent.grenade && m.fighters[fi].nades > 0 && m.fighters[fi].loading <= 0.0) {
+        m.fighters[fi].throwing = THROW_TIME
+        m.fighters[fi].since_shot = 0.0
+        m.events.push(MatchEvent { kind: EV_THROW, a: fi.to_u32(), b: 0, x: m.fighters[fi].x, y: m.fighters[fi].y, z: m.fighters[fi].z, extra: 0.0 })
+        return
+    }
+
+    m.fighters[fi].cool -= dt
+    if (!intent.fire) { m.fighters[fi].latched = false }
+    // On easy a held trigger keeps firing, whatever the gun
+    let held_back = m.fighters[fi].latched && !m.fighters[fi].bot && m.tier != 1 && (!gun.auto || m.fighters[fi].single)
+    if (m.fighters[fi].loading > 0.0) {
+        m.fighters[fi].loading -= dt
+        if (m.fighters[fi].loading <= 0.0) {
+            m.fighters[fi].slots[cur].ammo = gun.clip
+            if (!m.fighters[fi].bot) { m.events.push(MatchEvent { kind: EV_LOADED, a: fi.to_u32(), b: 0, x: 0.0, y: 0.0, z: 0.0, extra: 0.0 }) }
+        }
+    } else if ((intent.reload && m.fighters[fi].slots[cur].ammo < gun.clip) || m.fighters[fi].slots[cur].ammo == 0) {
+        begin_reload(mut m, fi)
+    } else if (intent.fire && !held_back && m.fighters[fi].cool <= 0.0 && m.fighters[fi].swapping <= 0.0) {
+        shoot_fighter(mut m, fi)
+        m.fighters[fi].latched = true
+    }
+}
+
+priv fn step_storm(mut m: Match, dt: f32) {
+    let last = m.storm.stage >= 4 && !m.storm.moving && m.storm.left <= 0.0
+    if (!last) { m.storm.left -= dt }
+    if (m.storm.moving) {
+        let (_, total, _, _) = ring_spec(m.storm.stage.to_u32())
+        let done = engine.math.clampf(1.0 - m.storm.left / total, 0.0, 1.0)
+        m.storm.x = engine.math.lerpf(m.storm.from_x, m.storm.next_x, done)
+        m.storm.z = engine.math.lerpf(m.storm.from_z, m.storm.next_z, done)
+        m.storm.radius = engine.math.lerpf(m.storm.from_r, m.storm.next_r, done)
+    }
+    if (m.storm.left <= 0.0 && !last) {
+        if (m.storm.moving || m.storm.stage < 0) {
+            m.storm.moving = false
+            m.storm.stage += 1
+            if (m.storm.stage >= 5) {
+                m.storm.stage = 4
+                m.storm.left = 0.0
+            } else {
+                let (wait, _, rad, dmg) = ring_spec(m.storm.stage.to_u32())
+                let ang = engine.math.rng_f32(mut m.rng) * engine.math.TAU
+                let slack_mul: f32 = if (m.storm.stage > 0) { 0.75 } else { 0.42 }
+                let slack = (m.storm.radius - rad) * slack_mul * engine.math.rng_f32(mut m.rng)
+                let (sa, ca) = std.f32.sin_cos(ang)
+                m.storm.from_x = m.storm.x; m.storm.from_z = m.storm.z; m.storm.from_r = m.storm.radius
+                m.storm.next_x = m.storm.x + ca * slack
+                m.storm.next_z = m.storm.z + sa * slack
+                m.storm.next_r = rad
+                m.storm.damage = dmg
+                m.storm.left = wait
+                m.events.push(MatchEvent { kind: EV_FORECAST, a: m.storm.stage.to_u32(), b: 0, x: 0.0, y: 0.0, z: 0.0, extra: 0.0 })
+            }
+        } else {
+            m.storm.moving = true
+            let (_, dur, _, _) = ring_spec(m.storm.stage.to_u32())
+            m.storm.left = dur
+            m.events.push(MatchEvent { kind: EV_CLOSING, a: m.storm.stage.to_u32(), b: 0, x: 0.0, y: 0.0, z: 0.0, extra: 0.0 })
+        }
+    }
+    for i in 0..m.fighters.len() {
+        if (!m.fighters[i].alive || m.fighters[i].mode != MODE_FOOT) { continue }
+        let outside = std.f32.hypot(m.fighters[i].x - m.storm.x, m.fighters[i].z - m.storm.z) > m.storm.radius
+        m.fighters[i].fogged = outside
+        if (outside) {
+            m.fighters[i].health -= m.storm.damage * dt * (if (i == 0 && m.tier == 1) { 0.5 } else { 1.0 })
+            if (m.fighters[i].health <= 0.0) {
+                let s = m.fighters[i].shield
+                hurt_fighter(mut m, i, 0.01 + s, -1, false)
+            }
+        }
+    }
+}
+
+priv fn route_goal(m: Match, fi: u64, gx: f32, gz: f32) -> (f32, f32) {
+    let fx = m.fighters[fi].x
+    let fz = m.fighters[fi].z
+    for h in m.land.houses {
+        let here = std.f32.abs(fx - h.x) < h.w && std.f32.abs(fz - h.z) < h.d
+        let there = std.f32.abs(gx - h.x) < h.w && std.f32.abs(gz - h.z) < h.d
+        if (here == there) { continue }
+        let lane = std.f32.abs(fx - h.x) < 0.75
+        if (there && lane && std.f32.abs(fz - h.z) < h.d + 2.2) { return (h.x, h.z) }
+        let s0 = std.f32.hypot(h.d0x - fx, h.d0z - fz) + (if (here) { std.f32.hypot(h.d0x - gx, h.d0z - gz) } else { 0.0 })
+        let s1 = std.f32.hypot(h.d1x - fx, h.d1z - fz) + (if (here) { std.f32.hypot(h.d1x - gx, h.d1z - gz) } else { 0.0 })
+        if (here && !lane) { return (h.x, fz) }
+        return if (s0 < s1) { (h.d0x, h.d0z) } else { (h.d1x, h.d1z) }
+    }
+    (gx, gz)
+}
+
+/// How many rivals already have the player in their sights.
+priv fn hunters(m: Match, but: u64) -> u32 {
+    let n: u32 = 0
+    for i in 1..m.fighters.len() { if (i != but && m.fighters[i].alive && m.fighters[i].m_foe == 0) { n += 1 } }
+    n
+}
+
+priv fn decide_ai(mut m: Match, fi: u64) {
+    let fx = m.fighters[fi].x
+    let fy = m.fighters[fi].y
+    let fz = m.fighters[fi].z
+    let fyaw = m.fighters[fi].yaw
+    let best: f32 = 1e9
+    let foe: i32 = -1
+    for i in 0..m.fighters.len() {
+        if (i == fi || !m.fighters[i].alive || m.fighters[i].mode != MODE_FOOT) { continue }
+        let dx = m.fighters[i].x - fx
+        let dy = m.fighters[i].y - fy
+        let dz = m.fighters[i].z - fz
+        let away = std.f32.hypot(dx, dz)
+        // Easy rivals have to be much closer to notice you, and never gang up
+        if (i == 0 && !m.fighters[0].bot && m.tier == 1 && (away > 40.0 || hunters(m, fi) >= 2)) { continue }
+        if (away > 68.0 || away >= best) { continue }
+        let facing = std.f32.abs(engine.math.wrap_angle(std.f32.atan2(dz, dx) - fyaw))
+        if (facing > 1.25 && away > 9.0 && i.to_i32() != m.fighters[fi].m_foe) { continue }
+        let len = std.f32.max(engine.math.v3_len(engine.math.v3(dx, dy, dz)), 0.001)
+        if (land_trace(mut m.land, fx, fy + EYE_H, fz, dx / len, dy / len, dz / len, len) < len - 0.6) { continue }
+        best = away
+        foe = i.to_i32()
+    }
+    if (foe != m.fighters[fi].m_foe) { m.fighters[fi].m_seen = if (foe == 0 && m.tier == 1) { -0.9 } else { 0.0 } }
+    m.fighters[fi].m_stance = if (foe >= 0 && best > 13.0 && engine.math.rng_f32(mut m.rng) < 0.45) { if (best > 34.0 && engine.math.rng_f32(mut m.rng) < 0.3) { PRONE } else { CROUCH } } else { STAND }
+    m.fighters[fi].m_foe = foe
+    if (engine.math.rng_f32(mut m.rng) < 0.4) { m.fighters[fi].m_side = -m.fighters[fi].m_side }
+    m.fighters[fi].m_jink = 0.4 + engine.math.rng_f32(mut m.rng) * 0.6
+
+    let armed = m.fighters[fi].slots[0].valid || m.fighters[fi].slots[1].valid
+    let cx = if (m.storm.stage >= 0) { m.storm.next_x } else { m.storm.x }
+    let cz = if (m.storm.stage >= 0) { m.storm.next_z } else { m.storm.z }
+    let cr = if (m.storm.stage >= 0) { m.storm.next_r } else { m.storm.radius }
+    let safe = std.f32.hypot(fx - cx, fz - cz) < cr * 0.86
+    let late = m.storm.moving || m.storm.left < 9.0
+    if (!safe && (late || m.fighters[fi].fogged)) {
+        if (!m.fighters[fi].m_goal_safe || std.f32.hypot(m.fighters[fi].m_goal_x - cx, m.fighters[fi].m_goal_z - cz) > cr) {
+            let ang = std.f32.atan2(fz - cz, fx - cx) + (engine.math.rng_f32(mut m.rng) - 0.5) * 1.4
+            let rc = cr * (0.15 + engine.math.rng_f32(mut m.rng) * 0.5)
+            let (sa, ca) = std.f32.sin_cos(ang)
+            m.fighters[fi].m_has_goal = true
+            m.fighters[fi].m_goal_x = cx + ca * rc
+            m.fighters[fi].m_goal_z = cz + sa * rc
+            m.fighters[fi].m_goal_safe = true
+            m.fighters[fi].m_goal_item = -1
+        }
+        return
+    }
+    let close: f32 = if (armed) { 34.0 } else { 90.0 }
+    let found_id: i32 = -1
+    let found_x: f32 = 0.0
+    let found_z: f32 = 0.0
+    for item in m.loot {
+        if (item.y > fy + 2.6 || item.id.to_i32() == m.fighters[fi].m_skip_item) { continue }
+        let want = if (item.kind == LOOT_SHIELD) { m.fighters[fi].shield < 60.0 }
+            else if (item.kind == LOOT_PATCH) { m.fighters[fi].health < 65.0 }
+            else if (item.kind == LOOT_NADE) { m.fighters[fi].nades < 2 && armed }
+            else { (!m.fighters[fi].slots[0].valid && m.fighters[fi].slots[1].kind != item.kind) || (!m.fighters[fi].slots[1].valid && m.fighters[fi].slots[0].kind != item.kind) || !armed }
+        if (!want) { continue }
+        let away = std.f32.hypot(item.x - fx, item.z - fz)
+        if (away < close && std.f32.hypot(item.x - m.storm.x, item.z - m.storm.z) < m.storm.radius) {
+            close = away; found_id = item.id.to_i32(); found_x = item.x; found_z = item.z
+        }
+    }
+    if (found_id >= 0) {
+        m.fighters[fi].m_has_goal = true
+        m.fighters[fi].m_goal_x = found_x
+        m.fighters[fi].m_goal_z = found_z
+        m.fighters[fi].m_goal_safe = false
+        m.fighters[fi].m_goal_item = found_id
+    } else if (!m.fighters[fi].m_has_goal || m.fighters[fi].m_goal_item >= 0 || std.f32.hypot(m.fighters[fi].m_goal_x - fx, m.fighters[fi].m_goal_z - fz) < 3.0 || engine.math.rng_f32(mut m.rng) < 0.03) {
+        let ang = engine.math.rng_f32(mut m.rng) * engine.math.TAU
+        let rc = std.f32.min(cr * 0.8, 105.0) * std.f32.sqrt(engine.math.rng_f32(mut m.rng))
+        let (sa, ca) = std.f32.sin_cos(ang)
+        m.fighters[fi].m_has_goal = true
+        m.fighters[fi].m_goal_x = cx + ca * rc
+        m.fighters[fi].m_goal_z = cz + sa * rc
+        m.fighters[fi].m_goal_safe = false
+        m.fighters[fi].m_goal_item = -1
+    }
+}
+
+priv fn score_weapon_slot(sl: WeaponSlot, away: f32) -> f32 {
+    if (!sl.valid) { -9.0 }
+    else {
+        let sp = weapon_spec(sl.kind)
+        -std.f32.abs(std.f32.ln((away + 3.0) / sp.reach))
+            + (if (sl.kind == W_DROPPER) { -0.9 } else { 0.0 })
+            + sp.damage * 0.001
+            + (if (sl.ammo > 0) { 0.0 } else { -0.7 })
+    }
+}
+
+priv fn think_ai(mut m: Match, fi: u64, dt: f32) -> MatchIntent {
+    let intent = intent_still(m.fighters[fi].yaw, m.fighters[fi].pitch)
+    if (m.fighters[fi].mode == MODE_ABOARD) {
+        intent.jump = m.plane.t > m.fighters[fi].m_leap - 165.0
+        return intent
+    }
+    if (m.fighters[fi].mode == MODE_GLIDE) {
+        if (!m.fighters[fi].m_has_goal) {
+            let p = m.land.places[engine.math.rng_usize(mut m.rng, m.land.places.len())]
+            m.fighters[fi].m_has_goal = true
+            m.fighters[fi].m_goal_x = p.x + (engine.math.rng_f32(mut m.rng) - 0.5) * 40.0
+            m.fighters[fi].m_goal_z = p.z + (engine.math.rng_f32(mut m.rng) - 0.5) * 40.0
+        }
+        let gx = m.fighters[fi].m_goal_x
+        let gz = m.fighters[fi].m_goal_z
+        let away = std.f32.hypot(gx - m.fighters[fi].x, gz - m.fighters[fi].z)
+        intent.yaw = std.f32.atan2(gz - m.fighters[fi].z, gx - m.fighters[fi].x)
+        intent.pitch = if (away < 26.0) { -0.9 } else { -0.25 }
+        intent.forward = if (away > 6.0) { 1.0 } else { 0.0 }
+        return intent
+    }
+
+    m.fighters[fi].m_think -= dt
+    if (m.fighters[fi].m_think <= 0.0) {
+        m.fighters[fi].m_think = 0.22 + engine.math.rng_f32(mut m.rng) * 0.2
+        decide_ai(mut m, fi)
+    }
+
+    let foe_i = m.fighters[fi].m_foe
+    let has_walk = false
+    let walk_x: f32 = 0.0
+    let walk_z: f32 = 0.0
+    let has_live_foe = foe_i >= 0 && m.fighters[foe_i.to_u64()].alive
+
+    if (has_live_foe) {
+        let foe_x = m.fighters[foe_i.to_u64()].x
+        let foe_y = m.fighters[foe_i.to_u64()].y
+        let foe_z = m.fighters[foe_i.to_u64()].z
+        let foe_vx = m.fighters[foe_i.to_u64()].vx
+        let foe_vz = m.fighters[foe_i.to_u64()].vz
+        let dx = foe_x - m.fighters[fi].x
+        let dz = foe_z - m.fighters[fi].z
+        let away = std.f32.hypot(dx, dz)
+        let cur_s = m.fighters[fi].slot.to_u64()
+        let best_s = score_weapon_slot(m.fighters[fi].slots[cur_s], away) + 0.35
+        for oth_s in 0..3u64 {
+            let sc = score_weapon_slot(m.fighters[fi].slots[oth_s], away)
+            if (oth_s != cur_s && sc > best_s) { best_s = sc; intent.slot_req = oth_s.to_i32() }
+        }
+        let gun = weapon_spec(m.fighters[fi].slots[cur_s].kind)
+        m.fighters[fi].m_seen += dt
+        let lead = away / gun.speed
+        let easy_miss: f32 = if (foe_i == 0 && m.tier == 1) { 2.1 } else { 1.0 }
+        let wobble = (0.13 / (1.0 + std.f32.max(0.0, m.fighters[fi].m_seen) * 1.7) + 0.022) / std.f32.max(0.3, m.fighters[fi].m_skill) * easy_miss
+        m.fighters[fi].m_aim += dt * 2.3
+        let tyaw = std.f32.atan2(dz + foe_vz * lead, dx + foe_vx * lead) + std.f32.sin(m.fighters[fi].m_aim * 1.9 + fi.to_f32()) * wobble
+        let lob: f32 = if (gun.drop > 0.0) { gun.drop * lead * lead * 0.5 / std.f32.max(4.0, away) } else { 0.0 }
+        let tpitch = std.f32.atan2(foe_y + (if (gun.blast > 0.0) { 0.1 } else { stance_top(m.fighters[foe_i.to_u64()].stance) * 0.62 }) - m.fighters[fi].y - m.fighters[fi].eye + 0.12, away) + lob + std.f32.cos(m.fighters[fi].m_aim * 2.7 + fi.to_f32()) * wobble * 0.55
+        let turn = 1.0 - std.f32.exp(-dt * (5.0 + m.fighters[fi].m_skill * 5.0))
+        intent.yaw = m.fighters[fi].yaw + engine.math.wrap_angle(tyaw - m.fighters[fi].yaw) * turn
+        intent.pitch = m.fighters[fi].pitch + (tpitch - m.fighters[fi].pitch) * turn
+        let lined = std.f32.abs(engine.math.wrap_angle(tyaw - intent.yaw)) < 0.14 && m.fighters[fi].m_seen > 0.75 - m.fighters[fi].m_skill * 0.35
+        m.fighters[fi].m_rest -= dt
+        if (lined && m.fighters[fi].m_rest <= 0.0) {
+            intent.fire = true
+            m.fighters[fi].m_burst += dt
+            if (m.fighters[fi].m_burst > 0.35 + m.fighters[fi].m_skill * 0.5) {
+                m.fighters[fi].m_burst = 0.0
+                m.fighters[fi].m_rest = 0.75 - m.fighters[fi].m_skill * 0.38 + engine.math.rng_f32(mut m.rng) * 0.4
+            }
+        }
+        let ideal = std.f32.min(gun.reach * 0.75, 30.0)
+        if (!m.fighters[fi].m_goal_safe) {
+            intent.forward = if (away > ideal + 4.0) { 1.0 } else if (away < ideal * 0.4) { -0.8 } else { 0.0 }
+            intent.right = m.fighters[fi].m_side * m.fighters[fi].m_jink
+            intent.stance = m.fighters[fi].m_stance
+            if (intent.stance != STAND) { intent.right *= 0.35; intent.forward *= 0.4 }
+            intent.aim = lined && away > 16.0
+            intent.jump = intent.stance == STAND && engine.math.rng_f32(mut m.rng) < dt * 0.25 * m.fighters[fi].m_skill
+            if (m.fighters[fi].nades > 0 && m.fighters[fi].m_seen > 1.6 && away > 9.0 && away < 26.0 && engine.math.rng_f32(mut m.rng) < dt * 0.16) {
+                intent.grenade = true
+                intent.pitch += away * 0.006
+            }
+        } else if (m.fighters[fi].m_has_goal) {
+            has_walk = true; walk_x = m.fighters[fi].m_goal_x; walk_z = m.fighters[fi].m_goal_z
+        }
+        if (m.fighters[fi].shield + m.fighters[fi].health < 45.0 && m.fighters[fi].m_goal_item >= 0) {
+            has_walk = true; walk_x = m.fighters[fi].m_goal_x; walk_z = m.fighters[fi].m_goal_z
+        }
+    } else if (m.fighters[fi].m_has_goal) {
+        has_walk = true; walk_x = m.fighters[fi].m_goal_x; walk_z = m.fighters[fi].m_goal_z
+    }
+
+    if (has_walk) {
+        let (vx, vz) = route_goal(m, fi, walk_x, walk_z)
+        let bearing = std.f32.atan2(vz - m.fighters[fi].z, vx - m.fighters[fi].x)
+        m.fighters[fi].m_stuck += dt
+        if (m.fighters[fi].m_stuck > 0.55) {
+            let moved = std.f32.hypot(m.fighters[fi].x - m.fighters[fi].m_last_x, m.fighters[fi].z - m.fighters[fi].m_last_z)
+            m.fighters[fi].m_last_x = m.fighters[fi].x
+            m.fighters[fi].m_last_z = m.fighters[fi].z
+            m.fighters[fi].m_stuck = 0.0
+            if (moved < 1.2) {
+                let sgn: f32 = if (engine.math.rng_f32(mut m.rng) < 0.5) { 1.0 } else { -1.0 }
+                m.fighters[fi].m_turn = sgn * (0.9 + engine.math.rng_f32(mut m.rng) * 0.8)
+                m.fighters[fi].m_detour = 0.5 + engine.math.rng_f32(mut m.rng) * 0.5
+                intent.jump = true
+                m.fighters[fi].m_tries += 1
+                if (m.fighters[fi].m_tries > 5) {
+                    m.fighters[fi].m_tries = 0
+                    m.fighters[fi].m_skip_item = m.fighters[fi].m_goal_item
+                    m.fighters[fi].m_has_goal = false
+                }
+            } else {
+                m.fighters[fi].m_tries = 0
+            }
+        }
+        if (m.fighters[fi].m_detour > 0.0) {
+            m.fighters[fi].m_detour -= dt
+            bearing += m.fighters[fi].m_turn
+        }
+        if (!has_live_foe) {
+            intent.yaw = m.fighters[fi].yaw + engine.math.wrap_angle(bearing - m.fighters[fi].yaw) * (1.0 - std.f32.exp(-dt * 9.0))
+            intent.pitch = m.fighters[fi].pitch * (1.0 - dt * 3.0)
+        }
+        let ang = bearing - intent.yaw
+        intent.forward = std.f32.cos(ang)
+        intent.right = std.f32.sin(ang)
+        intent.sprint = !has_live_foe
+        intent.stance = STAND
+    }
+    intent
+}
+
+pub fn match_new(seed: u32, skill: f32, has_player: bool, tier: u32) -> Match {
+    let land = land_new(7)
+    let rng = engine.math.rng_seeded(seed)
+    let heading = engine.math.rng_f32(mut rng) * engine.math.TAU
+    let (sh, ch) = std.f32.sin_cos(heading)
+    let plane = Plane { x: 0.0, y: DROP_HEIGHT, z: 0.0, dx: ch, dz: sh, t: -215.0, side: (engine.math.rng_f32(mut rng) - 0.5) * 60.0 }
+    let storm = Storm {
+        x: 0.0, z: 0.0, radius: 185.0, from_x: 0.0, from_z: 0.0, from_r: 185.0,
+        next_x: 0.0, next_z: 0.0, next_r: 185.0, stage: -1, moving: false, left: 26.0, damage: 1.0
+    }
+    let fighters: Vec<Fighter> = Vec.with_capacity(16)
+    for i in 0..16u32 {
+        let slots: Vec<WeaponSlot> = [
+            WeaponSlot { valid: false, kind: 0, ammo: 0 },
+            WeaponSlot { valid: false, kind: 0, ammo: 0 },
+            WeaponSlot { valid: true, kind: W_DROPPER, ammo: weapon_spec(W_DROPPER).clip }
+        ]
+        // Easy starts you armed, so there is something to do the moment you land
+        let ready = i == 0 && has_player && tier == 1
+        if (ready) { slots[0] = WeaponSlot { valid: true, kind: W_SPRAYER, ammo: weapon_spec(W_SPRAYER).clip } }
+        fighters.push(Fighter {
+            index: i, color: fighter_color(i), bot: i > 0 || !has_player,
+            x: 0.0, y: DROP_HEIGHT, z: 0.0, prev_x: 0.0, prev_y: DROP_HEIGHT, prev_z: 0.0,
+            vx: 0.0, vy: 0.0, vz: 0.0, yaw: heading, pitch: 0.0,
+            health: 100.0, shield: if (ready) { 50.0 } else { 0.0 }, alive: true, mode: MODE_ABOARD, kills: 0, place: 0,
+            slots, slot: if (ready) { 0 } else { SIDEARM.to_u32() }, cool: 0.0, loading: 0.0, step: 0.0, grounded: false,
+            hurt: 0.0, kick: 0.0, aiming: false, fogged: false, coyote: 0.0, jump_buf: 0.0,
+            stance: STAND, sprint: false, lean: 0.0, ads: 0.0, eye: 1.62, chute: false, air_time: 0.0,
+            kits: if (ready) { 1 } else { 0 }, nades: if (i == 0) { 1 } else { 0 }, healing: 0.0, throwing: 0.0, swapping: 0.0,
+            single: false, latched: false, since_shot: 9.0, since_hurt: 9.0, dead_for: 0.0, m_stance: STAND,
+            m_leap: 60.0 + engine.math.rng_f32(mut rng) * 210.0,
+            m_think: engine.math.rng_f32(mut rng),
+            m_aim: 0.0, m_seen: 0.0, m_jink: 1.0, m_side: 1.0, m_burst: 0.0, m_rest: 0.0,
+            m_skill: skill * (0.7 + engine.math.rng_f32(mut rng) * 0.6),
+            m_stuck: 0.0, m_turn: 0.0, m_detour: 0.0,
+            m_has_goal: false, m_goal_x: 0.0, m_goal_z: 0.0, m_goal_safe: false,
+            m_goal_item: -1, m_skip_item: -1, m_foe: -1,
+            m_last_x: 0.0, m_last_z: 0.0, m_tries: 0
+        })
+    }
+
+    let m = Match {
+        tier: if (tier == 0) { 2 } else { tier }, free_yaw: 0.0, free_pitch: 0.0, kick_pitch: 0.0, kick_yaw: 0.0, climbed: 0.0,
+        land, fighters, balls: Vec.with_capacity(64), loot: Vec.with_capacity(160),
+        events: Vec.with_capacity(48), storm, plane, rng,
+        time: 0.0, alive: 16, over: false, next_loot_id: 1,
+        hit_id: 0, hit_amount: 0, hit_head: false, hit_shield: false,
+        hurt_from_x: 0.0, hurt_from_z: 0.0, hurt_left: 0.0,
+        muzzle_x: 0.0, muzzle_y: 0.0, muzzle_z: 0.0, muzzle_life: 0.0, shake: 0.0
+    }
+
+    for sp in m.land.spots {
+        let roll = engine.math.rng_f32(mut m.rng)
+        let kind: u32 = if (roll < 0.27) { W_SPRAYER }
+            else if (roll < 0.45) { W_SCATTER }
+            else if (roll < 0.57) { W_LONGSHOT }
+            else if (roll < 0.64) { W_SPLASH }
+            else if (roll < 0.72) { LOOT_NADE }
+            else if (roll < 0.87) { LOOT_SHIELD }
+            else { LOOT_PATCH }
+        drop_loot(mut m, kind, sp.x, sp.y, sp.z)
+        if (engine.math.rng_f32(mut m.rng) < 0.45) {
+            let ek = if (engine.math.rng_f32(mut m.rng) < 0.55) { LOOT_SHIELD } else { LOOT_PATCH }
+            drop_loot(mut m, ek, sp.x + 1.1, sp.y, sp.z + 0.5)
+        }
+    }
+    match_step(mut m, intent_still(heading, -0.2), 0.0)
+    m
+}
+
+pub fn match_step(mut m: Match, player_intent: MatchIntent, dt: f32) {
+    m.time += dt
+    m.hurt_left = std.f32.max(0.0, m.hurt_left - dt)
+    m.muzzle_life = std.f32.max(0.0, m.muzzle_life - dt)
+    m.shake = std.f32.max(0.0, m.shake - dt)
+    m.plane.t += dt * 34.0
+    m.plane.x = m.plane.dx * m.plane.t - m.plane.dz * m.plane.side
+    m.plane.z = m.plane.dz * m.plane.t + m.plane.dx * m.plane.side
+    step_storm(mut m, dt)
+    for i in 0..m.fighters.len() {
+        if (!m.fighters[i].alive) { m.fighters[i].dead_for += dt; continue }
+        // Easy heals you back up between fights; medium only patches you to half
+        if (i == 0 && !m.fighters[0].bot && m.fighters[0].since_hurt > 5.0 && !m.fighters[0].fogged) {
+            let (cap, rate): (f32, f32) = match m.tier { 1 => (100.0, 7.0), 2 => (50.0, 2.5), _ => (0.0, 0.0) }
+            if (m.fighters[0].health < cap) { m.fighters[0].health = std.f32.min(cap, m.fighters[0].health + rate * dt) }
+        }
+        let intent = if (m.fighters[i].bot) { think_ai(mut m, i, dt) } else { player_intent }
+        act_fighter(mut m, i, intent, dt)
+    }
+    move_balls(mut m, dt)
+}

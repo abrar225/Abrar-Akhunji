@@ -1,0 +1,201 @@
+namespace engine.stage
+
+// What both games need to get a frame to the host: per-mesh instance bins, lights, the camera block,
+// camera-facing particles and the frame header.
+
+/// Per-instance colour and surface overrides. Negative rough or metal keeps the mesh's own.
+@derive(Copy)
+pub struct Dye {
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32
+    pub rough: f32
+    pub metal: f32
+    pub glow: f32
+    pub extra: f32
+}
+pub fn plain() -> Dye { Dye { r: 1.0, g: 1.0, b: 1.0, a: 1.0, rough: -1.0, metal: -1.0, glow: 0.0, extra: 0.0 } }
+pub fn dyed(c: (f32, f32, f32)) -> Dye { let (r, g, b) = c; Dye { r, g, b, ..plain() } }
+
+/// Camera-facing sprite: 1 smoke or dust, 2 muzzle flash, 3 glow, 4 streak along its velocity.
+@derive(Copy)
+pub struct Puff {
+    pub on: bool
+    pub kind: u32
+    pub at: engine.math.Vec3
+    pub vel: engine.math.Vec3
+    pub life: f32
+    pub span: f32
+    pub size: f32
+    pub grow: f32
+    pub drag: f32
+    pub fall: f32
+    pub spin: f32
+    pub r: f32
+    pub g: f32
+    pub b: f32
+    pub a: f32
+    pub floor: f32   // smoke fades out as it nears this height
+}
+pub fn puff_new(kind: u32, at_p: engine.math.Vec3, vel: engine.math.Vec3, life: f32, size: f32) -> Puff {
+    Puff { on: true, kind, at: at_p, vel, life, span: life, size, grow: 0.0, drag: 0.0, fall: 0.0, spin: 0.0, r: 1.0, g: 1.0, b: 1.0, a: 1.0, floor: -1.0e6 }
+}
+
+pub struct Stage {
+    pub bins: Vec<Vec<f32>>
+    pub instances: Vec<f32>
+    pub draws: engine.abi.ByteWriter
+    pub lights: engine.abi.ByteWriter
+    pub header: engine.abi.ByteWriter
+    pub globals: Vec<f32>
+    pub draw_count: u32
+    pub inst_count: u32
+    pub light_count: u32
+    pub puffs: Vec<Puff>
+    pub puff_i: u64
+}
+
+pub fn stage_new(meshes: u32, puffs: u64) -> Stage {
+    let bins: Vec<Vec<f32>> = Vec.with_capacity(meshes.to_u64())
+    for _ in 0..meshes { bins.push(Vec.new()) }
+    let gone = puff_new(1, engine.math.v3_zero(), engine.math.v3_zero(), 1.0, 0.1)
+    Stage {
+        bins, instances: Vec.with_capacity(32768), draws: engine.abi.writer_new(4096), lights: engine.abi.writer_new(512), header: engine.abi.writer_new(128),
+        globals: Vec.filled(engine.abi.CAMERA_GLOBALS_FLOATS.to_u64(), 0.0), draw_count: 0, inst_count: 0, light_count: 0,
+        puffs: Vec.filled(puffs, Puff { on: false, ..gone }), puff_i: 0
+    }
+}
+pub fn begin(mut st: Stage) {
+    st.instances.clear()
+    st.draws.data.clear()
+    st.lights.data.clear()
+    st.draw_count = 0
+    st.inst_count = 0
+    st.light_count = 0
+}
+
+pub fn stamp(mut st: Stage, mesh: u32, f: engine.model.Xf, s: engine.math.Vec3, d: Dye) {
+    let i = mesh.to_u64()
+    engine.model.xf_put(f, s, mut st.bins[i])
+    for q in [d.r, d.g, d.b, d.a, d.rough, d.metal, d.glow, d.extra] { st.bins[i].push(q) }
+}
+pub fn stamp1(mut st: Stage, mesh: u32, f: engine.model.Xf) { stamp(mut st, mesh, f, engine.math.v3(1.0, 1.0, 1.0), plain()) }
+
+/// Moves a mesh's bin into the frame as one instanced draw.
+pub fn flush(mut st: Stage, mesh: u32, shader: u32, tex: u32, flags: u32, ux: f32, uy: f32, ea: f32, eb: f32) {
+    let i = mesh.to_u64()
+    let count = (st.bins[i].len() / 24).to_u32()
+    if (count == 0) { return }
+    for k in 0..st.bins[i].len() { let q = st.bins[i][k]; st.instances.push(q) }
+    st.bins[i].clear()
+    engine.abi.push_draw_cmd(mut st.draws, shader, mesh, tex, engine.abi.NO_TEX, engine.abi.NO_TEX, st.inst_count, count, flags, ux, uy, ea, eb)
+    st.draw_count += 1
+    st.inst_count += count
+}
+
+pub fn lamp(mut st: Stage, p: engine.math.Vec3, spot: bool, c: (f32, f32, f32), power: f32, d: engine.math.Vec3, range: f32) {
+    if (st.light_count >= engine.abi.MAX_LIGHTS) { return }
+    let (r, g, b) = c
+    engine.abi.push_light(mut st.lights, p.x, p.y, p.z, if (spot) { 1.0 } else { 0.0 }, r, g, b, power, d.x, d.y, d.z, range)
+    st.light_count += 1
+}
+
+/// Fills the camera block the shaders share. `rows` are eye, sun direction, sun colour, three sky colours,
+/// ground, haze colour, haze range and surroundings, in that order.
+pub fn camera(
+    mut st: Stage, eye: engine.math.Vec3, look: engine.math.Vec3, up: engine.math.Vec3, fov: f32, aspect: f32, near: f32,
+    sun: engine.math.Vec3, focus: engine.math.Vec3, near_half: f32, near_res: f32, far_at: engine.math.Vec3, far_half: f32, depth: f32,
+    rows: [(f32, f32, f32, f32)], probe: engine.math.Vec3
+) {
+    let view: Vec<f32> = Vec.filled(16, 0.0)
+    let proj: Vec<f32> = Vec.filled(16, 0.0)
+    let vp: Vec<f32> = Vec.filled(16, 0.0)
+    let a: Vec<f32> = Vec.filled(16, 0.0)
+    let b: Vec<f32> = Vec.filled(16, 0.0)
+    engine.math.mat4_look_at(eye, engine.math.v3_add(eye, look), up, mut view)
+    engine.math.mat4_perspective(fov, aspect, near, 900.0, mut proj)
+    engine.math.mat4_mul(proj, view, mut vp)
+    engine.math.mat4_shadow_vp(focus, sun, near_half, 10.0, depth, near_res, mut a)
+    engine.math.mat4_shadow_vp(far_at, sun, far_half, 10.0, depth, 4096.0, mut b)
+    for i in 0..16u64 {
+        st.globals[i] = view[i]
+        st.globals[16 + i] = proj[i]
+        st.globals[32 + i] = vp[i]
+        st.globals[48 + i] = a[i]
+        st.globals[104 + i] = b[i]
+    }
+    for i in 0..10u64 {
+        let (x, y, z, w) = rows[i]
+        st.globals[64 + i * 4] = x; st.globals[65 + i * 4] = y; st.globals[66 + i * 4] = z; st.globals[67 + i * 4] = w
+    }
+    st.globals[120] = probe.x; st.globals[121] = probe.y; st.globals[122] = probe.z
+    st.globals[123] = near_half * 2.0 / near_res
+}
+
+pub fn puff(mut st: Stage, p: Puff) {
+    let slot = st.puff_i % st.puffs.len()
+    st.puff_i += 1
+    st.puffs[slot] = p
+}
+pub fn clear_puffs(mut st: Stage) { for i in 0..st.puffs.len() { st.puffs[i].on = false } }
+pub fn step_puffs(mut st: Stage, dt: f32) {
+    for i in 0..st.puffs.len() {
+        if (!st.puffs[i].on) { continue }
+        let p = st.puffs[i]
+        p.life -= dt
+        p.on = p.life > 0.0
+        p.vel = engine.math.v3_scale(p.vel, std.f32.exp(-p.drag * dt))
+        p.vel.y -= p.fall * dt
+        p.at = engine.math.v3_add(p.at, engine.math.v3_scale(p.vel, dt))
+        p.size += p.grow * dt * engine.math.clampf(p.life / p.span, 0.0, 1.0)
+        p.spin += dt * 0.4
+        st.puffs[i] = p
+    }
+}
+/// Draws the particles on a flat quad mesh: smoke blended first, then everything that glows.
+pub fn draw_puffs(mut st: Stage, quad: u32) {
+    let base = engine.abi.DF_DEPTH_WRITE_OFF | engine.abi.DF_DOUBLE_SIDED | engine.abi.DF_DYNAMIC
+    let one = engine.math.v3(1.0, 1.0, 1.0)
+    for bright in [false, true] {
+        for i in 0..st.puffs.len() {
+            let q = st.puffs[i]
+            if (!q.on || (q.kind != 1) != bright) { continue }
+            let t = engine.math.clampf(q.life / q.span, 0.0, 1.0)
+            let long: f32 = if (q.kind == 4) { engine.math.v3_len(q.vel) * 0.022 + q.size * 2.0 } else { 0.0 }
+            let f = engine.model.Xf { x: engine.math.v3(q.size, q.spin, long), y: q.vel, z: engine.math.v3(q.floor, 0.0, 1.0), o: q.at }
+            let a = if (bright) { q.a * t } else { q.a * t * std.f32.min(1.0, (1.0 - t) * 9.0 + 0.25) }
+            stamp(mut st, quad, f, one, Dye { r: q.r, g: q.g, b: q.b, a, rough: q.kind.to_f32(), metal: 0.0, glow: 0.0, extra: q.spin })
+        }
+        flush(mut st, quad, engine.abi.SHADER_PARTICLE, engine.abi.NO_TEX, base | (if (bright) { engine.abi.DF_ADDITIVE } else { engine.abi.DF_ALPHA_BLEND }), 1.0, 1.0, 0.0, 0.0)
+    }
+}
+
+@derive(Copy)
+pub struct Finish {
+    pub time: f32
+    pub dt: f32
+    pub flags: u32
+    pub meshes: u32
+    pub textures: u32
+    pub exposure: f32
+    pub bloom_from: f32
+    pub bloom: f32
+    pub zoom_blur: f32
+    pub edge: (f32, f32, f32, f32)   // tint and strength at the edge of the picture
+    pub map_w: u32
+    pub map_h: u32
+    pub map_dirty: bool
+    pub world: u32                   // bumps when anything that stands still changes
+    pub shade_reach: f32             // ambient occlusion radius, 0 for none
+    pub bone_rows: u32
+}
+pub fn finish(mut st: Stage, f: Finish) {
+    let (er, eg, eb, ea) = f.edge
+    st.header.data.clear()
+    for q in [engine.abi.FRAME_MAGIC, engine.abi.ABI_VERSION, f.time.to_bits(), f.dt.to_bits(), f.flags, f.meshes, f.textures, st.draw_count, st.inst_count, st.light_count,
+        f.exposure.to_bits(), f.bloom_from.to_bits(), f.bloom.to_bits(), f.zoom_blur.to_bits(), er.to_bits(), eg.to_bits(), eb.to_bits(), ea.to_bits(),
+        f.map_w, f.map_h, if (f.map_dirty) { 1 } else { 0 }, f.world, f.shade_reach.to_bits(), f.bone_rows] {
+        engine.abi.push_u32(mut st.header, q)
+    }
+}

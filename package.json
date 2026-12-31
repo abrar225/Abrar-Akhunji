@@ -31,6 +31,8 @@
     "assets:optimize": "uv run --with pillow --with fonttools --with brotli python scripts/prepare-room-assets.py && uv run --with pillow python scripts/asset-manifest.py",
     "build:versions": "node scripts/build-versions.mjs",
     "build:release": "node scripts/build-release.mjs",
+    "build:blood": "node scripts/build-blood-games.mjs",
+    "test:blood": "node scripts/build-blood-games.mjs --test",
     "test:studio": "node tests/e2e/with-preview.mjs desk-os studio-apps studio-sound games",
     "test:versions": "node tests/e2e/versions.mjs"
   },

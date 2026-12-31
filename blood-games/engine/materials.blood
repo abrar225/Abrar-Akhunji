@@ -1,0 +1,327 @@
+namespace engine.materials
+
+// Tileable surface materials, painted once on the GPU into two texture arrays at start-up:
+// uMatA = linear albedo + opacity, uMatB = normal xy + roughness + occlusion.
+// "Tint" materials stay near white so vertex or instance colour decides the hue.
+
+pub const MAT_NONE: u8 = 0
+pub const MAT_GRASS: u8 = 1
+pub const MAT_DIRT: u8 = 2
+pub const MAT_ROCK: u8 = 3
+pub const MAT_SAND: u8 = 4
+pub const MAT_PLASTER: u8 = 5
+pub const MAT_CONCRETE: u8 = 6
+pub const MAT_ROOF: u8 = 7
+pub const MAT_PLANKS: u8 = 8
+pub const MAT_BARK: u8 = 9
+pub const MAT_CLOTH: u8 = 10
+pub const MAT_LEATHER: u8 = 11
+pub const MAT_PAINT: u8 = 12
+pub const MAT_STEEL: u8 = 13
+pub const MAT_ASPHALT: u8 = 14
+pub const MAT_WALNUT: u8 = 15
+pub const MAT_LEAVES: u8 = 16
+pub const MAT_NEEDLES: u8 = 17
+pub const MAT_WEAVE: u8 = 18
+pub const MAT_PLASTIC: u8 = 19
+pub const MAT_AIRFRAME: u8 = 20
+pub const MAT_CAMO: u8 = 21
+pub const MAT_FLOOR: u8 = 22
+pub const MAT_PAPER: u8 = 23
+pub const MAT_GRAIN: u8 = 24
+
+// Texture repeats per world metre for each material.
+pub const SCALES: str = """
+const float MAT_SCALE[25] = float[25](
+    1.0, 0.42, 0.30, 0.30, 0.26, 0.34, 0.34, 0.55,
+    0.50, 0.55, 1.90, 8.50, 0.70, 2.20, 0.45, 1.00,
+    1.0, 1.0, 11.0, 6.00, 0.20, 0.85, 0.50, 8.00,
+    2.40);
+"""
+
+pub const BAKE_FS: str = """
+in vec2 vUv;
+uniform int uLayer;
+layout(location=0) out vec4 oA;
+layout(location=1) out vec4 oB;
+const float PI = 3.14159265359;
+
+vec3 C; float H, R, O, A, K;
+
+float h1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float vn(vec2 p, vec2 per, float s) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float a = h1(mod(i, per) + s), b = h1(mod(i + vec2(1.0, 0.0), per) + s);
+    float c = h1(mod(i + vec2(0.0, 1.0), per) + s), d = h1(mod(i + 1.0, per) + s);
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float fbm(vec2 uv, vec2 per, int oct, float s) {
+    float a = 0.5, r = 0.0, n = 0.0;
+    for (int i = 0; i < oct; i++) { r += a * vn(uv * per, per, s + float(i) * 17.0); n += a; a *= 0.5; per *= 2.0; }
+    return r / n;
+}
+vec3 vor(vec2 uv, vec2 per, float s) {
+    vec2 p = uv * per, i = floor(p), f = p - i;
+    float a = 9.0, b = 9.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 g = vec2(x, y);
+        vec2 c = mod(i + g, per) + s;
+        vec2 o = g + h2(c) - f;
+        float d = dot(o, o);
+        if (d < a) { b = a; a = d; id = h1(c + 5.0); } else if (d < b) b = d;
+    }
+    return vec3(sqrt(a), sqrt(b), id);
+}
+float line(float x, float w, float s) { return smoothstep(w + s, w, abs(x)); }
+
+void leafAt(vec2 p, vec2 c, float ang, float len, float wide, float tone) {
+    vec2 q = p - c;
+    float s = sin(ang), k = cos(ang);
+    q = vec2(q.x * k + q.y * s, -q.x * s + q.y * k);
+    float t = q.y / len;
+    if (t < 0.0 || t > 1.0) return;
+    float w = wide * pow(sin(t * PI * 0.94 + 0.12), 0.75) * (1.0 - t * 0.25);
+    float d = abs(q.x);
+    if (d > w) return;
+    A = 1.0;
+    float vein = line(q.x, 0.0014, 0.0016) * 0.4 + line(fract(t * 9.0 + d / wide * 1.2) - 0.5, 0.05, 0.1) * 0.10;
+    C = mix(vec3(0.070, 0.118, 0.024), vec3(0.165, 0.215, 0.052), tone) * (0.72 + 0.4 * t + vein);
+    H = 0.5 + tone * 0.3 - d / wide * 0.22;
+    R = 0.46;
+}
+
+void surface(vec2 uv) {
+    C = vec3(1.0); H = 0.5; R = 0.5; O = 1.0; A = 1.0; K = 2.0;
+    if (uLayer == 1) {                                    // turf seen from above
+        float n = fbm(uv, vec2(5.0), 5, 1.0);
+        float fine = vn(uv * vec2(90.0, 128.0), vec2(90.0, 128.0), 3.0) * 0.6 + vn(uv * vec2(160.0, 70.0), vec2(160.0, 70.0), 7.0) * 0.4;
+        float thatch = smoothstep(0.55, 0.75, fbm(uv, vec2(9.0), 4, 21.0));
+        C = mix(vec3(0.050, 0.070, 0.018), vec3(0.120, 0.135, 0.040), fine * 0.75 + n * 0.35);
+        C = mix(C, vec3(0.150, 0.118, 0.062) * (0.6 + 0.7 * fine), thatch * 0.42);
+        H = fine * 0.5 + n * 0.5; R = 0.58; O = 0.45 + 0.55 * smoothstep(0.2, 0.7, fine); K = 3.2;
+    } else if (uLayer == 2) {                             // packed earth and pebbles
+        float n = fbm(uv, vec2(4.0), 6, 11.0);
+        vec3 v = vor(uv, vec2(22.0), 3.0);
+        float peb = smoothstep(0.30, 0.14, v.x) * step(0.80, v.z);
+        C = mix(vec3(0.128, 0.086, 0.052), vec3(0.262, 0.194, 0.128), n);
+        C = mix(C, vec3(0.21, 0.185, 0.155) * (0.5 + 0.7 * v.z), peb * 0.8);
+        H = n * 0.7 + peb * 0.35; R = 0.56 - peb * 0.12; O = 0.7 + 0.3 * n; K = 3.4;
+    } else if (uLayer == 3) {                             // layered cliff
+        vec2 q = uv + vec2(0.0, fbm(uv, vec2(3.0), 4, 2.0) * 0.10);
+        float strata = fbm(q, vec2(2.0, 12.0), 5, 9.0);
+        float n = fbm(uv, vec2(9.0), 5, 31.0);
+        // A few long fractures rather than a net of cells
+        float fr = abs(fbm(q + 0.13, vec2(3.0, 4.0), 5, 17.0) - 0.5);
+        float crack = mix(1.0, smoothstep(0.002, 0.030, fr), smoothstep(0.40, 0.60, fbm(uv, vec2(3.0), 2, 71.0)));
+        vec3 v = vor(uv + n * 0.10, vec2(3.0, 4.0), 8.0);
+        C = mix(vec3(0.110, 0.100, 0.090), vec3(0.330, 0.305, 0.270), strata * 0.65 + n * 0.35) * mix(0.35, 1.0, crack);
+        C = mix(C, vec3(0.10, 0.115, 0.05), smoothstep(0.6, 0.8, fbm(uv, vec2(6.0), 4, 55.0)) * 0.4);
+        H = strata * 0.45 + n * 0.45 + crack * 0.30 + v.x * 0.20; R = 0.54; O = 0.50 + 0.50 * crack; K = 5.0;
+    } else if (uLayer == 4) {                             // sand
+        float n = fbm(uv, vec2(6.0), 5, 5.0);
+        float rip = sin((uv.y * 11.0 + fbm(uv, vec2(3.0), 3, 8.0) * 2.2) * 6.28318) * 0.5 + 0.5;
+        float g = h1(floor(uv * 512.0));
+        C = mix(vec3(0.420, 0.320, 0.200), vec3(0.610, 0.500, 0.345), n * 0.7 + rip * 0.2) * (0.90 + 0.2 * g);
+        H = rip * 0.35 + n * 0.5 + g * 0.05; R = 0.56; O = 0.8 + 0.2 * rip; K = 2.0;
+    } else if (uLayer == 5) {                             // weathered plaster (tint)
+        float n = fbm(uv, vec2(3.0), 6, 4.0);
+        float fine = fbm(uv, vec2(40.0), 3, 14.0);
+        vec3 v = vor(uv + fbm(uv, vec2(4.0), 4, 2.0) * 0.12, vec2(3.0), 6.0);
+        float crack = smoothstep(0.018, 0.004, v.y - v.x) * smoothstep(0.55, 0.7, fbm(uv, vec2(4.0), 3, 77.0));
+        float chip = smoothstep(0.735, 0.76, fbm(uv, vec2(6.0), 5, 91.0));
+        C = vec3(0.78 + 0.22 * n) * mix(vec3(1.0), vec3(0.80, 0.74, 0.66), smoothstep(0.5, 0.85, fbm(uv, vec2(2.0, 7.0), 5, 40.0)) * 0.55);
+        C = mix(C, vec3(0.44, 0.41, 0.38), chip);
+        C *= 1.0 - crack * 0.6;
+        H = 0.5 + fine * 0.18 + n * 0.12 - chip * 0.25 - crack * 0.3; R = 0.5 + chip * 0.1; O = 1.0 - crack * 0.5 - chip * 0.12; K = 2.6;
+    } else if (uLayer == 6) {                             // cast concrete (tint)
+        float n = fbm(uv, vec2(4.0), 6, 61.0);
+        vec3 v = vor(uv, vec2(26.0), 9.0);
+        float pit = smoothstep(0.16, 0.08, v.x) * step(0.72, v.z);
+        float seam = min(abs(fract(uv.y * 2.0) - 0.5), 1.0);
+        float joint = smoothstep(0.008, 0.003, seam);
+        C = vec3(0.70 + 0.36 * n) * (1.0 - pit * 0.35) * (1.0 - joint * 0.35);
+        C *= mix(vec3(1.0), vec3(0.72, 0.68, 0.60), smoothstep(0.55, 0.8, fbm(uv, vec2(5.0, 2.0), 5, 12.0)) * 0.6);
+        H = n * 0.4 - pit * 0.35 - joint * 0.3; R = 0.52; O = 1.0 - pit * 0.4 - joint * 0.3; K = 3.0;
+    } else if (uLayer == 7) {                             // clay pantiles (tint)
+        vec2 p = uv * vec2(7.0, 4.0);
+        float row = floor(p.y);
+        float fy = fract(p.y);
+        float cx = fract(p.x) - 0.5;
+        float id = h1(vec2(mod(floor(p.x), 7.0), mod(row, 4.0)) + 3.0);
+        float barrel = sqrt(max(0.0, 1.0 - pow(cx * 2.05, 2.0)));
+        float lip = smoothstep(0.0, 0.10, fy);
+        float n = fbm(uv, vec2(12.0), 4, 6.0);
+        C = mix(vec3(0.62, 0.52, 0.46), vec3(1.0, 0.92, 0.86), id * 0.6 + n * 0.4) * (0.45 + 0.55 * barrel) * (0.55 + 0.45 * lip);
+        H = barrel * 0.8 + fy * 0.35; R = 0.52; O = 0.35 + 0.65 * barrel * lip; K = 9.0;
+    } else if (uLayer == 8) {                             // rough planks (tint)
+        float px = uv.x * 6.0;
+        float id = h1(vec2(mod(floor(px), 6.0), 2.0));
+        float fx = fract(px);
+        float gap = smoothstep(0.02, 0.05, fx) * smoothstep(0.98, 0.95, fx);
+        vec2 g = vec2(uv.x * 6.0, uv.y + id);
+        float grain = fbm(vec2(uv.x, fract(uv.y + id * 3.0)), vec2(72.0, 4.0), 4, id * 9.0);
+        float knot = smoothstep(0.09, 0.02, length((vec2(fx, fract(uv.y * 1.0 + id * 5.0)) - vec2(0.5, 0.4)) * vec2(0.3, 1.0)));
+        float nail = smoothstep(0.012, 0.007, length((vec2(fx - 0.5, fract(uv.y * 2.0) - 0.06)) * vec2(0.166, 0.5)));
+        C = mix(vec3(0.46, 0.36, 0.26), vec3(1.0, 0.86, 0.68), grain) * (0.7 + 0.45 * id);
+        C = mix(C, C * vec3(0.42, 0.34, 0.28), knot) * mix(0.25, 1.0, gap);
+        C = mix(C, vec3(0.16), nail);
+        H = grain * 0.35 + gap * 0.6 - knot * 0.1; R = 0.54; O = 0.35 + 0.65 * gap; K = 4.5;
+    } else if (uLayer == 9) {                             // bark
+        float w = fbm(uv, vec2(4.0, 3.0), 4, 8.0);
+        float rid = 1.0 - abs(fbm(uv + vec2(w * 0.07, 0.0), vec2(14.0, 3.0), 5, 3.0) * 2.0 - 1.0);
+        rid = pow(rid, 2.4);
+        C = mix(vec3(0.036, 0.026, 0.019), vec3(0.200, 0.158, 0.118), 1.0 - rid) * (0.75 + 0.5 * w);
+        H = 1.0 - rid; R = 0.6; O = 0.35 + 0.65 * (1.0 - rid); K = 6.0;
+    } else if (uLayer == 10) {                            // heavy cotton with folds (tint)
+        // Uneven threads both ways: an even grid this fine turns into ripples on screen
+        float weave = vn(uv * vec2(256.0, 48.0), vec2(256.0, 48.0), 61.0) * 0.5 + vn(uv * vec2(48.0, 256.0), vec2(48.0, 256.0), 67.0) * 0.5;
+        vec2 q = uv + vec2(fbm(uv, vec2(3.0), 3, 5.0), fbm(uv, vec2(3.0), 3, 15.0)) * 0.22;
+        float fold = 1.0 - abs(fbm(q, vec2(3.0, 5.0), 3, 33.0) * 2.0 - 1.0);
+        fold = pow(fold, 1.8);
+        float dirt = fbm(uv, vec2(4.0), 5, 44.0);
+        C = vec3(0.72 + 0.18 * weave) * (0.80 + 0.30 * dirt) * (0.82 + 0.26 * fold);
+        H = weave * 0.05 + fold * 1.0; R = 0.64; O = 0.62 + 0.38 * fold; K = 3.2;
+    } else if (uLayer == 11) {                            // leather and rubber (tint)
+        vec3 v = vor(uv, vec2(34.0), 2.0);
+        float n = fbm(uv, vec2(5.0), 4, 3.0);
+        C = vec3(0.76 + 0.24 * n);
+        H = smoothstep(0.0, 0.35, v.y - v.x) * 0.5 + n * 0.3; R = 0.44 + 0.14 * n; O = 0.8 + 0.2 * smoothstep(0.0, 0.3, v.y - v.x); K = 1.6;
+    } else if (uLayer == 12) {                            // painted metal, chipped (tint)
+        float n = fbm(uv, vec2(5.0), 5, 23.0);
+        float chip = smoothstep(0.70, 0.725, fbm(uv, vec2(9.0), 5, 71.0));
+        float scr = smoothstep(0.92, 0.99, vn(uv * vec2(7.0, 220.0), vec2(7.0, 220.0), 4.0)) * step(0.55, vn(uv * 6.0, vec2(6.0), 9.0));
+        C = vec3(0.82 + 0.18 * n);
+        C = mix(C, vec3(0.34, 0.29, 0.25), chip) + scr * 0.12;
+        H = 0.5 - chip * 0.25 - scr * 0.1; R = 0.38 + 0.18 * n + chip * 0.2; O = 1.0 - chip * 0.2; K = 1.6;
+    } else if (uLayer == 13) {                            // parkerised gun steel (tint)
+        float g = h1(floor(uv * 512.0));
+        float n = fbm(uv, vec2(6.0), 5, 13.0);
+        float rub = smoothstep(0.62, 0.8, fbm(uv, vec2(4.0, 9.0), 4, 30.0));
+        C = vec3(0.80 + 0.16 * n + 0.06 * g) + rub * 0.32;
+        H = g * 0.06 + n * 0.1; R = 0.48 + 0.10 * n - rub * 0.16; K = 1.0;
+    } else if (uLayer == 14) {                            // asphalt (tint)
+        vec3 v = vor(uv, vec2(64.0), 7.0);
+        float n = fbm(uv, vec2(4.0), 5, 2.0);
+        float st = smoothstep(0.42, 0.15, v.x);
+        C = vec3(0.60 + 0.30 * n) * (0.70 + 0.55 * st * v.z);
+        H = st * 0.5 + n * 0.2; R = 0.56 - 0.08 * st; O = 0.72 + 0.28 * st; K = 0.75;
+    } else if (uLayer == 15) {                            // oiled walnut, boards along x
+        float by = uv.y * 4.0;
+        float bid = h1(vec2(mod(floor(by), 4.0), 9.0));
+        vec2 g = vec2(fract(uv.x + bid), uv.y);
+        float warp = fbm(g, vec2(2.0, 5.0), 4, 3.0 + bid * 7.0);
+        float ring = sin((fract(by) * 3.0 + warp * 5.5 + bid * 4.0) * 6.28318) * 0.5 + 0.5;
+        float fibre = fbm(g, vec2(6.0, 170.0), 3, 12.0);
+        float pore = smoothstep(0.70, 0.86, vn(g * vec2(26.0, 330.0), vec2(26.0, 330.0), 5.0));
+        float seam = smoothstep(0.004, 0.012, min(fract(by), 1.0 - fract(by)));
+        C = mix(vec3(0.115, 0.058, 0.030), vec3(0.310, 0.176, 0.096), ring * 0.45 + fibre * 0.55) * (0.78 + 0.42 * bid);
+        C *= (1.0 - pore * 0.38) * (0.45 + 0.55 * seam);
+        H = fibre * 0.18 - pore * 0.22 + seam * 0.4; R = 0.40 + 0.14 * (1.0 - ring) + pore * 0.12; O = 0.6 + 0.4 * seam; K = 1.5;
+    } else if (uLayer == 16) {                            // leafy twig card
+        A = 0.0; C = vec3(0.070, 0.110, 0.028); H = 0.3; K = 2.6; R = 0.46;
+        vec2 p = uv - vec2(0.5, 0.04);
+        for (int b = 0; b < 5; b++) {
+            float ba = (float(b) - 2.0) * 0.34;
+            vec2 d = vec2(sin(ba), cos(ba));
+            float L = 0.86 - abs(float(b) - 2.0) * 0.10;
+            float t = clamp(dot(p, d), 0.0, L * 0.9);
+            if (length(p - d * t) < 0.007 * (1.2 - t)) { A = 1.0; C = vec3(0.060, 0.042, 0.024); H = 0.3; }
+        }
+        for (int i = 0; i < 78; i++) {
+            vec2 r = h2(vec2(float(i), 7.0));
+            float ba = (floor(r.x * 5.0) - 2.0) * 0.34;
+            vec2 d = vec2(sin(ba), cos(ba));
+            float L = (0.18 + 0.74 * h1(vec2(float(i), 3.0))) * (0.88 - abs(ba) * 0.25);
+            float sideA = ba + (r.y > 0.5 ? 1.0 : -1.0) * (0.5 + 0.7 * h1(vec2(float(i), 11.0)));
+            leafAt(p, d * L, -sideA, 0.115 + 0.05 * r.y, 0.030 + 0.010 * r.x, h1(vec2(float(i), 19.0)));
+        }
+    } else if (uLayer == 17) {                            // conifer bough card
+        A = 0.0; C = vec3(0.030, 0.055, 0.020); H = 0.3; K = 2.2; R = 0.5;
+        vec2 p = vec2(abs(uv.x - 0.5), uv.y);
+        float wide = 0.46 * pow(1.0 - p.y, 0.62) * smoothstep(0.0, 0.10, p.y + 0.03);
+        for (int s = 0; s < 24; s++) {
+            float y0 = 0.015 + float(s) * 0.040 + 0.012 * h1(vec2(float(s), step(0.5, uv.x)));
+            float len = 0.46 * pow(max(1.0 - y0, 0.0), 0.62);
+            vec2 dir = normalize(vec2(1.0, 0.55 + 0.35 * h1(vec2(float(s), 4.0 + step(0.5, uv.x)))));
+            len *= 0.78 + 0.30 * h1(vec2(float(s), 9.0 + step(0.5, uv.x)));
+            vec2 q = p - vec2(0.0, y0);
+            float t = clamp(dot(q, dir), 0.0, len);
+            float d = length(q - dir * t);
+            float reach = 0.021 * (1.0 - t / max(len, 0.01) * 0.5);
+            float nd = sin((t * 420.0) + d * 150.0 * sign(dot(q, vec2(-dir.y, dir.x))) + float(s) * 2.0) * 0.5 + 0.5;
+            if (d < reach * (0.35 + 0.65 * nd)) {
+                A = 1.0;
+                C = mix(vec3(0.058, 0.098, 0.034), vec3(0.135, 0.195, 0.066), clamp(d / reach * 0.7 + t * 0.7, 0.0, 1.0)) * (0.8 + 0.4 * h1(floor(vec2(t * 60.0, float(s)))));
+                H = 1.0 - d / reach;
+            }
+            if (d < 0.0024) { A = 1.0; C = vec3(0.070, 0.048, 0.028); H = 0.8; }
+        }
+        if (p.x < 0.008 && uv.y < 0.97) { A = 1.0; C = vec3(0.085, 0.060, 0.036); }
+    } else if (uLayer == 18) {                            // coarse woven strap or felt (tint)
+        vec2 t = uv * 24.0;
+        float o = mod(floor(t.x) + floor(t.y), 2.0);
+        vec2 f = fract(t) - 0.5;
+        float w = o > 0.5 ? cos(f.x * PI) * (0.7 + 0.3 * cos(f.y * PI * 2.0)) : cos(f.y * PI) * (0.7 + 0.3 * cos(f.x * PI * 2.0));
+        C = vec3(0.62 + 0.38 * w) * (0.9 + 0.2 * fbm(uv, vec2(5.0), 3, 2.0));
+        H = w; R = 0.66; O = 0.55 + 0.45 * w; K = 1.8;
+    } else if (uLayer == 19) {                            // moulded plastic (tint)
+        vec3 v = vor(uv, vec2(60.0), 3.0);
+        C = vec3(0.94 + 0.06 * fbm(uv, vec2(5.0), 3, 6.0));
+        H = v.x * 0.35; R = 0.48; K = 0.7;
+    } else if (uLayer == 20) {                            // riveted aircraft skin (tint)
+        vec2 p = uv * vec2(4.0, 4.0);
+        vec2 f = fract(p + vec2(0.0, 0.5 * step(0.5, fract(uv.x * 2.0)))) ;
+        vec2 e = min(f, 1.0 - f);
+        float seam = smoothstep(0.006, 0.014, min(e.x, e.y));
+        vec2 rv = vec2(fract(f.x * 14.0) - 0.5, fract(f.y * 14.0) - 0.5);
+        float riv = max(smoothstep(0.26, 0.14, length(vec2(rv.x, (e.y - 0.035) * 14.0))), smoothstep(0.26, 0.14, length(vec2((e.x - 0.035) * 14.0, rv.y))));
+        float id = h1(mod(floor(p), 4.0) + 2.0);
+        float streak = fbm(uv, vec2(24.0, 2.0), 4, 5.0);
+        float oil = fbm(uv, vec2(3.0), 5, 8.0);
+        C = vec3(0.84 + 0.10 * id) * (0.86 + 0.22 * oil) * (0.90 + 0.14 * streak) * (0.62 + 0.38 * seam);
+        H = seam * 0.5 + riv * 0.35 + oil * 0.25; R = 0.50 + 0.12 * oil; O = 0.6 + 0.4 * seam; K = 1.6;
+    } else if (uLayer == 21) {                            // woodland camouflage cloth (tint)
+        vec2 q = uv + vec2(fbm(uv, vec2(5.0), 4, 5.0), fbm(uv, vec2(5.0), 4, 25.0)) * 0.10;
+        float a = fbm(q, vec2(5.0), 3, 3.0), b = fbm(q, vec2(6.0), 3, 43.0), c = fbm(q, vec2(7.0), 3, 83.0);
+        C = vec3(0.92, 0.90, 0.80);
+        C = mix(C, vec3(0.50, 0.54, 0.38), smoothstep(0.49, 0.50, a));
+        C = mix(C, vec3(0.42, 0.33, 0.24), smoothstep(0.55, 0.56, b));
+        C = mix(C, vec3(0.15, 0.15, 0.14), smoothstep(0.60, 0.61, c));
+        vec2 k = uv + vec2(fbm(uv, vec2(2.0), 3, 5.0), fbm(uv, vec2(2.0), 3, 15.0)) * 0.22;
+        float fold = pow(1.0 - abs(fbm(k, vec2(2.0, 3.0), 3, 33.0) * 2.0 - 1.0), 1.8);
+        C *= (0.92 + 0.12 * h1(floor(uv * 512.0))) * (0.76 + 0.32 * fold);
+        H = fold; R = 0.64; O = 0.62 + 0.38 * fold; K = 3.0;
+    } else if (uLayer == 22) {                            // oak floorboards
+        float px = uv.y * 8.0;
+        float id = h1(vec2(mod(floor(px), 8.0), 4.0));
+        float along = fract(uv.x * 2.0 + id);
+        float cut = floor(uv.x * 2.0 + id);
+        float id2 = h1(vec2(mod(floor(px), 8.0), mod(cut, 2.0) + 20.0));
+        float gap = smoothstep(0.012, 0.03, min(fract(px), 1.0 - fract(px))) * smoothstep(0.001, 0.004, min(along, 1.0 - along));
+        float grain = fbm(vec2(fract(uv.x + id2), uv.y), vec2(5.0, 190.0), 4, 6.0);
+        C = mix(vec3(0.200, 0.122, 0.066), vec3(0.420, 0.285, 0.170), grain) * (0.72 + 0.5 * id2) * (0.30 + 0.70 * gap);
+        H = grain * 0.2 + gap * 0.5; R = 0.42; O = 0.5 + 0.5 * gap; K = 2.0;
+    } else if (uLayer == 23) {                            // paper and card (tint)
+        float n = fbm(uv, vec2(30.0), 4, 3.0);
+        C = vec3(0.93 + 0.07 * n); H = n * 0.3; R = 0.6; K = 0.8;
+    } else if (uLayer == 24) {                            // finished hardwood, grain along x (tint)
+        float w = fbm(uv, vec2(2.0, 5.0), 4, 3.0);
+        float ring = sin((uv.y * 9.0 + w * 3.4) * 6.28318) * 0.5 + 0.5;
+        float fibre = fbm(uv, vec2(4.0, 120.0), 3, 8.0);
+        float pore = smoothstep(0.70, 0.86, vn(uv * vec2(16.0, 210.0), vec2(16.0, 210.0), 5.0));
+        C = mix(vec3(0.40, 0.32, 0.26), vec3(1.05, 0.98, 0.90), ring * 0.5 + fibre * 0.5) * (1.0 - pore * 0.35);
+        H = fibre * 0.12 - pore * 0.12; R = 0.42 + 0.12 * (1.0 - ring); K = 1.0;
+    }
+}
+void main() {
+    float e = 1.0 / 512.0;
+    surface(vUv + vec2(e, 0.0)); float hx = H;
+    surface(vUv + vec2(0.0, e)); float hy = H;
+    surface(vUv);
+    vec3 n = normalize(vec3((H - hx) * K, (H - hy) * K, 0.55));
+    oA = vec4(max(C, vec3(0.0)), A);
+    oB = vec4(n.xy * 0.5 + 0.5, clamp(R, 0.0, 1.0), clamp(O, 0.0, 1.0));
+}
+"""

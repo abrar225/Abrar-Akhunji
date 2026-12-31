@@ -1,0 +1,396 @@
+namespace circuit
+
+// The GT racer, sculpted from one continuous body surface: x across, y up, z forward.
+// Panels, lamps, stripes and shut lines are cut from that same surface so they sit flush.
+
+const WHEEL_R: f32 = 0.350
+const ARCH_R: f32 = 0.405
+const AXLE_F: f32 = 1.34
+const AXLE_R: f32 = -1.30
+
+priv fn track_curve(z: f32, k: [(f32, f32)]) -> f32 {
+    let n = k.len()
+    let (z0, v0) = k[0]
+    if (z >= z0) { return v0 }
+    for i in 0..(n - 1) {
+        let (a, va) = k[i]
+        let (b, vb) = k[i + 1]
+        if (z <= a && z >= b) {
+            // Smooth cubic through the neighbours
+            let (pa, vpa) = k[if (i > 0) { i - 1 } else { 0 }]
+            let (nb, vnb) = k[if (i + 2 < n) { i + 2 } else { n - 1 }]
+            let t = (a - z) / (a - b)
+            let ma = if (pa != b) { (vpa - vb) / (pa - b) * (b - a) } else { 0.0 }
+            let mb = if (a != nb) { (va - vnb) / (a - nb) * (b - a) } else { 0.0 }
+            let t2 = t * t
+            let t3 = t2 * t
+            return (2.0 * t3 - 3.0 * t2 + 1.0) * va + (t3 - 2.0 * t2 + t) * ma + (3.0 * t2 - 2.0 * t3) * vb + (t3 - t2) * mb
+        }
+    }
+    let (_, last) = k[n - 1]
+    last
+}
+priv fn body_top(z: f32) -> f32 {
+    track_curve(z, [(2.30, 0.44), (2.18, 0.50), (1.95, 0.565), (1.55, 0.640), (1.10, 0.705), (0.72, 0.755), (0.10, 0.800), (-0.60, 0.835), (-1.20, 0.870), (-1.70, 0.880), (-2.05, 0.860), (-2.22, 0.800), (-2.30, 0.720)])
+}
+priv fn body_wide(z: f32) -> f32 {
+    track_curve(z, [(2.30, 0.50), (2.24, 0.70), (2.10, 0.845), (1.85, 0.925), (1.34, 0.985), (0.80, 0.955), (0.10, 0.935), (-0.50, 0.950), (-1.30, 1.015), (-1.80, 0.985), (-2.10, 0.925), (-2.24, 0.840), (-2.30, 0.760)])
+}
+
+/// Point on the body. `t` runs 0 at the right sill, 0.5 on the centre line, 1 at the left sill.
+priv fn body_pt(z: f32, t: f32) -> engine.math.Vec3 {
+    let side: f32 = if (t < 0.5) { 1.0 } else { -1.0 }
+    let q = 1.0 - std.f32.abs(t - 0.5) * 2.0       // 0 at the sill, 1 on the centre line
+    let a = q * engine.math.HALF_PI
+    let (s, c) = std.f32.sin_cos(a)
+    let e: f32 = 0.42
+    let w = body_wide(z)
+    let h = body_top(z)
+    let low: f32 = 0.175
+    let x = w * std.f32.pow(std.f32.max(c, 0.0), e)
+    let y = low + (h - low) * std.f32.pow(std.f32.max(s, 0.0), e * 0.96)
+    let rel = x / w
+    // Haunches over the wheels, a dished bonnet between them, and a waist along the doors
+    let haunch = bump(z, AXLE_F, 0.50) * 0.150 + bump(z, AXLE_R, 0.60) * 0.070
+    y += haunch * bump(rel, 0.80, 0.26)
+    y -= 0.022 * bump(z, 1.25, 0.55) * bump(rel, 0.0, 0.42) * (if (q > 0.5) { 1.0 } else { 0.0 })
+    let up = clamp01((y - low) / 0.45)
+    x -= 0.055 * bump(z, 0.0, 0.62) * bump(up, 0.42, 0.26) * (if (q < 0.55) { 1.0 } else { 0.0 })
+    x -= 0.035 * (1.0 - clamp01(up * 2.2)) * (1.0 - clamp01((std.f32.abs(z) - 1.9) * 4.0))
+    v(x * side, y, z)
+}
+priv fn body_out(z: f32, t: f32, lift: f32) -> engine.math.Vec3 {
+    let e: f32 = 0.004
+    let p = body_pt(z, t)
+    let du = vsub(body_pt(z, t + e), body_pt(z, t - e))
+    let dv = vsub(body_pt(z + 0.01, t), body_pt(z - 0.01, t))
+    let n = engine.math.v3_norm(engine.math.v3_cross(dv, du))
+    if (n.y * 0.6 + n.x * p.x < 0.0) { n = vmul(n, -1.0) }
+    vadd(p, vmul(n, lift))
+}
+
+/// Panel cut from the body between stations z0..z1 and girths t0..t1, floated by `lift`.
+priv fn patch(mut m: engine.mesh.MeshData, p: engine.model.Pen, z0: f32, z1: f32, t0: f32, t1: f32, lift: f32) { patch4(mut m, p, z0, z1, t0, t1, t0, t1, lift) }
+/// The same with different girths at each end, for tapering shapes. Girths are given for the right side and mirrored by the caller.
+priv fn patch4(mut m: engine.mesh.MeshData, p: engine.model.Pen, z0: f32, z1: f32, a0: f32, a1: f32, b0: f32, b1: f32, lift: f32) {
+    let nu = (std.f32.abs(a1 - a0) * 60.0 + 3.0).to_u64()
+    let nv = (std.f32.abs(z1 - z0) * 16.0 + 3.0).to_u64()
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    let lo = std.f32.min(z0, z1)
+    let hi = std.f32.max(z0, z1)
+    for j in 0..nv {
+        let k = j.to_f32() / (nv - 1).to_f32()
+        let z = mix(lo, hi, k)
+        let f = if (z0 < z1) { k } else { 1.0 - k }
+        let l = mix(std.f32.min(a0, a1), std.f32.min(b0, b1), f)
+        let r = mix(std.f32.max(a0, a1), std.f32.max(b0, b1), f)
+        for i in 0..nu { pts.push(body_out(z, mix(l, r, i.to_f32() / (nu - 1).to_f32()), lift)) }
+    }
+    engine.model.grid(mut m, p, pts, [], nu, nv, false, [])
+}
+
+priv fn cabin_pt(z: f32, t: f32) -> engine.math.Vec3 {
+    let side: f32 = if (t < 0.5) { 1.0 } else { -1.0 }
+    let q = 1.0 - std.f32.abs(t - 0.5) * 2.0
+    let (s, c) = std.f32.sin_cos(q * engine.math.HALF_PI)
+    let foot = body_top(z) - 0.10
+    let roof = track_curve(z, [(0.98, 0.690), (0.80, 0.800), (0.50, 0.980), (0.20, 1.125), (-0.05, 1.195), (-0.30, 1.215), (-0.60, 1.195), (-0.95, 1.115), (-1.35, 0.990), (-1.70, 0.880), (-1.82, 0.830)])
+    let w = track_curve(z, [(0.98, 0.54), (0.70, 0.665), (0.20, 0.725), (-0.40, 0.735), (-0.90, 0.700), (-1.40, 0.590), (-1.82, 0.420)])
+    let e: f32 = 0.52
+    let h = std.f32.pow(std.f32.max(s, 0.0), e)
+    let x = w * std.f32.pow(std.f32.max(c, 0.0), e) * (1.0 - 0.26 * h)
+    v(x * side, foot + (std.f32.max(roof, foot + 0.01) - foot) * h, z)
+}
+/// Window cut to exact edges on the cabin. The patch runs over girths g0..g1; `ends` gives the front and
+/// rear station at a girth, where 0 is the first edge and 1 the last.
+priv fn window(mut m: engine.mesh.MeshData, p: engine.model.Pen, g0: f32, g1: f32, a0: f32, a1: f32, b0: f32, b1: f32, bow: f32, lift: f32) {
+    let nu: u64 = 25
+    let nv: u64 = 15
+    let hub = v(0.0, 0.62, -0.30)
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    let lo = std.f32.min(g0, g1)
+    let hi = std.f32.max(g0, g1)
+    for j in 0..nv {
+        let k = j.to_f32() / (nv - 1).to_f32()
+        for i in 0..nu {
+            let g = mix(lo, hi, i.to_f32() / (nu - 1).to_f32())
+            let u = (g - g0) / (g1 - g0)
+            // Corners are eased off so nothing ends in a point
+            let round = 1.0 - std.f32.sqrt(std.f32.max(1.0 - std.f32.pow(std.f32.abs(u * 2.0 - 1.0), 7.0), 0.0))
+            let front = mix(a0, a1, u) + bow * (1.0 - (u * 2.0 - 1.0) * (u * 2.0 - 1.0))
+            let rear = mix(b0, b1, u)
+            let mid = (front + rear) * 0.5
+            let z = mix(mix(rear, mid, round * 0.30), mix(front, mid, round * 0.30), k)
+            let q = cabin_pt(z, g)
+            pts.push(vadd(q, vmul(engine.math.v3_norm(vsub(q, hub)), lift)))
+        }
+    }
+    engine.model.grid(mut m, p, pts, [], nu, nv, false, [])
+}
+priv fn windows(mut m: engine.mesh.MeshData, p: engine.model.Pen, grow: f32, lift: f32) {
+    window(mut m, p, 0.190 - grow * 0.4, 0.810 + grow * 0.4, 0.80 + grow, 0.80 + grow, 0.300 - grow, 0.300 - grow, 0.10, lift)
+    window(mut m, p, 0.275 - grow * 0.4, 0.725 + grow * 0.4, -0.86 + grow, -0.86 + grow, -1.44 - grow, -1.44 - grow, 0.03, lift)
+    for g in [0.0f32, 1.0] {
+        let e = grow * 0.35
+        window(mut m, p, std.f32.abs(g - 0.066 + e), std.f32.abs(g - 0.225 - e), 0.40 + grow, 0.06 + grow, -0.40 - grow, -0.40 - grow, 0.0, lift)
+        window(mut m, p, std.f32.abs(g - 0.066 + e), std.f32.abs(g - 0.215 - e), -0.50 + grow, -0.50 + grow, -1.05 - grow, -0.74 - grow, 0.0, lift)
+    }
+}
+
+pub fn build_paint(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let p = pen(0xFFFFFF, 0, 0.30, 0.10)
+    let nu: u64 = 65
+    let nv: u64 = 101
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    let mask: Vec<bool> = Vec.filled(nu * nv, true)
+    let gone: Vec<bool> = Vec.filled(nu * nv, false)
+    for j in 0..nv {
+        let k = j.to_f32() / (nv - 1).to_f32() * 2.0 - 1.0
+        // Stations bunch up at both ends, where the bumpers curve in
+        let z = (k * 0.72 + 0.28 * k * k * k) * 2.30
+        for i in 0..nu {
+            let t = i.to_f32() / (nu - 1).to_f32()
+            let q = body_pt(z, t)
+            if (std.f32.abs(q.x) > body_wide(z) * 0.86) {
+                for a in [AXLE_F, AXLE_R] {
+                    let dz = q.z - a
+                    let dy = q.y - WHEEL_R
+                    let d = std.f32.hypot(dz, dy)
+                    if (d < ARCH_R - 0.030) { gone[j * nu + i] = true }
+                    else if (d < ARCH_R + 0.034) { q.z = a + dz / d * ARCH_R; q.y = WHEEL_R + dy / d * ARCH_R }
+                }
+            }
+            pts.push(q)
+        }
+    }
+    for j in 0..(nv - 1) {
+        for i in 0..(nu - 1) {
+            let o = j * nu + i
+            if (gone[o] || gone[o + 1] || gone[o + nu] || gone[o + nu + 1]) { mask[o] = false }
+        }
+    }
+    engine.model.grid(mut m, p, pts, [], nu, nv, false, mask)
+    // Close both ends
+    for end in [0u64, nv - 1] {
+        let fwd: f32 = if (end == 0) { -1.0 } else { 1.0 }
+        let c = engine.model.put(mut m, p, v(0.0, 0.42, fwd * 2.30), v(0.0, 0.0, fwd), 0.0, 0.0)
+        let base = engine.mesh.mesh_vert_count(m)
+        for i in 0..nu { let _ = engine.model.put(mut m, p, pts[end * nu + i], v(0.0, 0.0, fwd), 0.0, 0.0) }
+        for i in 0..(nu - 1) { let a = base + i.to_u32(); if (end == 0) { engine.mesh.mesh_tri(mut m, c, a + 1, a) } else { engine.mesh.mesh_tri(mut m, c, a, a + 1) } }
+    }
+    // Rolled arch lips
+    for s in [-1.0f32, 1.0] {
+        for a in [AXLE_F, AXLE_R] {
+            let lip: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(25)
+            for i in 0..25u32 {
+                let (sa, ca) = std.f32.sin_cos(mix(-0.36, engine.math.PI + 0.36, i.to_f32() / 24.0))
+                let z = a + ca * ARCH_R
+                let y = WHEEL_R + sa * ARCH_R
+                lip.push((v(s * (body_wide(z) - 0.030 + 0.020 * sa), y, z), 0.022))
+            }
+            engine.model.tube(mut m, p, lip, 7, true)
+        }
+        // Mirrors
+        engine.model.ball(mut m, at(p, s * 0.915, 0.930, 0.50), 0.112, 0.062, 0.076, 12, 18)
+        engine.model.bar(mut m, p, v(s * 0.60, 0.835, 0.44), v(s * 0.87, 0.908, 0.49), 0.050, 0.020, 0.008)
+        // Side skirts
+        engine.model.bar(mut m, p, v(s * 0.925, 0.190, 0.86), v(s * 0.945, 0.190, -0.80), 0.070, 0.060, 0.020)
+    }
+    cabin(mut m, p)
+    // Swan-neck wing end plates and duck tail
+    engine.model.loft(mut m, [
+        engine.model.ring_x(p, -0.80, 0.880, -2.02, 0.012, 0.03, 0.06, 2.4), engine.model.ring_x(p, -0.50, 0.905, -2.06, 0.022, 0.05, 0.10, 2.4),
+        engine.model.ring_x(p, 0.50, 0.905, -2.06, 0.022, 0.05, 0.10, 2.4), engine.model.ring_x(p, 0.80, 0.880, -2.02, 0.012, 0.03, 0.06, 2.4)
+    ], 14, true, true)
+    m
+}
+
+priv fn cabin(mut m: engine.mesh.MeshData, p: engine.model.Pen) {
+    let nu: u64 = 49
+    let nv: u64 = 57
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    for j in 0..nv { for i in 0..nu { pts.push(cabin_pt(mix(-1.82, 0.98, j.to_f32() / (nv - 1).to_f32()), i.to_f32() / (nu - 1).to_f32())) } }
+    engine.model.grid(mut m, p, pts, [], nu, nv, false, [])
+}
+
+/// Smoked glass over rubber seals.
+pub fn build_glass(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    windows(mut m, pen(0x08090B, 0, 0.60, 0.0), 0.028, 0.003)
+    windows(mut m, pen(0x0D1218, 0, 0.05, 0.0), 0.0, 0.006)
+    m
+}
+
+/// Everything in the second colour: stripes, number discs, wing plates.
+pub fn build_trim(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let p = pen(0xFFFFFF, 0, 0.32, 0.05)
+    for s in [-1.0f32, 1.0] {
+        let c = 0.5 + s * 0.052
+        patch(mut m, p, 2.20, 0.93, c - 0.030, c + 0.030, 0.0045)
+        patch(mut m, p, -1.86, -2.10, c - 0.030, c + 0.030, 0.0045)
+        // Over the roof
+        let pts: Vec<engine.math.Vec3> = Vec.with_capacity(60)
+        for j in 0..12u32 {
+            for i in 0..5u32 { let q = cabin_pt(mix(-0.76, 0.17, j.to_f32() / 11.0), mix(c - 0.038, c + 0.038, i.to_f32() / 4.0)); pts.push(v(q.x, q.y + 0.004, q.z)) }
+        }
+        engine.model.grid(mut m, p, pts, [], 5, 12, false, [])
+        // Door pinstripe
+        let lo: f32 = if (s > 0.0) { 0.085 } else { 0.905 }
+        patch(mut m, p, 0.80, -0.76, lo, lo + 0.010, 0.004)
+        // Wing end plates
+        engine.model.slab(mut m, under(p, engine.model.xf_at(engine.model.xf_ry(-1.5707963), v(s * 0.93, 0.0, 0.0))), [(-2.38, 1.14), (-1.98, 1.14), (-1.92, 1.22), (-1.96, 1.40), (-2.30, 1.43), (-2.40, 1.34)], 0.022, 0.006)
+    }
+    m
+}
+
+/// White roundel with this car's number on each door and the bonnet.
+pub fn build_number(id: u32, digit: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let disc = pen(0xF4F1E8, 0, 0.35, 0.0)
+    let black = pen(0x101114, 0, 0.35, 0.0)
+    // Seven strokes: top, upper right, lower right, bottom, lower left, upper left, middle
+    let bits: u32 = match digit { 1 => 6, 3 => 79, 5 => 109, 7 => 7, 8 => 127, _ => 111 }
+    let strokes: [(f32, f32, f32, f32); 7] = [(-0.5, 1.0, 0.5, 1.0), (0.5, 1.0, 0.5, 0.0), (0.5, 0.0, 0.5, -1.0), (-0.5, -1.0, 0.5, -1.0), (-0.5, 0.0, -0.5, -1.0), (-0.5, 1.0, -0.5, 0.0), (-0.5, 0.0, 0.5, 0.0)]
+    for place in 0..3u32 {
+        // Local frame: x reads left to right, y up, z out of the panel
+        let (c, size): (engine.math.Vec3, f32) = match place { 0 => (body_out(-0.02, 0.150, 0.0), 0.215), 1 => (body_out(-0.02, 0.850, 0.0), 0.215), _ => (body_out(1.42, 0.5, 0.0), 0.235) }
+        let n = match place {
+            0 => engine.math.v3_norm(vsub(body_out(-0.02, 0.150, 0.1), c))
+            1 => engine.math.v3_norm(vsub(body_out(-0.02, 0.850, 0.1), c))
+            _ => engine.math.v3_norm(vsub(body_out(1.42, 0.5, 0.1), c))
+        }
+        let x = if (place == 0) { v(0.0, 0.0, -1.0) } else if (place == 1) { v(0.0, 0.0, 1.0) } else { v(-1.0, 0.0, 0.0) }
+        x = engine.math.v3_norm(vsub(x, vmul(n, engine.math.v3_dot(x, n))))
+        let f = engine.model.Xf { x, y: engine.math.v3_cross(n, x), z: n, o: vadd(c, vmul(n, if (place == 2) { 0.030 } else { 0.016 })) }
+        let rim = under(disc, f)
+        let mid = engine.model.put(mut m, rim, v(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), 0.0, 0.0)
+        let base = engine.mesh.mesh_vert_count(m)
+        for i in 0..=32u32 { let (sa, ca) = std.f32.sin_cos(i.to_f32() / 32.0 * engine.math.TAU); let _ = engine.model.put(mut m, rim, v(ca * size, sa * size, -0.012), v(ca * 0.3, sa * 0.3, 1.0), 0.0, 0.0) }
+        for i in 0..32u32 { engine.mesh.mesh_tri(mut m, mid, base + i, base + i + 1) }
+        for k in 0..7u32 {
+            if (((bits >> k) & 1) == 0) { continue }
+            let (x0, y0, x1, y1) = strokes[k.to_u64()]
+            let g = size * 0.50
+            engine.model.bar(mut m, under(black, f), v((x0 + y0 * 0.16) * g * 0.95, y0 * g, 0.004), v((x1 + y1 * 0.16) * g * 0.95, y1 * g, 0.004), 0.006, g * 0.34, 0.0015)
+        }
+    }
+    m
+}
+
+/// Carbon, rubber seals, grilles, vents, exhausts and shut lines.
+pub fn build_dark(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let carbon = pen(0x17191C, engine.materials.MAT_WEAVE, 0.38, 0.15)
+    let black = pen(0x0B0C0E, 0, 0.55, 0.0)
+    let gap = pen(0x050506, 0, 0.9, 0.0)
+    let chrome = pen(0xC2C6CA, 0, 0.18, 1.0)
+    // Floor, front splitter, rear diffuser with strakes
+    rbox(mut m, at(carbon, 0.0, 0.185, 0.0), 1.72, 0.05, 4.20, 0.02)
+    engine.model.slab(mut m, under(carbon, engine.model.Xf { x: v(1.0, 0.0, 0.0), y: v(0.0, 0.0, 1.0), z: v(0.0, -1.0, 0.0), o: v(0.0, 0.165, 0.0) }), [(-0.98, 1.66), (0.98, 1.66), (0.94, 2.16), (0.66, 2.38), (-0.66, 2.38), (-0.94, 2.16)], 0.035, 0.010)
+    engine.model.slab(mut m, under(carbon, engine.model.xf_ry(-1.5707963)), [(-2.40, 0.36), (-1.90, 0.17), (-1.70, 0.17), (-1.70, 0.21), (-2.30, 0.40)], 1.40, 0.010)
+    for i in 0..5u32 { rbox(mut m, at(carbon, -0.52 + i.to_f32() * 0.26, 0.255, -2.18), 0.022, 0.17, 0.42, 0.006) }
+    // Nose: one wide mouth with slats, two brake ducts
+    engine.model.loft(mut m, [engine.model.ring_x(gap, -0.52, 0.315, 2.235, 0.060, 0.060, 0.030, 3.0), engine.model.ring_x(gap, -0.42, 0.315, 2.290, 0.082, 0.082, 0.030, 3.4), engine.model.ring_x(gap, 0.42, 0.315, 2.290, 0.082, 0.082, 0.030, 3.4), engine.model.ring_x(gap, 0.52, 0.315, 2.235, 0.060, 0.060, 0.030, 3.0)], 16, true, true)
+    for i in 0..3u32 { rbox(mut m, at(black, 0.0, 0.270 + i.to_f32() * 0.046, 2.316), 0.84, 0.010, 0.020, 0.004) }
+    for s in [-1.0f32, 1.0] {
+        rbox(mut m, turn(at(gap, s * 0.735, 0.310, 2.150), s * 0.55, 0.0, 0.0), 0.225, 0.130, 0.060, 0.030)
+        rbox(mut m, turn(at(black, s * 0.740, 0.310, 2.185), s * 0.55, 0.0, 0.0), 0.018, 0.120, 0.020, 0.004)
+        let g = if (s > 0.0) { 0.0 } else { 1.0 }
+        // Bonnet vents, louvres behind the front wheels, intake ahead of the rear
+        patch4(mut m, gap, 1.20, 0.98, std.f32.abs(g - 0.330), std.f32.abs(g - 0.425), std.f32.abs(g - 0.345), std.f32.abs(g - 0.440), 0.0085)
+        patch4(mut m, gap, 0.78, 0.66, std.f32.abs(g - 0.075), std.f32.abs(g - 0.200), std.f32.abs(g - 0.090), std.f32.abs(g - 0.180), 0.005)
+        patch4(mut m, gap, -0.56, -0.76, std.f32.abs(g - 0.150), std.f32.abs(g - 0.215), std.f32.abs(g - 0.105), std.f32.abs(g - 0.250), 0.005)
+        // Shut lines: door, bonnet, tail
+        for z in [0.52f32, -0.50] { patch(mut m, gap, z, z - 0.012, std.f32.abs(g - 0.050), std.f32.abs(g - 0.275), 0.0035) }
+        patch(mut m, gap, 0.52, -0.50, std.f32.abs(g - 0.050), std.f32.abs(g - 0.0535), 0.0035)
+        patch(mut m, gap, 1.95, 0.86, std.f32.abs(g - 0.2985), std.f32.abs(g - 0.3015), 0.0065)
+        patch(mut m, gap, 1.955, 1.943, std.f32.abs(g - 0.300), 0.5, 0.0065)
+        // Door handle, mirror glass, wing necks
+        rbox(mut m, turn(at(black, s * 0.925, 0.640, -0.34), 0.0, 0.0, 0.0), 0.020, 0.022, 0.15, 0.008)
+        engine.model.ball(mut m, at(pen(0x8C949C, 0, 0.05, 1.0), s * 0.915, 0.930, 0.462), 0.092, 0.048, 0.050, 8, 14)
+        engine.model.tube(mut m, carbon, [(v(s * 0.42, 0.87, -1.86), 0.020), (v(s * 0.42, 1.15, -2.02), 0.018), (v(s * 0.42, 1.345, -2.14), 0.016), (v(s * 0.42, 1.330, -2.22), 0.014)], 8, true)
+        // Wheel-arch liners
+        for a in [AXLE_F, AXLE_R] {
+            let base = engine.mesh.mesh_vert_count(m)
+            for i in 0..=18u32 {
+                let (sa, ca) = std.f32.sin_cos(mix(-0.3, engine.math.PI + 0.3, i.to_f32() / 18.0))
+                for x in [0.52f32, 0.985] { let _ = engine.model.put(mut m, gap, v(s * x, WHEEL_R + sa * (ARCH_R + 0.012), a + ca * (ARCH_R + 0.012)), v(0.0, -sa, -ca), 0.0, 0.0) }
+            }
+            for i in 0..18u32 { let q = base + i * 2; if (s > 0.0) { engine.mesh.mesh_quad(mut m, q, q + 2, q + 3, q + 1) } else { engine.mesh.mesh_quad(mut m, q, q + 1, q + 3, q + 2) } }
+            engine.model.lathe(mut m, under(gap, engine.model.xf_at(engine.model.xf_ry(if (s > 0.0) { 0.0 } else { engine.math.PI }), v(s * 0.52, WHEEL_R, a))), [(0.0, ARCH_R + 0.012), (0.004, 0.0)], 24)
+        }
+        // Exhausts
+        engine.model.lathe(mut m, under(chrome, engine.model.xf_at(engine.model.xf_ry(1.5707963), v(s * 0.24, 0.360, -2.12))), [(0.0, 0.060), (0.21, 0.066), (0.225, 0.062), (0.225, 0.050), (0.10, 0.046)], 18)
+        engine.model.lathe(mut m, under(gap, engine.model.xf_at(engine.model.xf_ry(1.5707963), v(s * 0.24, 0.360, -2.12))), [(0.14, 0.050), (0.139, 0.0)], 14)
+    }
+    // Rear wing: a cambered blade
+    engine.model.slab(mut m, under(carbon, engine.model.xf_ry(-1.5707963)), [(-2.36, 1.385), (-2.30, 1.360), (-2.16, 1.322), (-2.02, 1.318), (-1.95, 1.334), (-1.98, 1.352), (-2.14, 1.362), (-2.28, 1.392), (-2.36, 1.402)], 1.86, 0.004)
+    // Tail panel, engine cover slats, wipers
+    patch(mut m, black, -2.150, -2.275, 0.150, 0.850, 0.004)
+    for i in 0..5u32 { let z = -1.56 - i.to_f32() * 0.055; let q = cabin_pt(z, 0.5); rbox(mut m, turn(at(black, 0.0, q.y + 0.004, z), 0.0, 0.0, 0.0), 0.50 - i.to_f32() * 0.05, 0.012, 0.026, 0.004) }
+    for s in [-0.28f32, 0.18] {
+        let a = cabin_pt(0.90, 0.5 - s * 0.5)
+        let b = cabin_pt(0.52, 0.5 - (s + 0.22) * 0.5)
+        engine.model.tube(mut m, black, [(vadd(a, v(0.0, 0.012, 0.01)), 0.0085), (vadd(b, v(0.0, 0.016, 0.01)), 0.0065)], 6, true)
+    }
+    m
+}
+
+pub fn build_lamps(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let lens = pen(0x161A20, 0, 0.06, 0.2)
+    let led = glow(pen(0xF4F8FF, 0, 0.2, 0.0), 1.0)
+    for g in [0.0f32, 1.0] {
+        patch4(mut m, lens, 2.13, 1.76, std.f32.abs(g - 0.215), std.f32.abs(g - 0.335), std.f32.abs(g - 0.245), std.f32.abs(g - 0.300), 0.005)
+        patch4(mut m, led, 2.11, 1.80, std.f32.abs(g - 0.228), std.f32.abs(g - 0.240), std.f32.abs(g - 0.252), std.f32.abs(g - 0.260), 0.009)
+        for i in 0..3u32 {
+            let q = body_out(2.06 - i.to_f32() * 0.075, std.f32.abs(g - 0.285), 0.004)
+            engine.model.ball(mut m, at(led, q.x, q.y - 0.010, q.z), 0.020, 0.018, 0.020, 6, 10)
+        }
+    }
+    m
+}
+pub fn build_tail(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let red = glow(pen(0xFF2A18, 0, 0.2, 0.0), 1.0)
+    for g in [0.0f32, 1.0] { patch4(mut m, red, -2.172, -2.235, std.f32.abs(g - 0.165), std.f32.abs(g - 0.330), std.f32.abs(g - 0.180), std.f32.abs(g - 0.330), 0.008) }
+    patch(mut m, red, -2.196, -2.210, 0.330, 0.670, 0.008)
+    m
+}
+
+/// Tyre, rim and drilled disc, axle along x, outside toward +x.
+pub fn build_wheel(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let rubber = pen(0x18191B, engine.materials.MAT_LEATHER, 0.88, 0.0)
+    let alloy = pen(0xA9AEB4, 0, 0.26, 1.0)
+    let dark = pen(0x2A2C30, 0, 0.35, 0.9)
+    engine.model.lathe(mut m, rubber, [
+        (-0.150, 0.270), (-0.165, 0.315), (-0.162, 0.365), (-0.140, 0.394), (-0.085, 0.400), (-0.085, 0.388), (-0.070, 0.388), (-0.070, 0.401), (-0.006, 0.402), (-0.006, 0.389), (0.010, 0.389), (0.010, 0.402),
+        (0.074, 0.401), (0.074, 0.388), (0.089, 0.388), (0.089, 0.400), (0.142, 0.394), (0.164, 0.365), (0.167, 0.315), (0.152, 0.270)
+    ], 40)
+    // Rim barrel, outer lip
+    engine.model.lathe(mut m, alloy, [(-0.150, 0.272), (-0.140, 0.262), (0.120, 0.250), (0.152, 0.262), (0.160, 0.276), (0.152, 0.284), (0.140, 0.272)], 40)
+    engine.model.lathe(mut m, dark, [(-0.02, 0.0), (-0.02, 0.215), (0.012, 0.215), (0.012, 0.0)], 32)
+    for i in 0..10u32 { let (s, c) = std.f32.sin_cos(i.to_f32() * 0.6283); engine.model.lathe(mut m, at(pen(0x050506, 0, 0.9, 0.0), 0.0135, c * 0.165, s * 0.165), [(0.0, 0.014), (0.0004, 0.0)], 8) }
+    // Five pairs of spokes that dish in toward the hub
+    for i in 0..5u32 {
+        for o in [-0.135f32, 0.135] {
+            let a = i.to_f32() * 1.256637 + o
+            let b = i.to_f32() * 1.256637 + o * 0.52
+            let (s1, c1) = std.f32.sin_cos(a)
+            let (s0, c0) = std.f32.sin_cos(b)
+            engine.model.bar(mut m, alloy, v(0.105, c0 * 0.050, s0 * 0.050), v(0.138, c1 * 0.262, s1 * 0.262), 0.034, 0.034, 0.010)
+        }
+    }
+    engine.model.lathe(mut m, alloy, [(0.060, 0.072), (0.110, 0.070), (0.128, 0.050), (0.132, 0.034)], 20)
+    engine.model.lathe(mut m, pen(0xD9A22B, 0, 0.3, 0.9), [(0.132, 0.034), (0.150, 0.030), (0.153, 0.024), (0.153, 0.0)], 14)
+    m
+}
+/// Brake caliper: rides with the wheel but does not spin.
+pub fn build_caliper(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    engine.model.rbox(mut m, turn(at(pen(0xC9301C, 0, 0.35, 0.1), 0.0, 0.080, -0.165), 0.0, 0.0, 0.45), 0.090, 0.180, 0.075, 0.022, 2)
+    m
+}

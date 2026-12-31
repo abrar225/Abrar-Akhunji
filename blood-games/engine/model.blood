@@ -1,0 +1,508 @@
+namespace engine.model
+
+// Modelling tools: rigid frames, a "pen" that carries surface settings, rounded boxes, bevelled
+// profile extrusions, lofts, tubes and turned parts. All of them produce smooth, outward normals.
+
+@derive(Copy)
+pub struct Xf {
+    pub x: engine.math.Vec3
+    pub y: engine.math.Vec3
+    pub z: engine.math.Vec3
+    pub o: engine.math.Vec3
+}
+
+pub fn xf_id() -> Xf {
+    Xf { x: engine.math.v3(1.0, 0.0, 0.0), y: engine.math.v3(0.0, 1.0, 0.0), z: engine.math.v3(0.0, 0.0, 1.0), o: engine.math.v3_zero() }
+}
+pub fn xf_dir(f: Xf, v: engine.math.Vec3) -> engine.math.Vec3 {
+    engine.math.v3(f.x.x * v.x + f.y.x * v.y + f.z.x * v.z, f.x.y * v.x + f.y.y * v.y + f.z.y * v.z, f.x.z * v.x + f.y.z * v.y + f.z.z * v.z)
+}
+pub fn xf_pt(f: Xf, v: engine.math.Vec3) -> engine.math.Vec3 { engine.math.v3_add(xf_dir(f, v), f.o) }
+pub fn xf_mul(a: Xf, b: Xf) -> Xf { Xf { x: xf_dir(a, b.x), y: xf_dir(a, b.y), z: xf_dir(a, b.z), o: xf_pt(a, b.o) } }
+pub fn xf_inv(f: Xf) -> Xf {
+    Xf {
+        x: engine.math.v3(f.x.x, f.y.x, f.z.x), y: engine.math.v3(f.x.y, f.y.y, f.z.y), z: engine.math.v3(f.x.z, f.y.z, f.z.z),
+        o: engine.math.v3(-engine.math.v3_dot(f.x, f.o), -engine.math.v3_dot(f.y, f.o), -engine.math.v3_dot(f.z, f.o))
+    }
+}
+pub fn xf_move(x: f32, y: f32, z: f32) -> Xf { Xf { x: engine.math.v3(1.0, 0.0, 0.0), y: engine.math.v3(0.0, 1.0, 0.0), z: engine.math.v3(0.0, 0.0, 1.0), o: engine.math.v3(x, y, z) } }
+pub fn xf_rx(a: f32) -> Xf {
+    let (s, c) = std.f32.sin_cos(a)
+    Xf { x: engine.math.v3(1.0, 0.0, 0.0), y: engine.math.v3(0.0, c, s), z: engine.math.v3(0.0, -s, c), o: engine.math.v3_zero() }
+}
+pub fn xf_ry(a: f32) -> Xf {
+    let (s, c) = std.f32.sin_cos(a)
+    Xf { x: engine.math.v3(c, 0.0, -s), y: engine.math.v3(0.0, 1.0, 0.0), z: engine.math.v3(s, 0.0, c), o: engine.math.v3_zero() }
+}
+pub fn xf_rz(a: f32) -> Xf {
+    let (s, c) = std.f32.sin_cos(a)
+    Xf { x: engine.math.v3(c, s, 0.0), y: engine.math.v3(-s, c, 0.0), z: engine.math.v3(0.0, 0.0, 1.0), o: engine.math.v3_zero() }
+}
+pub fn xf_at(f: Xf, o: engine.math.Vec3) -> Xf { Xf { x: f.x, y: f.y, z: f.z, o } }
+/// Position plus yaw, then pitch about z, then roll about x.
+pub fn xf_pose(x: f32, y: f32, z: f32, yaw: f32, pitch: f32, roll: f32) -> Xf {
+    xf_at(xf_mul(xf_ry(yaw), xf_mul(xf_rz(pitch), xf_rx(roll))), engine.math.v3(x, y, z))
+}
+/// Blends two rigid frames and squares the result up again.
+pub fn xf_mix(a: Xf, b: Xf, t: f32) -> Xf {
+    let x = engine.math.v3_norm(engine.math.v3_lerp(a.x, b.x, t))
+    let y0 = engine.math.v3_lerp(a.y, b.y, t)
+    let z = engine.math.v3_norm(engine.math.v3_cross(x, y0))
+    Xf { x, y: engine.math.v3_cross(z, x), z, o: engine.math.v3_lerp(a.o, b.o, t) }
+}
+pub fn xf_put(f: Xf, s: engine.math.Vec3, mut out: Vec<f32>) {
+    out.push(f.x.x * s.x); out.push(f.x.y * s.x); out.push(f.x.z * s.x); out.push(0.0)
+    out.push(f.y.x * s.y); out.push(f.y.y * s.y); out.push(f.y.z * s.y); out.push(0.0)
+    out.push(f.z.x * s.z); out.push(f.z.y * s.z); out.push(f.z.z * s.z); out.push(0.0)
+    out.push(f.o.x); out.push(f.o.y); out.push(f.o.z); out.push(1.0)
+}
+
+@derive(Copy)
+pub struct Pen {
+    pub f: Xf
+    pub r: u8
+    pub g: u8
+    pub b: u8
+    pub layer: u8
+    pub rough: u8
+    pub metal: u8
+    pub glow: u8
+    pub extra: u8   // wind sway, or how much of the team colour a skinned vertex takes
+    pub skin: bool
+    pub ba: u32
+    pub bb: u32
+    pub bw: f32
+}
+
+pub fn pen(hex: u32, layer: u8, rough: f32, metal: f32) -> Pen {
+    Pen {
+        f: xf_id(),
+        r: ((hex >> 16) & 0xFF).to_u8(), g: ((hex >> 8) & 0xFF).to_u8(), b: (hex & 0xFF).to_u8(), layer,
+        rough: (engine.math.clampf(rough, 0.0, 1.0) * 255.0).to_u8(), metal: (engine.math.clampf(metal, 0.0, 1.0) * 255.0).to_u8(),
+        glow: 0, extra: 0, skin: false, ba: 0, bb: 0, bw: 0.0
+    }
+}
+pub fn at(p: Pen, x: f32, y: f32, z: f32) -> Pen { Pen { f: xf_mul(p.f, xf_move(x, y, z)), ..p } }
+pub fn under(p: Pen, f: Xf) -> Pen { Pen { f: xf_mul(p.f, f), ..p } }
+pub fn turn(p: Pen, yaw: f32, pitch: f32, roll: f32) -> Pen { Pen { f: xf_mul(p.f, xf_pose(0.0, 0.0, 0.0, yaw, pitch, roll)), ..p } }
+pub fn ink(p: Pen, hex: u32) -> Pen { Pen { r: ((hex >> 16) & 0xFF).to_u8(), g: ((hex >> 8) & 0xFF).to_u8(), b: (hex & 0xFF).to_u8(), ..p } }
+pub fn shade(p: Pen, k: f32) -> Pen {
+    Pen {
+        r: engine.math.clampf(p.r.to_f32() * k, 0.0, 255.0).to_u8(), g: engine.math.clampf(p.g.to_f32() * k, 0.0, 255.0).to_u8(), b: engine.math.clampf(p.b.to_f32() * k, 0.0, 255.0).to_u8(), ..p
+    }
+}
+pub fn glow(p: Pen, v: f32) -> Pen { Pen { glow: (engine.math.clampf(v, 0.0, 1.0) * 255.0).to_u8(), ..p } }
+pub fn sway(p: Pen, v: f32) -> Pen { Pen { extra: (engine.math.clampf(v, 0.0, 1.0) * 255.0).to_u8(), ..p } }
+pub fn bone(p: Pen, b: u32) -> Pen { Pen { skin: true, ba: b, bb: b, bw: 0.0, ..p } }
+
+pub fn put(mut m: engine.mesh.MeshData, p: Pen, at_p: engine.math.Vec3, n: engine.math.Vec3, u: f32, v: f32) -> u32 {
+    let w = xf_pt(p.f, at_p)
+    let nn = engine.math.v3_norm(xf_dir(p.f, n))
+    let (tu, tv) = if (p.skin) { ((p.ba + p.bb * 64).to_f32(), p.bw) } else { (u, v) }
+    engine.mesh.mesh_push_vert(mut m, w, nn, tu, tv, p.r, p.g, p.b, 255 - p.layer, p.rough, p.metal, p.glow, p.extra)
+}
+
+/// Box with truly rounded edges. `steps` is the number of facets across each 45 degrees of the bevel.
+pub fn rbox(mut m: engine.mesh.MeshData, p: Pen, sx: f32, sy: f32, sz: f32, bevel: f32, steps: u32) {
+    let hx = sx * 0.5
+    let hy = sy * 0.5
+    let hz = sz * 0.5
+    let b = engine.math.clampf(bevel, 0.0002, std.f32.min(hx, std.f32.min(hy, hz)) * 0.98)
+    let n = (steps + 1).to_u64()
+    let side = n * 2
+    // Signed offsets across a face: rounded edge, flat, rounded edge
+    let tan_of: Vec<f32> = Vec.with_capacity(side)
+    for i in 0..side {
+        let k = if (i < n) { (n - 1 - i).to_f32() } else { (i - n).to_f32() }
+        let t = std.f32.tan(k / steps.to_f32() * engine.math.PI * 0.25)
+        tan_of.push(if (i < n) { -t } else { t })
+    }
+    for face in 0..6u32 {
+        let ax = face / 2
+        let sgn: f32 = if (face % 2 == 0) { 1.0 } else { -1.0 }
+        let (hn, hu, hv) = match ax { 0 => (hx, hz, hy), 1 => (hy, hx, hz), _ => (hz, hx, hy) }
+        let base = engine.mesh.mesh_vert_count(m)
+        for j in 0..side {
+            for i in 0..side {
+                let du = tan_of[i]
+                let dv = tan_of[j]
+                let cu = if (i < n) { -(hu - b) } else { hu - b }
+                let cv = if (j < n) { -(hv - b) } else { hv - b }
+                let l = 1.0 / std.f32.sqrt(1.0 + du * du + dv * dv)
+                let nu = du * l
+                let nv = dv * l
+                let nn = l * sgn
+                let pu = cu + nu * b
+                let pv = cv + nv * b
+                let pn = (hn - b) * sgn + nn * b
+                let (q, nr) = match ax {
+                    0 => (engine.math.v3(pn, pv, pu), engine.math.v3(nn, nv, nu))
+                    1 => (engine.math.v3(pu, pn, pv), engine.math.v3(nu, nn, nv))
+                    _ => (engine.math.v3(pu, pv, pn), engine.math.v3(nu, nv, nn))
+                }
+                let _ = put(mut m, p, q, nr, pu, pv)
+            }
+        }
+        let flip = (sgn > 0.0) == (ax != 2)
+        for j in 0..(side - 1) {
+            for i in 0..(side - 1) {
+                let a = base + (j * side + i).to_u32()
+                let c = a + side.to_u32()
+                if (flip) { engine.mesh.mesh_quad(mut m, a, c, c + 1, a + 1) } else { engine.mesh.mesh_quad(mut m, a, a + 1, c + 1, c) }
+            }
+        }
+    }
+}
+
+/// Plain box from corner to corner with world-aligned UVs, so neighbouring walls share one plaster.
+pub fn wall(mut m: engine.mesh.MeshData, p: Pen, a: engine.math.Vec3, b: engine.math.Vec3, skip: u32) {
+    let q = [
+        (engine.math.v3(b.x, a.y, b.z), engine.math.v3(b.x, a.y, a.z), engine.math.v3(b.x, b.y, a.z), engine.math.v3(b.x, b.y, b.z), engine.math.v3(1.0, 0.0, 0.0)),
+        (engine.math.v3(a.x, a.y, a.z), engine.math.v3(a.x, a.y, b.z), engine.math.v3(a.x, b.y, b.z), engine.math.v3(a.x, b.y, a.z), engine.math.v3(-1.0, 0.0, 0.0)),
+        (engine.math.v3(a.x, b.y, b.z), engine.math.v3(b.x, b.y, b.z), engine.math.v3(b.x, b.y, a.z), engine.math.v3(a.x, b.y, a.z), engine.math.v3(0.0, 1.0, 0.0)),
+        (engine.math.v3(a.x, a.y, a.z), engine.math.v3(b.x, a.y, a.z), engine.math.v3(b.x, a.y, b.z), engine.math.v3(a.x, a.y, b.z), engine.math.v3(0.0, -1.0, 0.0)),
+        (engine.math.v3(a.x, a.y, b.z), engine.math.v3(b.x, a.y, b.z), engine.math.v3(b.x, b.y, b.z), engine.math.v3(a.x, b.y, b.z), engine.math.v3(0.0, 0.0, 1.0)),
+        (engine.math.v3(b.x, a.y, a.z), engine.math.v3(a.x, a.y, a.z), engine.math.v3(a.x, b.y, a.z), engine.math.v3(b.x, b.y, a.z), engine.math.v3(0.0, 0.0, -1.0))
+    ]
+    for i in 0..6u32 {
+        if (((skip >> i) & 1) != 0) { continue }
+        let (c0, c1, c2, c3, n) = q[i.to_u64()]
+        let base = engine.mesh.mesh_vert_count(m)
+        for c in [c0, c1, c2, c3] {
+            let (u, v) = match i / 2 { 0 => (c.z, c.y), 1 => (c.x, c.z), _ => (c.x, c.y) }
+            let _ = put(mut m, p, c, n, u, v)
+        }
+        engine.mesh.mesh_quad(mut m, base, base + 1, base + 2, base + 3)
+    }
+}
+
+/// Smooth surface through an nu x nv grid of points (row by row). `mask` drops quads marked false.
+pub fn grid(mut m: engine.mesh.MeshData, p: Pen, pts: [engine.math.Vec3], pens: [Pen], nu: u64, nv: u64, wrap: bool, mask: [bool]) {
+    let base = engine.mesh.mesh_vert_count(m)
+    let up: f32 = 0.0
+    for j in 0..nv {
+        let along: f32 = 0.0
+        if (j > 0) { up += engine.math.v3_dist(pts[j * nu + nu / 4], pts[(j - 1) * nu + nu / 4]) }
+        for i in 0..nu {
+            let q = pts[j * nu + i]
+            let l = if (i > 0) { pts[j * nu + i - 1] } else if (wrap) { pts[j * nu + nu - 2] } else { q }
+            let r = if (i + 1 < nu) { pts[j * nu + i + 1] } else if (wrap) { pts[j * nu + 1] } else { q }
+            let d = if (j > 0) { pts[(j - 1) * nu + i] } else { q }
+            let t = if (j + 1 < nv) { pts[(j + 1) * nu + i] } else { q }
+            let n = engine.math.v3_cross(engine.math.v3_sub(r, l), engine.math.v3_sub(t, d))
+            if (engine.math.v3_len_sq(n) < 1e-16) {
+                // Pole or pinched row: borrow the direction from the next ring in
+                let jj = if (j == 0) { 1 } else if (j + 1 == nv) { nv - 2 } else { j }
+                let q2 = pts[jj * nu + i]
+                let mid = engine.math.v3_scale(engine.math.v3_add(pts[jj * nu], pts[jj * nu + nu / 2]), 0.5)
+                n = engine.math.v3_add(engine.math.v3_sub(q, mid), engine.math.v3_scale(engine.math.v3_sub(q2, mid), 0.15))
+            }
+            if (i > 0) { along += engine.math.v3_dist(q, pts[j * nu + i - 1]) }
+            let pn = if (pens.len() == nu * nv) { pens[j * nu + i] } else if (pens.len() == nv) { pens[j] } else { p }
+            let _ = put(mut m, Pen { f: p.f, ..pn }, q, n, along, up)
+        }
+    }
+    for j in 0..(nv - 1) {
+        for i in 0..(nu - 1) {
+            if (mask.len() > 0 && !mask[j * nu + i]) { continue }
+            let a = base + (j * nu + i).to_u32()
+            let c = a + nu.to_u32()
+            engine.mesh.mesh_quad(mut m, a, a + 1, c + 1, c)
+        }
+    }
+}
+
+/// One cross-section of a loft: centre, two axes, half sizes on each side of both, and squareness.
+@derive(Copy)
+pub struct Ring {
+    pub o: engine.math.Vec3
+    pub u: engine.math.Vec3
+    pub w: engine.math.Vec3
+    pub u0: f32
+    pub u1: f32
+    pub w0: f32
+    pub w1: f32
+    pub e: f32
+    pub pen: Pen
+}
+
+pub fn ring_y(p: Pen, x: f32, y: f32, z: f32, front: f32, back: f32, half: f32, e: f32) -> Ring {
+    Ring { o: engine.math.v3(x, y, z), u: engine.math.v3(1.0, 0.0, 0.0), w: engine.math.v3(0.0, 0.0, 1.0), u0: back, u1: front, w0: half, w1: half, e, pen: p }
+}
+pub fn ring_x(p: Pen, x: f32, y: f32, z: f32, up: f32, down: f32, half: f32, e: f32) -> Ring {
+    Ring { o: engine.math.v3(x, y, z), u: engine.math.v3(0.0, 1.0, 0.0), w: engine.math.v3(0.0, 0.0, 1.0), u0: down, u1: up, w0: half, w1: half, e, pen: p }
+}
+pub fn ring_z(p: Pen, x: f32, y: f32, z: f32, up: f32, down: f32, half: f32, e: f32) -> Ring {
+    Ring { o: engine.math.v3(x, y, z), u: engine.math.v3(0.0, 1.0, 0.0), w: engine.math.v3(1.0, 0.0, 0.0), u0: down, u1: up, w0: half, w1: half, e, pen: p }
+}
+
+priv fn sq_pow(c: f32, e: f32) -> f32 {
+    let a = std.f32.pow(std.f32.abs(c), 2.0 / e)
+    if (c < 0.0) { -a } else { a }
+}
+
+pub fn ring_point(r: Ring, a: f32) -> engine.math.Vec3 {
+    let (s, c) = std.f32.sin_cos(a)
+    let cu = sq_pow(c, r.e)
+    let cw = sq_pow(s, r.e)
+    engine.math.v3_add(r.o, engine.math.v3_add(
+        engine.math.v3_scale(r.u, cu * (if (cu < 0.0) { r.u0 } else { r.u1 })),
+        engine.math.v3_scale(r.w, cw * (if (cw < 0.0) { r.w0 } else { r.w1 }))))
+}
+
+/// Skins a smooth tube over a list of cross-sections, optionally closing the ends with domes or flats.
+pub fn loft(mut m: engine.mesh.MeshData, rings: [Ring], segs: u64, cap0: bool, cap1: bool) {
+    let nr = rings.len()
+    let nu = segs + 1
+    let first = rings[0]
+    let last = rings[nr - 1]
+    // Judge the direction on the longest stretch: hems and rims often start by folding back
+    let far: f32 = 0.0
+    let forward = true
+    for i in 0..(nr - 1) {
+        let step = engine.math.v3_sub(rings[i + 1].o, rings[i].o)
+        let l = engine.math.v3_len_sq(step)
+        if (l > far) { far = l; forward = engine.math.v3_dot(engine.math.v3_cross(rings[i].u, rings[i].w), step) > 0.0 }
+    }
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nr)
+    let pens: Vec<Pen> = Vec.with_capacity(nr)
+    for r in rings {
+        for i in 0..nu {
+            let t = (i % segs).to_f32() / segs.to_f32() * engine.math.TAU
+            pts.push(ring_point(r, if (forward) { t } else { -t }))
+        }
+        pens.push(r.pen)
+    }
+    grid(mut m, first.pen, pts, pens, nu, nr, true, [])
+    for side in 0..2u32 {
+        if (side == 0 && !cap0) { continue }
+        if (side == 1 && !cap1) { continue }
+        let r = if (side == 0) { first } else { last }
+        let row = if (side == 0) { 0 } else { (nr - 1) * nu }
+        let toward = if (side == 0) { engine.math.v3_sub(first.o, rings[1].o) } else { engine.math.v3_sub(last.o, rings[nr - 2].o) }
+        let n = engine.math.v3_norm(toward)
+        let p = Pen { f: first.pen.f, ..r.pen }
+        let c = put(mut m, p, r.o, n, 0.0, 0.0)
+        let base = engine.mesh.mesh_vert_count(m)
+        for i in 0..nu {
+            let q = pts[row + i]
+            let d = engine.math.v3_sub(q, r.o)
+            let _ = put(mut m, p, q, n, engine.math.v3_dot(d, r.u), engine.math.v3_dot(d, r.w))
+        }
+        for i in 0..segs {
+            let a = base + i.to_u32()
+            if (side == 0) { engine.mesh.mesh_tri(mut m, c, a + 1, a) } else { engine.mesh.mesh_tri(mut m, c, a, a + 1) }
+        }
+    }
+}
+
+/// Round bar along a path, with its own radius at every point.
+pub fn tube(mut m: engine.mesh.MeshData, p: Pen, path: [(engine.math.Vec3, f32)], segs: u64, caps: bool) {
+    let n = path.len()
+    let rings: Vec<Ring> = Vec.with_capacity(n)
+    let (p0, _) = path[0]
+    let (p1, _) = path[1]
+    let t0 = engine.math.v3_norm(engine.math.v3_sub(p1, p0))
+    let u = engine.math.v3_norm(engine.math.v3_cross(t0, if (std.f32.abs(t0.y) > 0.85) { engine.math.v3(1.0, 0.0, 0.0) } else { engine.math.v3(0.0, 1.0, 0.0) }))
+    for i in 0..n {
+        let (q, r) = path[i]
+        let (a, _) = path[if (i > 0) { i - 1 } else { 0 }]
+        let (b, _) = path[if (i + 1 < n) { i + 1 } else { n - 1 }]
+        let t = engine.math.v3_norm(engine.math.v3_sub(b, a))
+        u = engine.math.v3_norm(engine.math.v3_sub(u, engine.math.v3_scale(t, engine.math.v3_dot(u, t))))
+        rings.push(Ring { o: q, u, w: engine.math.v3_cross(t, u), u0: r, u1: r, w0: r, w1: r, e: 2.0, pen: p })
+    }
+    loft(mut m, rings, segs, caps, caps)
+}
+
+/// Turned part around the x axis: profile points are (distance along x, radius). Sharp corners stay sharp.
+pub fn lathe(mut m: engine.mesh.MeshData, p: Pen, prof: [(f32, f32)], segs: u64) {
+    let n = prof.len()
+    for k in 0..(n - 1) {
+        let (x0, r0) = prof[k]
+        let (x1, r1) = prof[k + 1]
+        let l = std.f32.hypot(x1 - x0, r1 - r0)
+        if (l < 1e-6) { continue }
+        let nx = -(r1 - r0) / l
+        let nr = (x1 - x0) / l
+        // Average with a neighbour only where the bend is gentle
+        let (sx0, sr0) = if (k > 0) { lathe_bend(prof[k - 1], prof[k], nx, nr) } else { (nx, nr) }
+        let (sx1, sr1) = if (k + 2 < n) { lathe_bend(prof[k + 1], prof[k + 2], nx, nr) } else { (nx, nr) }
+        let base = engine.mesh.mesh_vert_count(m)
+        for i in 0..=segs {
+            let a = i.to_f32() / segs.to_f32() * engine.math.TAU
+            let (s, c) = std.f32.sin_cos(a)
+            let _ = put(mut m, p, engine.math.v3(x0, c * r0, s * r0), engine.math.v3(sx0, c * sr0, s * sr0), a * std.f32.max(r0, r1), x0)
+            let _ = put(mut m, p, engine.math.v3(x1, c * r1, s * r1), engine.math.v3(sx1, c * sr1, s * sr1), a * std.f32.max(r0, r1), x0 + l)
+        }
+        for i in 0..segs {
+            let a = base + (i * 2).to_u32()
+            engine.mesh.mesh_quad(mut m, a, a + 2, a + 3, a + 1)
+        }
+    }
+}
+priv fn lathe_bend(a: (f32, f32), b: (f32, f32), nx: f32, nr: f32) -> (f32, f32) {
+    let (x0, r0) = a
+    let (x1, r1) = b
+    let l = std.f32.max(std.f32.hypot(x1 - x0, r1 - r0), 1e-6)
+    let ox = -(r1 - r0) / l
+    let or0 = (x1 - x0) / l
+    if (ox * nx + or0 * nr < 0.72) { return (nx, nr) }
+    let q = std.f32.max(std.f32.hypot(ox + nx, or0 + nr), 1e-6)
+    ((ox + nx) / q, (or0 + nr) / q)
+}
+
+pub fn ball(mut m: engine.mesh.MeshData, p: Pen, rx: f32, ry: f32, rz: f32, rows: u64, segs: u64) {
+    let nu = segs + 1
+    let base = engine.mesh.mesh_vert_count(m)
+    for j in 0..=rows {
+        let (sp, cp) = std.f32.sin_cos(j.to_f32() / rows.to_f32() * engine.math.PI)
+        for i in 0..nu {
+            let (s, c) = std.f32.sin_cos(i.to_f32() / segs.to_f32() * engine.math.TAU)
+            let _ = put(mut m, p, engine.math.v3(c * sp * rx, -cp * ry, s * sp * rz), engine.math.v3(c * sp / rx, -cp / ry, s * sp / rz), i.to_f32() / segs.to_f32() * 6.28 * rx, j.to_f32() / rows.to_f32() * 3.14 * ry)
+        }
+    }
+    for j in 0..rows {
+        for i in 0..segs {
+            let a = base + (j * nu + i).to_u32()
+            let c = a + nu.to_u32()
+            engine.mesh.mesh_quad(mut m, a, c, c + 1, a + 1)
+        }
+    }
+}
+
+/// Side-view outline (x forward, y up) cut from solid stock `thick` wide, with bevelled edges.
+pub fn slab(mut m: engine.mesh.MeshData, p: Pen, outline: [(f32, f32)], thick: f32, bevel: f32) {
+    let n = outline.len()
+    let area: f32 = 0.0
+    for i in 0..n {
+        let (x0, y0) = outline[i]
+        let (x1, y1) = outline[(i + 1) % n]
+        area += x0 * y1 - x1 * y0
+    }
+    let px: Vec<f32> = Vec.with_capacity(n)
+    let py: Vec<f32> = Vec.with_capacity(n)
+    for i in 0..n {
+        let (x, y) = outline[if (area > 0.0) { i } else { n - 1 - i }]
+        px.push(x); py.push(y)
+    }
+    // Outward edge normals and mitred inset corners
+    let ex: Vec<f32> = Vec.with_capacity(n)
+    let ey: Vec<f32> = Vec.with_capacity(n)
+    for i in 0..n {
+        let j = (i + 1) % n
+        let l = std.f32.max(std.f32.hypot(px[j] - px[i], py[j] - py[i]), 1e-6)
+        ex.push((py[j] - py[i]) / l); ey.push(-(px[j] - px[i]) / l)
+    }
+    let ix: Vec<f32> = Vec.with_capacity(n)
+    let iy: Vec<f32> = Vec.with_capacity(n)
+    for i in 0..n {
+        let k = (i + n - 1) % n
+        let bx = ex[i] + ex[k]
+        let by = ey[i] + ey[k]
+        let d = std.f32.max(bx * bx + by * by, 0.35)
+        ix.push(px[i] - bx * 2.0 / d * bevel); iy.push(py[i] - by * 2.0 / d * bevel)
+    }
+    let h = thick * 0.5
+    let tris = ears(ix, iy)
+    for side in [1.0f32, -1.0] {
+        let base = engine.mesh.mesh_vert_count(m)
+        for i in 0..n { let _ = put(mut m, p, engine.math.v3(ix[i], iy[i], h * side), engine.math.v3(0.0, 0.0, side), ix[i], iy[i]) }
+        let k: u64 = 0
+        while (k + 2 < tris.len()) {
+            let a = base + tris[k]
+            let b = base + tris[k + 1]
+            let c = base + tris[k + 2]
+            if (side > 0.0) { engine.mesh.mesh_tri(mut m, a, b, c) } else { engine.mesh.mesh_tri(mut m, a, c, b) }
+            k += 3
+        }
+    }
+    let run: f32 = 0.0
+    for i in 0..n {
+        let j = (i + 1) % n
+        let prev = (i + n - 1) % n
+        let next = j
+        let l = std.f32.hypot(px[j] - px[i], py[j] - py[i])
+        let soft0 = ex[i] * ex[prev] + ey[i] * ey[prev] > 0.70
+        let soft1 = ex[i] * ex[next] + ey[i] * ey[next] > 0.70
+        let (ax, ay) = if (soft0) { (ex[i] + ex[prev], ey[i] + ey[prev]) } else { (ex[i], ey[i]) }
+        let (bx, by) = if (soft1) { (ex[i] + ex[next], ey[i] + ey[next]) } else { (ex[i], ey[i]) }
+        let na = engine.math.v3_norm(engine.math.v3(ax, ay, 0.0))
+        let nb = engine.math.v3_norm(engine.math.v3(bx, by, 0.0))
+        let rows: [(bool, f32, f32); 4] = [(true, h, 1.0), (false, h - bevel, 0.35), (false, -(h - bevel), -0.35), (true, -h, -1.0)]
+        let base = engine.mesh.mesh_vert_count(m)
+        for r in rows {
+            let (inner, z, tilt) = r
+            let (x0, y0) = if (inner) { (ix[i], iy[i]) } else { (px[i], py[i]) }
+            let (x1, y1) = if (inner) { (ix[j], iy[j]) } else { (px[j], py[j]) }
+            let _ = put(mut m, p, engine.math.v3(x0, y0, z), engine.math.v3(na.x, na.y, tilt), run, z)
+            let _ = put(mut m, p, engine.math.v3(x1, y1, z), engine.math.v3(nb.x, nb.y, tilt), run + l, z)
+        }
+        for r in 0..3u32 {
+            let a = base + r * 2
+            engine.mesh.mesh_quad(mut m, a, a + 2, a + 3, a + 1)
+        }
+        run += l
+    }
+}
+
+/// Ear clipping for a simple counter-clockwise polygon.
+priv fn ears(px: [f32], py: [f32]) -> Vec<u32> {
+    let out: Vec<u32> = Vec.with_capacity(px.len() * 3)
+    let ring: Vec<u32> = Vec.with_capacity(px.len())
+    for i in 0..px.len() { ring.push(i.to_u32()) }
+    let guard: u32 = 0
+    while (ring.len() > 3 && guard < 4000) {
+        guard += 1
+        let n = ring.len()
+        let cut: i64 = -1
+        for i in 0..n {
+            let a = ring[(i + n - 1) % n].to_u64()
+            let b = ring[i].to_u64()
+            let c = ring[(i + 1) % n].to_u64()
+            let turn_v = (px[b] - px[a]) * (py[c] - py[a]) - (py[b] - py[a]) * (px[c] - px[a])
+            if (turn_v <= 1e-10) { continue }
+            let clear = true
+            for q in ring {
+                let k = q.to_u64()
+                if (k == a || k == b || k == c) { continue }
+                let s0 = (px[b] - px[a]) * (py[k] - py[a]) - (py[b] - py[a]) * (px[k] - px[a])
+                let s1 = (px[c] - px[b]) * (py[k] - py[b]) - (py[c] - py[b]) * (px[k] - px[b])
+                let s2 = (px[a] - px[c]) * (py[k] - py[c]) - (py[a] - py[c]) * (px[k] - px[c])
+                if (s0 >= 0.0 && s1 >= 0.0 && s2 >= 0.0) { clear = false; break }
+            }
+            if (clear) { cut = i.to_i64(); break }
+        }
+        let i = if (cut >= 0) { cut.to_u64() } else { 0 }
+        out.push(ring[(i + n - 1) % n]); out.push(ring[i]); out.push(ring[(i + 1) % n])
+        let rest: Vec<u32> = Vec.with_capacity(n)
+        for k in 0..n { if (k != i) { rest.push(ring[k]) } }
+        ring = move rest
+    }
+    if (ring.len() == 3) { out.push(ring[0]); out.push(ring[1]); out.push(ring[2]) }
+    out
+}
+
+/// Two-sided flat card for foliage: centre of its base, the way it grows, and its sideways axis.
+pub fn card(mut m: engine.mesh.MeshData, p: Pen, root: engine.math.Vec3, grow: engine.math.Vec3, side: engine.math.Vec3, n_from: engine.math.Vec3, sway0: f32, sway1: f32) {
+    let base = engine.mesh.mesh_vert_count(m)
+    let corners: [(f32, f32); 4] = [(-0.5, 0.0), (0.5, 0.0), (0.5, 1.0), (-0.5, 1.0)]
+    for c in corners {
+        let (u, v) = c
+        let q = engine.math.v3_add(root, engine.math.v3_add(engine.math.v3_scale(side, u), engine.math.v3_scale(grow, v)))
+        let n = engine.math.v3_norm(engine.math.v3_sub(q, n_from))
+        let _ = put(mut m, sway(p, engine.math.lerpf(sway0, sway1, v)), q, n, u + 0.5, v)
+    }
+    engine.mesh.mesh_quad(mut m, base, base + 1, base + 2, base + 3)
+}
+
+/// Joins two points with a rectangular bar.
+pub fn bar(mut m: engine.mesh.MeshData, p: Pen, a: engine.math.Vec3, b: engine.math.Vec3, wide: f32, tall: f32, bevel: f32) {
+    let d = engine.math.v3_sub(b, a)
+    let l = engine.math.v3_len(d)
+    let x = engine.math.v3_norm(d)
+    let hint = if (std.f32.abs(x.y) > 0.95) { engine.math.v3(1.0, 0.0, 0.0) } else { engine.math.v3(0.0, 1.0, 0.0) }
+    let z = engine.math.v3_norm(engine.math.v3_cross(x, hint))
+    let y = engine.math.v3_cross(z, x)
+    rbox(mut m, under(p, Xf { x, y, z, o: engine.math.v3_scale(engine.math.v3_add(a, b), 0.5) }), l, tall, wide, bevel, 1)
+}

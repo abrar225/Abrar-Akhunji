@@ -1,0 +1,483 @@
+namespace circuit
+
+// WASM exports for Desk Circuit: slice-copy pull ABI, no unsafe code.
+
+pub struct Runtime {
+    pub race: Race
+    pub scene: CircuitScene
+    pub audio: engine.audio_dsp.AudioEngine
+    pub touring: bool
+    pub orbit: f32
+    pub calm: bool
+    pub pending_events: Vec<RaceEvent>
+}
+
+priv fn copy_bytes(src: [u8], mut dst: [u8]) -> u32 {
+    let n = std.num.min<u64>(src.len(), dst.len())
+    for i in 0..n { dst[i] = src[i] }
+    n.to_u32()
+}
+
+priv fn copy_u32_le(src: [u8], mut dst: [u32]) -> u32 {
+    let n = std.num.min<u64>(src.len() / 4, dst.len())
+    for i in 0..n {
+        let b = i * 4
+        dst[i] = src[b].to_u32() | (src[b + 1].to_u32() << 8) | (src[b + 2].to_u32() << 16) | (src[b + 3].to_u32() << 24)
+    }
+    n.to_u32()
+}
+
+priv fn copy_f32(src: [f32], mut dst: [f32]) -> u32 {
+    let n = std.num.min<u64>(src.len(), dst.len())
+    for i in 0..n { dst[i] = src[i] }
+    n.to_u32()
+}
+
+priv fn copy_f32_le(src: [u8], mut dst: [f32]) -> u32 {
+    let n = std.num.min<u64>(src.len() / 4, dst.len())
+    for i in 0..n {
+        let b = i * 4
+        let w = src[b].to_u32() | (src[b + 1].to_u32() << 8) | (src[b + 2].to_u32() << 16) | (src[b + 3].to_u32() << 24)
+        dst[i] = std.f32.from_bits(w)
+    }
+    n.to_u32()
+}
+
+@export("circuit_shader_len")
+pub fn circuit_shader_len(id: u32) -> u32 {
+    engine.shaders.shader_source(id).len().to_u32()
+}
+
+@export("circuit_shader_copy")
+pub fn circuit_shader_copy(id: u32, mut out: [u8]) -> u32 {
+    let s = engine.shaders.shader_source(id)
+    let n = std.num.min<u64>(s.len(), out.len())
+    for i in 0..n { out[i] = s.byte(i) }
+    n.to_u32()
+}
+
+@export("circuit_create")
+pub fn circuit_create(track_id: u32, sample_rate: f32, calm: u32) -> u64 {
+    let road = build_road(track_id)
+    let road_for_race = build_road(track_id)
+    let race = race_with_road(move road_for_race, false, 4, true, 2)
+    race.countdown = 0.0
+    let scene = scene_new(road)
+    let rt = Runtime {
+        race
+        scene
+        audio: engine.audio_dsp.audio_new(sample_rate)
+        touring: true
+        orbit: 0.3
+        calm: calm != 0
+        pending_events: Vec.with_capacity(32)
+    }
+    std.hot.box_new(move rt)
+}
+
+@export("circuit_dispose")
+pub fn circuit_dispose(h: u64) {
+    std.hot.box_drop<Runtime>(h)
+}
+
+/// `tier`: 1 easy, 2 medium, 3 hard; anything else means medium.
+@export("circuit_start_race")
+pub fn circuit_start_race(h: u64, track_id: u32, solo: u32, seed: u32, auto: u32, touring: u32, tier: u32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        let road = build_road(track_id)
+        let road2 = build_road(track_id)
+        rt.race = race_with_road(move road, solo != 0, seed, auto != 0, tier)
+        if (touring != 0) { rt.race.countdown = 0.0 }
+        rt.touring = touring != 0
+        rt.audio.drone_on = touring == 0
+        rt.pending_events.clear()
+        scene_set_track(mut rt.scene, road2)
+    }
+}
+
+@export("circuit_clear_ghost")
+pub fn circuit_clear_ghost(h: u64) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        rt.race.ghost.clear()
+    }
+}
+
+@export("circuit_push_ghost")
+pub fn circuit_push_ghost(h: u64, samples: [f32]) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        rt.race.ghost.clear()
+        let count = samples.len() / 3
+        for i in 0..count {
+            rt.race.ghost.push(GhostSample {
+                s_rel: samples[i * 3]
+                d: samples[i * 3 + 1]
+                nose: samples[i * 3 + 2]
+            })
+        }
+    }
+}
+
+/// Smaller shadow texels for phones.
+@export("circuit_set_low")
+pub fn circuit_set_low(h: u64, low: u32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt => rt.scene.low = low != 0 }
+}
+
+/// Camera: 0 chase, 1 further back, 2 bonnet; `behind` looks over the tail while held.
+@export("circuit_set_view")
+pub fn circuit_set_view(h: u64, view: u32, behind: u32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        if (rt.scene.view != view) { rt.scene.cam_fresh = true }
+        rt.scene.view = view
+        rt.scene.behind = behind != 0
+    }
+}
+
+@export("circuit_horn")
+pub fn circuit_horn(h: u64) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt => engine.audio_dsp.sfx_horn(mut rt.audio) }
+}
+
+/// Puts the car back in the middle of the road at walking pace.
+@export("circuit_reset_car")
+pub fn circuit_reset_car(h: u64) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        if (rt.race.countdown <= 0.2 && rt.race.cars[0].fell <= 0.0 && rt.race.cars[0].done == 0.0) {
+            rt.race.cars[0].d = 0.0
+            rt.race.cars[0].nose = 0.0
+            rt.race.cars[0].way = 0.0
+            rt.race.cars[0].drift = 0.0
+            rt.race.cars[0].charge = 0.0
+            rt.race.cars[0].v = std.f32.min(rt.race.cars[0].v, 6.0)
+            rt.scene.cam_fresh = true
+        }
+    }
+}
+
+@export("circuit_set_calm")
+pub fn circuit_set_calm(h: u64, calm: u32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        rt.calm = calm != 0
+    }
+}
+
+@export("circuit_set_countdown")
+pub fn circuit_set_countdown(h: u64, cd: f32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        rt.race.countdown = cd
+    }
+}
+
+@export("circuit_set_player_bot")
+pub fn circuit_set_player_bot(h: u64, bot: u32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        if (rt.race.cars.len() > 0) {
+            rt.race.cars[0].bot = bot != 0
+        }
+    }
+}
+
+@export("circuit_set_car_state")
+pub fn circuit_set_car_state(h: u64, idx: u32, s: f32, d: f32, v: f32, lap: u32, mark_count: u32, last_mark: f32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        let ci = idx.to_u64()
+        if (ci < rt.race.cars.len()) {
+            rt.race.cars[ci].s = s
+            rt.race.cars[ci].d = d
+            rt.race.cars[ci].v = v
+            rt.race.cars[ci].lap = lap
+            rt.race.cars[ci].mark_count = mark_count
+            rt.race.cars[ci].last_mark = last_mark
+        }
+    }
+}
+
+@export("circuit_step")
+pub fn circuit_step(h: u64, steer: f32, gas: f32, brake: f32, drift: u32, dt: f32) {
+    std.hot.with_box_mut<Runtime, ()>(h) { mut rt =>
+        let intent = RaceIntent {
+            steer
+            gas
+            brake
+            drift: drift != 0
+        }
+        race_step(mut rt.race, intent, dt)
+        if (rt.touring) {
+            rt.race.events.clear()
+            if (rt.race.time > 60.0) {
+                let r2 = build_road(rt.race.road.id)
+                rt.race = race_with_road(move r2, false, 4, true, 2)
+                rt.race.countdown = 0.0
+            }
+            return
+        }
+        // Trigger procedural Blood DSP sound effects from race events; queue only JS-consumed events.
+        for ev in rt.race.events {
+            if (ev.kind == EV_COUNT || ev.kind == EV_GO || ev.kind == EV_LEAP || ev.kind == EV_FELL || ev.kind == EV_LAP || ev.kind == EV_FINISH) {
+                rt.pending_events.push(ev)
+            }
+            match ev.kind {
+                1 => engine.audio_dsp.sfx_count(mut rt.audio)
+                2 => engine.audio_dsp.sfx_go(mut rt.audio)
+                4 => engine.audio_dsp.sfx_charge(mut rt.audio, ev.a)
+                5 => if (ev.car_idx == 0) { engine.audio_dsp.sfx_boost(mut rt.audio) }
+                6 => engine.audio_dsp.sfx_scrape(mut rt.audio, ev.a)
+                7 => engine.audio_dsp.sfx_bump(mut rt.audio)
+                8 => if (ev.car_idx == 0) { engine.audio_dsp.sfx_jump(mut rt.audio) }
+                9 => if (ev.car_idx == 0) { engine.audio_dsp.sfx_land(mut rt.audio) }
+                10 => if (ev.car_idx == 0) { engine.audio_dsp.sfx_hurt(mut rt.audio) }
+                11 => engine.audio_dsp.sfx_prize(mut rt.audio)
+                12 => engine.audio_dsp.sfx_win(mut rt.audio)
+                13 => engine.audio_dsp.sfx_gear(mut rt.audio)
+                _ => ()
+            }
+        }
+        rt.race.events.clear()
+        // Update engine RPM drone & drift tire screech
+        let p0 = rt.race.cars[0]
+        if (p0.done > 0.0 || rt.race.countdown > 0.2) {
+            // Revving on the grid with your foot down
+            rt.audio.throttle = gas * 0.8
+            rt.audio.drone_target = 62.0 + gas * 150.0
+            rt.audio.drone_gain = 0.24
+            rt.audio.tire_gain = 0.0
+        } else {
+            rt.audio.throttle = p0.gas
+            rt.audio.drone_target = 58.0 + p0.rpm * 292.0 + (if (p0.boost > 0.0) { 26.0 } else { 0.0 })
+            rt.audio.drone_gain = 0.27 + p0.rpm * 0.13 + p0.gas * 0.08
+            rt.audio.tire_gain = if (p0.drift != 0.0 && p0.v > 12.0) { 0.62 } else if (p0.slide > 0.3) { p0.slide * 0.42 } else if (p0.braking && p0.v > 15.0) { 0.30 } else { 0.0 }
+        }
+        rt.audio.room = 0.42
+        rt.audio.wind_gain = engine.math.clampf(p0.v / 46.0, 0.0, 1.0) * 0.40
+    }
+}
+
+@export("circuit_build_frame")
+pub fn circuit_build_frame(h: u64, dt: f32, aspect: f32) {
+    let rt = std.hot.box_take<Runtime>(h)
+    if (!rt.calm) { rt.orbit += dt * 0.05 }
+    scene_build_frame(mut rt.scene, rt.race, dt, aspect, rt.calm, rt.touring, rt.orbit)
+    rt.race.scrape_side = 0.0
+    std.hot.box_put<Runtime>(h, move rt)
+}
+
+@export("circuit_pull_audio")
+pub fn circuit_pull_audio(h: u64, mut out_l: [f32], mut out_r: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let wrote: u32 = if (rt.touring) {
+        for i in 0..out_l.len() { out_l[i] = 0.0; out_r[i] = 0.0 }
+        out_l.len().to_u32()
+    } else {
+        engine.audio_dsp.audio_render(mut rt.audio, mut out_l, mut out_r)
+    }
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_header")
+pub fn circuit_header(h: u64, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let wrote = copy_u32_le(rt.scene.st.header.data, mut out)
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_mesh_meta")
+pub fn circuit_mesh_meta(h: u64, idx: u32, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let m = rt.scene.meshes[idx.to_u64()]
+    out[0] = m.id
+    out[1] = m.verts.data.len().to_u32()
+    out[2] = m.idxs.len().to_u32()
+    out[3] = m.gen
+    out[4] = m.flags
+    std.hot.box_put<Runtime>(h, move rt)
+    5
+}
+
+@export("circuit_mesh_copy")
+pub fn circuit_mesh_copy(h: u64, idx: u32, mut vout: [u8], mut iout: [u32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let m = rt.scene.meshes[idx.to_u64()]
+    let _ = copy_bytes(m.verts.data, mut vout)
+    let ic = std.num.min<u64>(m.idxs.len(), iout.len())
+    for i in 0..ic { iout[i] = m.idxs[i] }
+    std.hot.box_put<Runtime>(h, move rt)
+    ic.to_u32()
+}
+
+@export("circuit_tex_meta")
+pub fn circuit_tex_meta(h: u64, idx: u32, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let t = rt.scene.textures[idx.to_u64()]
+    out[0] = t.id
+    out[1] = t.width
+    out[2] = t.height
+    out[3] = t.fmt
+    out[4] = t.flags
+    out[5] = t.pixels.len().to_u32()
+    out[6] = t.gen
+    std.hot.box_put<Runtime>(h, move rt)
+    7
+}
+
+@export("circuit_tex_copy")
+pub fn circuit_tex_copy(h: u64, idx: u32, mut out: [u8]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let wrote = copy_bytes(rt.scene.textures[idx.to_u64()].pixels, mut out)
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_copy_globals")
+pub fn circuit_copy_globals(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let n = std.num.min<u64>(rt.scene.st.globals.len(), out.len())
+    for i in 0..n { out[i] = rt.scene.st.globals[i] }
+    std.hot.box_put<Runtime>(h, move rt)
+    n.to_u32()
+}
+
+@export("circuit_copy_lights")
+pub fn circuit_copy_lights(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let wrote = copy_f32_le(rt.scene.st.lights.data, mut out)
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_copy_instances")
+pub fn circuit_copy_instances(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let wrote = copy_f32(rt.scene.st.instances, mut out)
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_copy_draws")
+pub fn circuit_copy_draws(h: u64, mut out: [u32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let wrote = copy_u32_le(rt.scene.st.draws.data, mut out)
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_minimap_copy")
+pub fn circuit_minimap_copy(h: u64, mut out: [u8]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    rt.scene.minimap_dirty = false
+    let wrote = copy_bytes(rt.scene.minimap.pixels, mut out)
+    std.hot.box_put<Runtime>(h, move rt)
+    wrote
+}
+
+@export("circuit_drain_events")
+pub fn circuit_drain_events(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let total = rt.pending_events.len()
+    let max_ev = out.len() / 4
+    let n = std.num.min<u64>(total, max_ev)
+    for i in 0..n {
+        let e = rt.pending_events[i]
+        out[i * 4] = e.kind.to_f32()
+        out[i * 4 + 1] = e.car_idx.to_f32()
+        out[i * 4 + 2] = e.a
+        out[i * 4 + 3] = e.b
+    }
+    if (n == total) {
+        rt.pending_events.clear()
+    } else {
+        let keep: Vec<RaceEvent> = Vec.with_capacity(total - n)
+        for i in n..total { keep.push(rt.pending_events[i]) }
+        rt.pending_events = move keep
+    }
+    std.hot.box_put<Runtime>(h, move rt)
+    n.to_u32()
+}
+
+// Compact telemetry readback for HUD, Node tests, and Playwright E2E peek()
+@export("circuit_get_state")
+pub fn circuit_get_state(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let p0 = rt.race.cars[0]
+    out[0] = rt.race.time
+    out[1] = rt.race.countdown
+    out[2] = if (rt.race.over) { 1.0 } else { 0.0 }
+    out[3] = rt.race.cars.len().to_f32()
+    out[4] = rt.race.best_lap
+    out[5] = rt.race.road.length
+    out[6] = rt.race.road.start
+    out[7] = rt.race.road.gap_from
+    out[8] = rt.race.road.gap_to
+    out[9] = p0.s
+    out[10] = p0.d
+    out[11] = p0.v
+    out[12] = p0.charge
+    out[13] = p0.boost
+    out[14] = p0.lap.to_f32()
+    out[15] = p0.place.to_f32()
+    out[16] = p0.fell
+    out[17] = p0.done
+    out[18] = p0.mark_count.to_f32()
+    out[19] = p0.gear.to_f32()
+    out[20] = p0.rpm
+    out[21] = if (race_ghost_pose(rt.race) is .Some(_)) { 1.0 } else { 0.0 }
+    for i in 0..rt.race.cars.len() {
+        let b = 22 + i * 6
+        let c = rt.race.cars[i]
+        out[b] = c.index.to_f32()
+        out[b + 1] = c.place.to_f32()
+        out[b + 2] = c.s
+        out[b + 3] = c.done
+        out[b + 4] = if (c.bot) { 1.0 } else { 0.0 }
+        out[b + 5] = c.mark_count.to_f32()
+    }
+    if (out.len() >= 52) {
+        out[46] = rt.race.tier.to_f32()
+        out[47] = p0.slide
+        out[48] = p0.draft
+        out[49] = p0.drift
+        out[50] = if (p0.braking) { 1.0 } else { 0.0 }
+        out[51] = p0.gas
+    }
+    std.hot.box_put<Runtime>(h, move rt)
+    46
+}
+
+@export("circuit_best_trail_len")
+pub fn circuit_best_trail_len(h: u64) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let n = rt.race.best_trail.len().to_u32()
+    std.hot.box_put<Runtime>(h, move rt)
+    n
+}
+
+@export("circuit_best_trail_copy")
+pub fn circuit_best_trail_copy(h: u64, mut out: [f32]) -> u32 {
+    let rt = std.hot.box_take<Runtime>(h)
+    let n = std.num.min<u64>(rt.race.best_trail.len(), out.len() / 3)
+    for i in 0..n {
+        out[i * 3] = rt.race.best_trail[i].s_rel
+        out[i * 3 + 1] = rt.race.best_trail[i].d
+        out[i * 3 + 2] = rt.race.best_trail[i].nose
+    }
+    std.hot.box_put<Runtime>(h, move rt)
+    n.to_u32()
+}
+
+@export("circuit_road_slice_count")
+pub fn circuit_road_slice_count(track_id: u32) -> u32 {
+    build_road(track_id).slices.len().to_u32()
+}
+
+@export("circuit_road_slices_copy")
+pub fn circuit_road_slices_copy(track_id: u32, mut out: [f32]) -> u32 {
+    let road = build_road(track_id)
+    let n = std.num.min<u64>(road.slices.len(), out.len() / 3)
+    for i in 0..n {
+        out[i * 3] = road.slices[i].at.x
+        out[i * 3 + 1] = road.slices[i].at.y
+        out[i * 3 + 2] = road.slices[i].at.z
+    }
+    n.to_u32()
+}

@@ -1,0 +1,4 @@
+namespace engine
+
+// Shared pure-Blood 3D engine package: math, binary ABI, GLSL ES 3.00 shaders,
+// procedural mesh generation, procedural PBR textures, and stereo PCM audio DSP.

@@ -1,0 +1,832 @@
+namespace island
+
+// The people on the island: one sculpted, skinned body with a 17-bone skeleton, plus gear that
+// fits the same bones, and the procedural animation that moves them.
+
+pub const B_PELVIS: u32 = 0
+pub const B_SPINE: u32 = 1
+pub const B_CHEST: u32 = 2
+pub const B_NECK: u32 = 3
+pub const B_HEAD: u32 = 4
+pub const B_ARM_L: u32 = 5
+pub const B_FORE_L: u32 = 6
+pub const B_HAND_L: u32 = 7
+pub const B_ARM_R: u32 = 8
+pub const B_FORE_R: u32 = 9
+pub const B_HAND_R: u32 = 10
+pub const B_THIGH_L: u32 = 11
+pub const B_SHIN_L: u32 = 12
+pub const B_FOOT_L: u32 = 13
+pub const B_THIGH_R: u32 = 14
+pub const B_SHIN_R: u32 = 15
+pub const B_FOOT_R: u32 = 16
+pub const BONES: u64 = 17
+
+const UPPER_ARM: f32 = 0.275
+const FOREARM: f32 = 0.262
+const THIGH: f32 = 0.44
+const SHIN: f32 = 0.415
+
+/// Where each bone starts in the modelled pose: standing, arms by the sides, facing +x.
+priv fn rest_of(b: u32) -> engine.math.Vec3 {
+    match b {
+        0 => v(0.0, 0.96, 0.0)
+        1 => v(0.0, 1.06, 0.0)
+        2 => v(0.0, 1.22, 0.0)
+        3 => v(0.0, 1.485, 0.0)
+        4 => v(0.0, 1.55, 0.0)
+        5 => v(0.0, 1.405, -0.190)
+        6 => v(0.0, 1.130, -0.200)
+        7 => v(0.0, 0.868, -0.200)
+        8 => v(0.0, 1.405, 0.190)
+        9 => v(0.0, 1.130, 0.200)
+        10 => v(0.0, 0.868, 0.200)
+        11 => v(0.0, 0.94, -0.092)
+        12 => v(0.0, 0.50, -0.092)
+        13 => v(0.0, 0.085, -0.092)
+        14 => v(0.0, 0.94, 0.092)
+        15 => v(0.0, 0.50, 0.092)
+        _ => v(0.0, 0.085, 0.092)
+    }
+}
+
+priv fn on(p: engine.model.Pen, b: u32) -> engine.model.Pen { engine.model.bone(p, b) }
+priv fn between(p: engine.model.Pen, a: u32, b: u32, w: f32) -> engine.model.Pen {
+    engine.model.Pen { skin: true, ba: a, bb: b, bw: w, ..p }
+}
+priv fn team(p: engine.model.Pen) -> engine.model.Pen { engine.model.sway(p, 1.0) }
+
+/// Sleeve or trouser leg: elliptical sections along a path, front kept toward +x.
+priv fn limb(mut m: engine.mesh.MeshData, pts: [(f32, f32, f32, f32, f32, engine.model.Pen)], segs: u64) {
+    let n = pts.len()
+    let rings: Vec<engine.model.Ring> = Vec.with_capacity(n)
+    for i in 0..n {
+        let (x, y, z, rf, rs, p) = pts[i]
+        let (ax, ay, az, _, _, _) = pts[if (i > 0) { i - 1 } else { 0 }]
+        let (bx, by, bz, _, _, _) = pts[if (i + 1 < n) { i + 1 } else { n - 1 }]
+        let t = engine.math.v3_norm(v(bx - ax, by - ay, bz - az))
+        let u = engine.math.v3_norm(vsub(v(1.0, 0.0, 0.0), vmul(t, t.x)))
+        rings.push(engine.model.Ring { o: v(x, y, z), u, w: engine.math.v3_cross(t, u), u0: rf, u1: rf, w0: rs, w1: rs, e: 2.15, pen: p })
+    }
+    engine.model.loft(mut m, rings, segs, false, false)
+}
+
+pub fn build_body(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let coat = team(pen(0xD8D8D8, engine.materials.MAT_CLOTH, 0.80, 0.0))
+    let slacks = pen(0xA79A7E, engine.materials.MAT_CAMO, 0.82, 0.0)
+    let boot = pen(0x4A382A, engine.materials.MAT_LEATHER, 0.62, 0.0)
+    let sole = pen(0x17171A, engine.materials.MAT_LEATHER, 0.85, 0.0)
+    let glove = pen(0x2B2C2E, engine.materials.MAT_LEATHER, 0.70, 0.0)
+    let web = pen(0x3B3A32, engine.materials.MAT_WEAVE, 0.85, 0.0)
+
+    // Trousers: hips then legs
+    let hip = on(slacks, B_PELVIS)
+    engine.model.loft(mut m, [
+        engine.model.ring_y(hip, 0.0, 0.862, 0.0, 0.050, 0.062, 0.085, 2.2),
+        engine.model.ring_y(hip, 0.0, 0.895, 0.0, 0.092, 0.110, 0.138, 2.3),
+        engine.model.ring_y(hip, 0.0, 0.935, 0.0, 0.108, 0.122, 0.160, 2.4),
+        engine.model.ring_y(hip, 0.0, 0.985, 0.0, 0.112, 0.116, 0.162, 2.4),
+        engine.model.ring_y(hip, 0.0, 1.050, 0.0, 0.104, 0.100, 0.150, 2.3)
+    ], 22, true, false)
+    // Jacket
+    engine.model.loft(mut m, [
+        engine.model.ring_y(on(coat, B_PELVIS), 0.0, 0.930, 0.0, 0.112, 0.120, 0.164, 2.4),
+        engine.model.ring_y(on(coat, B_PELVIS), 0.0, 0.926, 0.0, 0.126, 0.134, 0.178, 2.4),
+        engine.model.ring_y(on(coat, B_PELVIS), 0.0, 0.965, 0.0, 0.129, 0.132, 0.178, 2.4),
+        engine.model.ring_y(between(coat, B_PELVIS, B_SPINE, 0.35), 0.0, 1.015, 0.0, 0.122, 0.120, 0.168, 2.4),
+        engine.model.ring_y(on(coat, B_SPINE), 0.0, 1.080, 0.0, 0.119, 0.110, 0.161, 2.4),
+        engine.model.ring_y(between(coat, B_SPINE, B_CHEST, 0.45), 0.0, 1.155, 0.0, 0.124, 0.111, 0.164, 2.4),
+        engine.model.ring_y(on(coat, B_CHEST), 0.0, 1.240, 0.0, 0.137, 0.118, 0.173, 2.45),
+        engine.model.ring_y(on(coat, B_CHEST), 0.0, 1.320, 0.0, 0.140, 0.127, 0.180, 2.45),
+        engine.model.ring_y(on(coat, B_CHEST), 0.0, 1.385, 0.0, 0.127, 0.128, 0.174, 2.4),
+        engine.model.ring_y(on(coat, B_CHEST), 0.0, 1.430, 0.0, 0.103, 0.114, 0.148, 2.2),
+        engine.model.ring_y(on(coat, B_CHEST), -0.004, 1.462, 0.0, 0.078, 0.090, 0.104, 2.1),
+        engine.model.ring_y(between(coat, B_CHEST, B_NECK, 0.4), -0.002, 1.486, 0.0, 0.068, 0.076, 0.078, 2.0),
+        engine.model.ring_y(between(coat, B_CHEST, B_NECK, 0.6), 0.000, 1.526, 0.0, 0.072, 0.076, 0.076, 2.0),
+        engine.model.ring_y(between(coat, B_CHEST, B_NECK, 0.6), 0.000, 1.532, 0.0, 0.066, 0.070, 0.070, 2.0),
+        engine.model.ring_y(between(coat, B_CHEST, B_NECK, 0.5), 0.000, 1.500, 0.0, 0.054, 0.060, 0.058, 2.0)
+    ], 28, false, false)
+    // Zip, pockets and belt
+    rbox(mut m, at(on(web, B_CHEST), 0.138, 1.30, 0.0), 0.012, 0.30, 0.016, 0.004)
+    rbox(mut m, turn(at(on(coat, B_CHEST), 0.130, 1.275, 0.082), -0.30, 0.0, 0.0), 0.020, 0.095, 0.085, 0.008)
+    rbox(mut m, turn(at(on(coat, B_CHEST), 0.130, 1.275, -0.082), 0.30, 0.0, 0.0), 0.020, 0.095, 0.085, 0.008)
+    engine.model.loft(mut m, [
+        engine.model.ring_y(on(web, B_PELVIS), 0.0, 0.972, 0.0, 0.133, 0.137, 0.183, 2.4),
+        engine.model.ring_y(on(web, B_PELVIS), 0.0, 0.974, 0.0, 0.139, 0.143, 0.189, 2.4),
+        engine.model.ring_y(on(web, B_PELVIS), 0.0, 1.010, 0.0, 0.137, 0.139, 0.186, 2.4),
+        engine.model.ring_y(on(web, B_PELVIS), 0.0, 1.012, 0.0, 0.129, 0.131, 0.177, 2.4)
+    ], 24, false, false)
+    rbox(mut m, at(on(pen(0x2A2A2C, engine.materials.MAT_STEEL, 0.45, 0.8), B_PELVIS), 0.139, 0.992, 0.0), 0.012, 0.034, 0.050, 0.005)
+    // Holster on the right thigh
+    rbox(mut m, at(on(glove, B_THIGH_R), 0.0, 0.79, 0.196), 0.095, 0.17, 0.038, 0.014)
+
+    for s in [-1.0f32, 1.0] {
+        let right = s > 0.0
+        let arm = if (right) { B_ARM_R } else { B_ARM_L }
+        let fore = if (right) { B_FORE_R } else { B_FORE_L }
+        let hand = if (right) { B_HAND_R } else { B_HAND_L }
+        let thigh = if (right) { B_THIGH_R } else { B_THIGH_L }
+        let shin = if (right) { B_SHIN_R } else { B_SHIN_L }
+        let foot = if (right) { B_FOOT_R } else { B_FOOT_L }
+        let c = coat
+        limb(mut m, [
+            (0.000, 1.420, 0.070 * s, 0.078, 0.070, on(c, B_CHEST)),
+            (0.000, 1.420, 0.125 * s, 0.084, 0.074, between(c, B_CHEST, arm, 0.25)),
+            (0.000, 1.405, 0.170 * s, 0.080, 0.072, between(c, B_CHEST, arm, 0.70)),
+            (0.000, 1.365, 0.196 * s, 0.073, 0.066, between(c, B_CHEST, arm, 0.92)),
+            (0.000, 1.310, 0.201 * s, 0.067, 0.061, on(c, arm)),
+            (0.000, 1.240, 0.201 * s, 0.061, 0.056, on(c, arm)),
+            (0.000, 1.180, 0.200 * s, 0.058, 0.053, between(c, arm, fore, 0.15)),
+            (-0.002, 1.150, 0.200 * s, 0.058, 0.053, between(c, arm, fore, 0.35)),
+            (-0.004, 1.128, 0.200 * s, 0.058, 0.053, between(c, arm, fore, 0.55)),
+            (-0.002, 1.105, 0.200 * s, 0.056, 0.052, between(c, arm, fore, 0.80)),
+            (0.000, 1.060, 0.200 * s, 0.054, 0.050, on(c, fore)),
+            (0.000, 0.990, 0.200 * s, 0.050, 0.045, on(c, fore)),
+            (0.000, 0.925, 0.200 * s, 0.044, 0.040, on(c, fore)),
+            (0.000, 0.900, 0.200 * s, 0.045, 0.042, on(c, fore)),
+            (0.000, 0.878, 0.200 * s, 0.044, 0.041, on(c, fore)),
+            (0.000, 0.876, 0.200 * s, 0.036, 0.033, on(c, fore))
+        ], 16)
+        // Elbow patch
+        engine.model.ball(mut m, at(on(web, fore), -0.030, 1.118, 0.200 * s), 0.034, 0.048, 0.044, 8, 12)
+        // Gloved hand closed around a bar that runs along x
+        let g = on(glove, hand)
+        limb(mut m, [
+            (0.000, 0.905, 0.200 * s, 0.031, 0.026, g), (0.000, 0.860, 0.200 * s, 0.033, 0.025, g),
+            (0.002, 0.835, 0.200 * s, 0.041, 0.021, g), (0.003, 0.800, 0.201 * s, 0.046, 0.019, g),
+            (0.002, 0.780, 0.200 * s, 0.043, 0.017, g), (0.002, 0.768, 0.197 * s, 0.034, 0.012, g)
+        ], 12)
+        for k in 0..4u32 {
+            let x = -0.033 + k.to_f32() * 0.0225
+            let r: f32 = if (k == 0) { 0.0095 } else { 0.0112 }
+            engine.model.tube(mut m, g, [
+                (v(x, 0.782, 0.202 * s), r), (v(x, 0.766, 0.190 * s), r), (v(x, 0.757, 0.170 * s), r),
+                (v(x, 0.765, 0.150 * s), r * 0.97), (v(x, 0.783, 0.142 * s), r * 0.92), (v(x, 0.798, 0.146 * s), r * 0.6)
+            ], 8, true)
+        }
+        engine.model.tube(mut m, g, [
+            (v(0.030, 0.838, 0.198 * s), 0.014), (v(0.052, 0.815, 0.188 * s), 0.0135), (v(0.060, 0.797, 0.170 * s), 0.012), (v(0.054, 0.786, 0.150 * s), 0.0075)
+        ], 8, true)
+
+        // Trouser leg
+        let q = slacks
+        let z = 0.092 * s
+        limb(mut m, [
+            (0.000, 0.985, 0.070 * s, 0.100, 0.076, on(q, B_PELVIS)),
+            (-0.002, 0.935, 0.084 * s, 0.106, 0.086, between(q, B_PELVIS, thigh, 0.40)),
+            (0.000, 0.880, 0.094 * s, 0.104, 0.090, between(q, B_PELVIS, thigh, 0.85)),
+            (0.002, 0.800, 0.096 * s, 0.097, 0.086, on(q, thigh)),
+            (0.004, 0.700, 0.094 * s, 0.086, 0.078, on(q, thigh)),
+            (0.004, 0.610, z, 0.076, 0.070, on(q, thigh)),
+            (0.004, 0.555, z, 0.071, 0.066, between(q, thigh, shin, 0.18)),
+            (0.006, 0.520, z, 0.070, 0.065, between(q, thigh, shin, 0.38)),
+            (0.006, 0.490, z, 0.069, 0.064, between(q, thigh, shin, 0.62)),
+            (0.002, 0.455, z, 0.067, 0.063, between(q, thigh, shin, 0.85)),
+            (-0.006, 0.390, z, 0.069, 0.063, on(q, shin)),
+            (-0.008, 0.310, z, 0.066, 0.061, on(q, shin)),
+            (-0.006, 0.245, z, 0.064, 0.061, on(q, shin)),
+            (-0.004, 0.215, z, 0.060, 0.058, on(q, shin)),
+            (-0.004, 0.205, z, 0.046, 0.044, on(q, shin))
+        ], 16)
+        // Knee pad and cargo pocket
+        engine.model.ball(mut m, at(on(web, shin), 0.046, 0.492, z), 0.036, 0.066, 0.056, 8, 12)
+        rbox(mut m, at(on(q, thigh), 0.0, 0.70, z + 0.082 * s), 0.13, 0.16, 0.032, 0.012)
+        // Laced boot
+        limb(mut m, [
+            (-0.004, 0.262, z, 0.050, 0.048, on(boot, shin)), (-0.004, 0.260, z, 0.058, 0.055, on(boot, shin)),
+            (-0.004, 0.200, z, 0.055, 0.051, on(boot, shin)), (-0.002, 0.140, z, 0.052, 0.046, between(boot, shin, foot, 0.5)),
+            (0.002, 0.095, z, 0.058, 0.044, on(boot, foot)), (0.004, 0.060, z, 0.060, 0.043, on(boot, foot))
+        ], 14)
+        let b = on(boot, foot)
+        engine.model.loft(mut m, [
+            engine.model.ring_x(b, -0.092, 0.050, z, 0.018, 0.028, 0.016, 2.2),
+            engine.model.ring_x(b, -0.082, 0.052, z, 0.040, 0.032, 0.032, 2.4),
+            engine.model.ring_x(b, -0.050, 0.055, z, 0.060, 0.034, 0.041, 2.5),
+            engine.model.ring_x(b, 0.000, 0.055, z, 0.075, 0.034, 0.043, 2.5),
+            engine.model.ring_x(b, 0.045, 0.052, z, 0.062, 0.032, 0.043, 2.5),
+            engine.model.ring_x(b, 0.085, 0.048, z, 0.040, 0.028, 0.046, 2.5),
+            engine.model.ring_x(b, 0.130, 0.045, z, 0.028, 0.026, 0.047, 2.5),
+            engine.model.ring_x(b, 0.165, 0.042, z, 0.021, 0.024, 0.038, 2.3),
+            engine.model.ring_x(b, 0.184, 0.039, z, 0.010, 0.018, 0.020, 2.1)
+        ], 16, true, true)
+        rbox(mut m, at(on(sole, foot), 0.046, 0.013, z), 0.284, 0.030, 0.098, 0.013)
+        rbox(mut m, at(on(sole, foot), -0.055, 0.012, z), 0.080, 0.036, 0.092, 0.010)
+        for k in 0..5u32 {
+            let y = 0.108 + k.to_f32() * 0.030
+            rbox(mut m, at(on(ink(sole, 0x6B5B43), if (k < 2) { foot } else { shin }), 0.056 - (if (k < 1) { -0.010 } else { 0.0 }), y, z), 0.010, 0.007, 0.046, 0.003)
+        }
+    }
+    m
+}
+
+/// Skull surface at an azimuth (0 = nose) and polar angle (0 = chin side, PI = crown), as metres from the head centre.
+priv fn skull(az: f32, pol: f32) -> engine.math.Vec3 {
+    let (sp, cp) = std.f32.sin_cos(pol)
+    let (sa, ca) = std.f32.sin_cos(az)
+    let dx = ca * sp
+    let dy = -cp
+    let dz = sa * sp
+    let x = dx * (if (dx > 0.0) { 0.094 } else { 0.102 })
+    let y = dy * (if (dy > 0.0) { 0.118 } else { 0.116 })
+    let z = dz * 0.0765
+    let low = engine.math.smoothstep(-0.015, -0.112, y)
+    // Jaw: stays wide to the corner, then turns in to the chin
+    z *= 1.0 - 0.27 * engine.math.smoothstep(-0.035, -0.112, y) - 0.05 * low + 0.045 * bump(y, -0.062, 0.022) * engine.math.smoothstep(0.45, 0.85, std.f32.abs(dz))
+    if (dx < 0.0) { x *= 1.0 - 0.42 * engine.math.smoothstep(-0.02, -0.10, y) } else { x *= 1.0 + 0.10 * low }
+    // Flatter temples and a squarer forehead
+    z *= 1.0 - 0.05 * bump(y, 0.045, 0.03) * std.f32.abs(dz)
+    let f = engine.math.smoothstep(0.25, 0.62, dx)
+    let az_m = std.f32.abs(z)
+    let push: f32 = 0.0
+    push += 0.0055 * bump(y, 0.027, 0.012) * (1.0 - engine.math.smoothstep(0.035, 0.060, az_m))
+    push -= 0.0130 * bump(y, 0.007, 0.013) * bump(az_m, 0.032, 0.016)
+    push -= 0.0050 * bump(y, 0.010, 0.012) * bump(z, 0.0, 0.010)
+    let ridge = engine.math.smoothstep(0.018, -0.026, y) * engine.math.smoothstep(-0.044, -0.030, y)
+    push += (0.010 + 0.016 * engine.math.smoothstep(0.012, -0.026, y)) * ridge * bump(z, 0.0, 0.0105)
+    push += 0.0060 * bump(y, -0.031, 0.007) * bump(az_m, 0.011, 0.007)
+    push += 0.0050 * bump(y, -0.018, 0.018) * bump(az_m, 0.047, 0.016)
+    push += 0.0060 * bump(y, -0.0555, 0.0055) * bump(z, 0.0, 0.022)
+    push += 0.0065 * bump(y, -0.0685, 0.0060) * bump(z, 0.0, 0.019)
+    push -= 0.0045 * bump(y, -0.0620, 0.0028) * bump(z, 0.0, 0.025)
+    push -= 0.0045 * bump(y, -0.0800, 0.0060) * bump(z, 0.0, 0.024)
+    push += 0.0090 * bump(y, -0.1000, 0.0130) * bump(z, 0.0, 0.020)
+    x += push * f
+    v(x, y, z)
+}
+
+/// Point on the front of the face at a height and sideways offset from the head centre, in body space.
+priv fn face_at(y: f32, z: f32) -> engine.math.Vec3 {
+    let pol = engine.math.PI - std.f32.acos(engine.math.clampf(y / (if (y > 0.0) { 0.118 } else { 0.116 }), -0.99, 0.99))
+    let (sp, _) = std.f32.sin_cos(pol)
+    let az = std.f32.asin(engine.math.clampf(z / (0.0765 * sp), -0.98, 0.98))
+    vadd(skull(az, pol), v(0.014, 1.655, 0.0))
+}
+
+/// Wrap-around shooting glasses.
+priv fn glasses(mut m: engine.mesh.MeshData) {
+    let lens = on(pen(0x101418, 0, 0.07, 0.35), B_HEAD)
+    let frame = on(pen(0x17181A, engine.materials.MAT_PLASTIC, 0.45, 0.0), B_HEAD)
+    let nu: u64 = 19
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * 5)
+    let top: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(nu)
+    for j in 0..5u32 {
+        for i in 0..nu {
+            let t = 1.0 - i.to_f32() / 18.0 * 2.0
+            let a = t * 1.18
+            let (s, c) = std.f32.sin_cos(a)
+            let nose = bump(t, 0.0, 0.16)
+            let low = -0.0165 * (1.0 - 0.45 * std.f32.abs(t)) + 0.0120 * nose
+            let y = mix(low, 0.0185, j.to_f32() / 4.0)
+            pts.push(v(0.014 + 0.012 + c * 0.0955 - 0.0035 * std.f32.abs(j.to_f32() - 2.0) * 0.5, 1.655 + y, s * 0.0840))
+            if (j == 4) { top.push((pts[pts.len() - 1], 0.0024)) }
+        }
+    }
+    engine.model.grid(mut m, lens, pts, [], nu, 5, false, [])
+    engine.model.tube(mut m, frame, top, 6, true)
+    for s in [-1.0f32, 1.0] { engine.model.tube(mut m, frame, [(v(0.062, 1.668, 0.0780 * s), 0.0030), (v(0.010, 1.666, 0.0830 * s), 0.0028), (v(-0.030, 1.655, 0.0800 * s), 0.0024)], 6, true) }
+}
+
+priv fn blend_hex(a: u32, b: u32, t: f32) -> u32 {
+    let k = engine.math.clampf(t, 0.0, 1.0)
+    let sum: u32 = 0
+    for s in [16u32, 8, 0] { sum += mix(((a >> s) & 0xFF).to_f32(), ((b >> s) & 0xFF).to_f32(), k).round().to_u32() << s }
+    sum
+}
+
+pub fn build_head(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let skin = team(on(pen(0xFFFFFF, 0, 0.56, 0.0), B_HEAD))
+    let nu: u64 = 53
+    let nv: u64 = 58
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    let pens: Vec<engine.model.Pen> = Vec.with_capacity(nu * nv)
+    for j in 0..nv {
+        let t = j.to_f32() / (nv - 1).to_f32()
+        // Most rows go between chin and brow, where the shape is
+        let pol = engine.math.PI * (if (t < 0.10) { t * 1.5 } else if (t < 0.86) { mix(0.15, 0.61, (t - 0.10) / 0.76) } else { mix(0.61, 1.0, (t - 0.86) / 0.14) })
+        for i in 0..nu {
+            let q = 1.0 - i.to_f32() / (nu - 1).to_f32() * 2.0
+            let az = engine.math.signf(q) * std.f32.pow(std.f32.abs(q), 1.75) * engine.math.PI
+            let s = skull(az, engine.math.clampf(pol, 0.0, engine.math.PI))
+            pts.push(vadd(s, v(0.014, 1.655, 0.0)))
+            let tone = skin
+            let front = s.x > 0.05
+            let az_m = std.f32.abs(s.z)
+            // Stubble, then lips, then the shade around the eyes
+            let beard = engine.math.smoothstep(-0.034, -0.050, s.y) * engine.math.smoothstep(-0.030, 0.010, s.x)
+            // Warmer over the cheeks, nose and ears, cooler where a beard would grow
+            let flush = 0.55 * bump(s.y, -0.012, 0.018) * bump(az_m, 0.036, 0.018) + 0.45 * bump(s.y, -0.024, 0.012) * bump(az_m, 0.0, 0.012)
+            tone = ink(skin, blend_hex(blend_hex(0xFFFFFF, 0xF2C8BB, if (front) { flush } else { 0.0 }), 0xA79C98, beard * 0.85))
+            if (front) {
+                // Upper lip with a dip in the middle, fuller lower lip, both closing to a point at the corners
+                let taper = 1.0 - engine.math.smoothstep(0.004, 0.0255, az_m)
+                let top = -0.0620 + 0.0080 * taper + 0.0016 * bump(az_m, 0.006, 0.004)
+                let low = -0.0620 - 0.0105 * taper
+                if (s.y < top && s.y > low) { tone = ink(skin, blend_hex(0xE2C0B4, 0xC99A8C, taper)) }
+                if (std.f32.abs(s.y + 0.0620) < 0.0018 && az_m < 0.0245) { tone = ink(skin, 0x6A4640) }
+                let socket = bump(s.y, 0.0075, 0.0105) * bump(az_m, 0.031, 0.017)
+                if (socket > 0.30) { tone = ink(skin, blend_hex(0xFFFFFF, 0xC9A596, (socket - 0.30) * 1.3)) }
+            }
+            pens.push(tone)
+        }
+    }
+    engine.model.grid(mut m, skin, pts, pens, nu, nv, true, [])
+    // Neck
+    let nk = between(skin, B_NECK, B_HEAD, 0.4)
+    limb(mut m, [(-0.010, 1.460, 0.0, 0.056, 0.058, on(skin, B_CHEST)), (-0.010, 1.500, 0.0, 0.050, 0.051, on(skin, B_NECK)), (-0.006, 1.550, 0.0, 0.049, 0.048, nk), (-0.004, 1.600, 0.0, 0.054, 0.052, on(skin, B_HEAD))], 16)
+    let eye_w = on(pen(0xF2EFEA, 0, 0.18, 0.0), B_HEAD)
+    let iris = on(pen(0x3A2415, 0, 0.12, 0.0), B_HEAD)
+    let brow = on(pen(0x1C1512, 0, 0.8, 0.0), B_HEAD)
+    for s in [-1.0f32, 1.0] {
+        let e = face_at(0.0065, 0.0315 * s)
+        engine.model.ball(mut m, at(eye_w, e.x - 0.0088, e.y, e.z), 0.0125, 0.0085, 0.0135, 8, 12)
+        engine.model.ball(mut m, at(iris, e.x + 0.0005, e.y, e.z - 0.0006 * s), 0.0042, 0.0056, 0.0056, 6, 10)
+        let brows: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(8)
+        let lids: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(8)
+        let lash: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(8)
+        let under: Vec<(engine.math.Vec3, f32)> = Vec.with_capacity(8)
+        for k in 0..8u32 {
+            let t = k.to_f32() / 7.0
+            let arc = std.f32.sin((0.04 + t * 0.92) * engine.math.PI)
+            let zz = mix(0.0170, 0.0470, t) * s
+            let q = face_at(0.0235 + 0.0052 * std.f32.sin(t * 2.3), mix(0.0125, 0.0510, t) * s)
+            brows.push((vadd(q, v(-0.0008, 0.0, 0.0)), mix(0.0036, 0.0016, t)))
+            lids.push((vadd(face_at(0.0070 + 0.0080 * arc, zz), v(0.0002, 0.0, 0.0)), 0.0027))
+            lash.push((vadd(face_at(0.0066 + 0.0056 * arc, zz), v(0.0016, 0.0, 0.0)), 0.0011))
+            under.push((vadd(face_at(0.0056 - 0.0056 * arc, zz), v(-0.0002, 0.0, 0.0)), 0.0020))
+        }
+        engine.model.tube(mut m, brow, brows, 6, true)
+        engine.model.tube(mut m, ink(skin, 0xDDBBAE), lids, 6, true)
+        engine.model.tube(mut m, brow, lash, 5, true)
+        engine.model.tube(mut m, ink(skin, 0xD9B4A7), under, 6, true)
+        // Ear
+        engine.model.ball(mut m, turn(at(skin, -0.002, 1.652, 0.0770 * s), 0.35 * s, 0.12, 0.0), 0.017, 0.031, 0.0085, 8, 12)
+        engine.model.ball(mut m, turn(at(ink(skin, 0xDDB0A2), 0.002, 1.653, 0.0820 * s), 0.35 * s, 0.12, 0.0), 0.010, 0.019, 0.0050, 6, 10)
+    }
+    m
+}
+
+/// A shell that follows the skull: hair, cap crown, helmet. `edge` gives the lowest height kept at each azimuth.
+priv fn shell(mut m: engine.mesh.MeshData, p: engine.model.Pen, lift: f32, front: f32, side: f32, back: f32, rough_amp: f32, round_top: f32, flare: f32) {
+    let nu: u64 = 41
+    let nv: u64 = 14
+    let pts: Vec<engine.math.Vec3> = Vec.with_capacity(nu * nv)
+    for j in 0..nv {
+        for i in 0..nu {
+            let az = engine.math.PI - (i % (nu - 1)).to_f32() / (nu - 1).to_f32() * engine.math.TAU
+            let ca = std.f32.cos(az)
+            let cut = if (ca > 0.0) { mix(side, front, ease(ca * 1.35)) } else { mix(side, back, ease(-ca * 1.2)) }
+            // The first two rows are the turned-in rim
+            let u = if (j == 0) { 0.0 } else { (j - 1).to_f32() / (nv - 2).to_f32() }
+            let y = mix(cut, 0.118, 1.0 - std.f32.pow(1.0 - u, 1.65))
+            let r_y = engine.math.clampf(y / 0.118, -0.98, 1.0)
+            let pol = if (y >= 0.0) { engine.math.PI - std.f32.acos(r_y) } else { std.f32.acos(engine.math.clampf(-y / 0.116, 0.0, 1.0)) }
+            let s = skull(az, pol)
+            let out = engine.math.v3_norm(v(s.x, s.y * 0.9 + 0.012, s.z))
+            let wob = (std.f32.sin(az * 23.0 + y * 90.0) + std.f32.sin(az * 41.0 - y * 60.0)) * rough_amp
+            let l = if (j == 0) { lift * 0.35 } else { lift + wob + round_top * engine.math.smoothstep(0.02, 0.10, y) + flare * (1.0 - u) * (1.0 - u) }
+            let q = vadd(s, vmul(out, l))
+            if (j == 0) { q.y = cut + 0.004 } else if (j == 1) { q.y = cut }
+            pts.push(vadd(q, v(0.014, 1.655, 0.0)))
+        }
+    }
+    engine.model.grid(mut m, p, pts, [], nu, nv, true, [])
+}
+
+pub fn build_hair(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let p = team(on(pen(0xFFFFFF, engine.materials.MAT_BARK, 0.75, 0.0), B_HEAD))
+    shell(mut m, p, 0.010, 0.062, 0.004, -0.058, 0.0016, 0.009, 0.0)
+    // Fringe swept to one side
+    for k in 0..7u32 {
+        let z = -0.045 + k.to_f32() * 0.015
+        engine.model.tube(mut m, p, [(v(0.070, 1.763, z * 0.8), 0.012), (v(0.104, 1.748, z), 0.012), (v(0.112, 1.727 + 0.004 * (k % 2).to_f32(), z + 0.010), 0.006)], 6, true)
+    }
+    m
+}
+
+pub fn build_cap(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let p = team(on(pen(0xE0E0E0, engine.materials.MAT_CLOTH, 0.8, 0.0), B_HEAD))
+    shell(mut m, p, 0.013, 0.050, 0.030, 0.012, 0.0, 0.010, 0.0)
+    engine.model.loft(mut m, [
+        engine.model.ring_x(p, 0.070, 1.708, 0.0, 0.007, 0.003, 0.080, 2.6),
+        engine.model.ring_x(p, 0.130, 1.704, 0.0, 0.006, 0.002, 0.074, 2.6),
+        engine.model.ring_x(p, 0.170, 1.694, 0.0, 0.005, 0.002, 0.056, 2.4),
+        engine.model.ring_x(p, 0.186, 1.688, 0.0, 0.003, 0.002, 0.028, 2.2)
+    ], 18, true, true)
+    engine.model.ball(mut m, at(p, 0.010, 1.797, 0.0), 0.008, 0.005, 0.008, 5, 8)
+    glasses(mut m)
+    m
+}
+
+pub fn build_helmet(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let cloth = on(pen(0x9C957C, engine.materials.MAT_CAMO, 0.82, 0.0), B_HEAD)
+    let dark = on(pen(0x26272A, engine.materials.MAT_PLASTIC, 0.6, 0.0), B_HEAD)
+    let strap = on(pen(0x3A372F, engine.materials.MAT_WEAVE, 0.85, 0.0), B_HEAD)
+    shell(mut m, cloth, 0.023, 0.048, 0.012, -0.036, 0.0, 0.010, 0.006)
+    // Rails, night-vision mount, rear battery pouch and chin strap
+    for s in [-1.0f32, 1.0] {
+        rbox(mut m, turn(at(dark, 0.010, 1.692, 0.1035 * s), 0.0, 0.05, 0.12 * s), 0.105, 0.020, 0.010, 0.004)
+        engine.model.tube(mut m, strap, [(v(0.030, 1.672, 0.092 * s), 0.0050), (v(0.040, 1.610, 0.074 * s), 0.0045), (v(0.062, 1.560, 0.040 * s), 0.0045), (v(0.068, 1.546, 0.0), 0.0055)], 6, true)
+        engine.model.tube(mut m, strap, [(v(-0.060, 1.640, 0.082 * s), 0.0045), (v(-0.010, 1.612, 0.074 * s), 0.0045), (v(0.036, 1.608, 0.073 * s), 0.0045)], 6, true)
+        // Ear defenders
+        engine.model.ball(mut m, at(dark, 0.004, 1.652, 0.089 * s), 0.034, 0.042, 0.018, 8, 14)
+    }
+    rbox(mut m, turn(at(dark, 0.128, 1.740, 0.0), 0.0, 0.42, 0.0), 0.012, 0.042, 0.036, 0.004)
+    rbox(mut m, turn(at(cloth, -0.112, 1.690, 0.0), 0.0, 0.10, 0.0), 0.030, 0.050, 0.080, 0.010)
+    glasses(mut m)
+    m
+}
+
+pub fn build_vest(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let c = on(pen(0x5E5A45, engine.materials.MAT_WEAVE, 0.86, 0.0), B_CHEST)
+    let d = on(pen(0x4B4838, engine.materials.MAT_WEAVE, 0.86, 0.0), B_CHEST)
+    let k = on(pen(0x232326, engine.materials.MAT_PLASTIC, 0.55, 0.0), B_CHEST)
+    engine.model.rbox(mut m, at(c, 0.152, 1.272, 0.0), 0.052, 0.300, 0.262, 0.022, 2)
+    engine.model.rbox(mut m, at(c, -0.142, 1.275, 0.0), 0.044, 0.320, 0.270, 0.020, 2)
+    engine.model.loft(mut m, [
+        engine.model.ring_y(between(c, B_SPINE, B_CHEST, 0.6), 0.0, 1.120, 0.0, 0.128, 0.122, 0.170, 2.6),
+        engine.model.ring_y(between(c, B_SPINE, B_CHEST, 0.6), 0.0, 1.122, 0.0, 0.146, 0.138, 0.188, 2.6),
+        engine.model.ring_y(c, 0.0, 1.180, 0.0, 0.150, 0.140, 0.190, 2.6),
+        engine.model.ring_y(c, 0.0, 1.258, 0.0, 0.152, 0.142, 0.196, 2.6),
+        engine.model.ring_y(c, 0.0, 1.260, 0.0, 0.134, 0.126, 0.176, 2.6)
+    ], 24, false, false)
+    for s in [-1.0f32, 1.0] {
+        engine.model.loft(mut m, [
+            engine.model.Ring { o: v(0.150, 1.385, 0.098 * s), u: v(1.0, 0.0, 0.0), w: v(0.0, 0.0, 1.0), u0: 0.010, u1: 0.010, w0: 0.032, w1: 0.032, e: 3.0, pen: d },
+            engine.model.Ring { o: v(0.118, 1.440, 0.100 * s), u: v(0.8, 0.6, 0.0), w: v(0.0, 0.0, 1.0), u0: 0.010, u1: 0.012, w0: 0.034, w1: 0.034, e: 3.0, pen: d },
+            engine.model.Ring { o: v(0.040, 1.488, 0.106 * s), u: v(0.2, 0.98, 0.0), w: v(0.0, 0.0, 1.0), u0: 0.010, u1: 0.014, w0: 0.036, w1: 0.036, e: 3.0, pen: d },
+            engine.model.Ring { o: v(-0.060, 1.482, 0.106 * s), u: v(-0.4, 0.92, 0.0), w: v(0.0, 0.0, 1.0), u0: 0.010, u1: 0.014, w0: 0.036, w1: 0.036, e: 3.0, pen: d },
+            engine.model.Ring { o: v(-0.134, 1.420, 0.102 * s), u: v(-0.95, 0.3, 0.0), w: v(0.0, 0.0, 1.0), u0: 0.010, u1: 0.010, w0: 0.034, w1: 0.034, e: 3.0, pen: d }
+        ], 12, true, true)
+    }
+    // Rifle magazines, admin pouch, radio
+    for i in 0..3u32 {
+        let z = (i.to_f32() - 1.0) * 0.084
+        engine.model.rbox(mut m, at(d, 0.196, 1.190, z), 0.044, 0.130, 0.076, 0.010, 2)
+        rbox(mut m, turn(at(d, 0.200, 1.252, z), 0.0, -0.18, 0.0), 0.050, 0.030, 0.078, 0.008)
+        rbox(mut m, at(k, 0.224, 1.236, z), 0.006, 0.016, 0.024, 0.003)
+    }
+    engine.model.rbox(mut m, at(c, 0.186, 1.352, 0.040), 0.024, 0.076, 0.130, 0.008, 2)
+    rbox(mut m, at(k, 0.150, 1.330, -0.126), 0.038, 0.110, 0.034, 0.008)
+    engine.model.tube(mut m, k, [(v(0.150, 1.380, -0.130), 0.0035), (v(0.140, 1.480, -0.142), 0.0028), (v(0.125, 1.590, -0.150), 0.0018)], 6, true)
+    for r in 0..3u32 {
+        rbox(mut m, at(d, -0.166, 1.190 + r.to_f32() * 0.052, 0.0), 0.008, 0.022, 0.250, 0.003)
+    }
+    m
+}
+
+pub fn build_pack(id: u32) -> engine.mesh.MeshData {
+    let m = engine.mesh.mesh_new(id, 0)
+    let c = on(pen(0x6A6448, engine.materials.MAT_CAMO, 0.85, 0.0), B_CHEST)
+    let w = on(pen(0x3F3C2F, engine.materials.MAT_WEAVE, 0.86, 0.0), B_CHEST)
+    let k = on(pen(0x232326, engine.materials.MAT_PLASTIC, 0.55, 0.0), B_CHEST)
+    engine.model.rbox(mut m, turn(at(c, -0.258, 1.245, 0.0), 0.0, 0.05, 0.0), 0.170, 0.400, 0.300, 0.050, 3)
+    engine.model.rbox(mut m, turn(at(c, -0.262, 1.452, 0.0), 0.0, 0.10, 0.0), 0.190, 0.070, 0.290, 0.030, 2)
+    engine.model.rbox(mut m, at(c, -0.350, 1.185, 0.0), 0.060, 0.220, 0.215, 0.026, 2)
+    for s in [-1.0f32, 1.0] {
+        engine.model.rbox(mut m, at(c, -0.250, 1.170, 0.172 * s), 0.120, 0.210, 0.062, 0.024, 2)
+        rbox(mut m, at(w, -0.346, 1.300, 0.082 * s), 0.012, 0.260, 0.024, 0.004)
+        rbox(mut m, at(k, -0.354, 1.360, 0.082 * s), 0.012, 0.030, 0.034, 0.004)
+        // Shoulder straps
+        engine.model.tube(mut m, w, [
+            (v(-0.165, 1.440, 0.085 * s), 0.018), (v(-0.070, 1.502, 0.108 * s), 0.018), (v(0.040, 1.486, 0.112 * s), 0.018),
+            (v(0.128, 1.400, 0.118 * s), 0.016), (v(0.150, 1.290, 0.136 * s), 0.013), (v(0.060, 1.160, 0.186 * s), 0.010), (v(-0.130, 1.120, 0.150 * s), 0.010)
+        ], 8, true)
+    }
+    // Sleeping mat strapped underneath
+    engine.model.lathe(mut m, engine.model.under(ink(w, 0x57604A), engine.model.xf_at(engine.model.xf_ry(1.5708), v(-0.265, 1.000, 0.185))), [(0.0, 0.012), (0.0, 0.058), (0.012, 0.064), (0.358, 0.064), (0.370, 0.058), (0.370, 0.012)], 16)
+    for s in [-1.0f32, 1.0] { engine.model.lathe(mut m, engine.model.under(k, engine.model.xf_at(engine.model.xf_ry(1.5708), v(-0.265, 1.000, 0.100 * s + 0.010))), [(0.0, 0.066), (0.0, 0.069), (0.020, 0.069), (0.020, 0.066)], 16) }
+    m
+}
+
+// ---------------------------------------------------------------------------------------------
+// Animation
+
+/// Smoothed state that belongs to the drawing, one per fighter.
+@derive(Copy)
+pub struct Rig {
+    pub fresh: bool
+    pub stance: f32     // 0 standing, 1 crouched, 2 prone
+    pub mf: f32         // smoothed velocity in the fighter's own frame
+    pub mr: f32
+    pub phase: f32
+    pub ready: f32
+    pub ads: f32
+    pub sprint: f32
+    pub air: f32
+    pub lean: f32
+    pub swap: f32
+    pub held: u32
+    pub fall: f32
+    pub chute: f32
+    pub yaw: f32
+    pub land: f32
+}
+pub fn rig_new() -> Rig {
+    Rig { fresh: true, stance: 0.0, mf: 0.0, mr: 0.0, phase: 0.0, ready: 0.0, ads: 0.0, sprint: 0.0, air: 0.0, lean: 0.0, swap: 0.0, held: 0, fall: 0.0, chute: 0.0, yaw: 0.0, land: 0.0 }
+}
+
+/// What the animation produces: bone frames in the fighter's own space, the gun, and the loose magazine.
+pub struct Pose {
+    pub bones: Vec<engine.model.Xf>
+    pub gun: engine.model.Xf
+    pub mag: engine.model.Xf
+    pub mag_shown: bool
+    pub action: f32    // how far the slide, bolt or pump is back, 0..1
+}
+
+@derive(Copy)
+priv struct Joint {
+    mid: engine.math.Vec3
+    a: engine.model.Xf
+    b: engine.model.Xf
+}
+
+/// Two-bone reach from s to t. The hinge bends toward `pole`; `fold` is +1 for elbows and -1 for knees.
+priv fn reach(s: engine.math.Vec3, t0: engine.math.Vec3, l1: f32, l2: f32, pole: engine.math.Vec3, fold: f32) -> Joint {
+    let d = vsub(t0, s)
+    let len = engine.math.v3_len(d)
+    let far = engine.math.clampf(len, std.f32.abs(l1 - l2) + 0.02, l1 + l2 - 0.002)
+    let dir = engine.math.v3_norm(d)
+    let t = vadd(s, vmul(dir, far))
+    let along = (l1 * l1 - l2 * l2 + far * far) / (2.0 * far)
+    let up = std.f32.sqrt(std.f32.max(l1 * l1 - along * along, 0.0))
+    let side = engine.math.v3_norm(vsub(pole, vmul(dir, engine.math.v3_dot(pole, dir))))
+    let mid = vadd(s, vadd(vmul(dir, along), vmul(side, up)))
+    let d1 = engine.math.v3_norm(vsub(mid, s))
+    let d2 = engine.math.v3_norm(vsub(t, mid))
+    let hinge = vmul(engine.math.v3_norm(engine.math.v3_cross(dir, side)), -fold)
+    let a = limb_frame(d1, hinge, s)
+    let b = limb_frame(d2, hinge, mid)
+    Joint { mid, a, b }
+}
+priv fn limb_frame(d: engine.math.Vec3, hinge: engine.math.Vec3, o: engine.math.Vec3) -> engine.model.Xf {
+    let y = vmul(d, -1.0)
+    let z = engine.math.v3_norm(vsub(hinge, vmul(y, engine.math.v3_dot(hinge, y))))
+    engine.model.Xf { x: engine.math.v3_cross(y, z), y, z, o }
+}
+
+@derive(Copy)
+pub struct Look {
+    pub pitch: f32
+    pub kick: f32
+    pub reload: f32      // 0..1 through the reload, or -1
+    pub cycle: f32       // 0..1 since the last shot, 1 when idle
+    pub mode: u32        // 0 on foot, 1 freefall, 2 under canopy
+    pub time: f32
+    pub seed: f32
+    pub kind: u32
+    pub drop_l: f32      // ground height under each foot, relative to the body
+    pub drop_r: f32
+    pub eye: engine.math.Vec3 // where the sight must sit when aiming down it, in the fighter's own space
+    pub first_person: bool
+    pub heal: f32
+    pub throwing: f32    // 0..1 through a grenade throw, or -1
+}
+
+pub fn pose_soldier(mut out: Pose, r: Rig, k: Look) {
+    let speed = std.f32.hypot(r.mf, r.mr)
+    let moving = clamp01(speed / 1.3)
+    let run = clamp01((speed - 2.2) / 4.6) * (1.0 - clamp01(r.stance))
+    let crouch = clamp01(r.stance) * (1.0 - clamp01(r.stance - 1.0))
+    let prone = clamp01(r.stance - 1.0)
+    let sprint = r.sprint
+    let hold = arms_hold(k.kind)
+    let long = hold.long
+    let ph = r.phase * engine.math.TAU
+    let breath = std.f32.sin(k.time * 1.7 + k.seed * 3.0) * (1.0 - moving)
+    let fwd = if (speed > 0.1) { r.mf / speed } else { 1.0 }
+    let sid = if (speed > 0.1) { r.mr / speed } else { 0.0 }
+    let head_way = if (fwd < -0.15) { std.f32.atan2(-sid, -fwd) } else { std.f32.atan2(sid, fwd) }
+    let hip_yaw = engine.math.clampf(head_way, -1.05, 1.05) * 0.62 * moving * (1.0 - prone)
+    let ready = std.f32.max(r.ready, r.ads) * (1.0 - sprint)
+    let blade = (if (long) { 0.50 } else { 0.16 }) * (0.35 + 0.65 * ready) * (1.0 - prone) * (1.0 - sprint * 0.7)
+    let lean_f = mix(mix(0.05 + 0.16 * run * engine.math.clampf(fwd, -0.3, 1.0) + 0.16 * sprint + 0.05 * ready, 0.44, crouch), 1.34, prone) + r.land * 0.25
+    let height = mix(mix(0.935, 0.585, crouch), 0.165, prone) - r.land * 0.16
+        + run * 0.030 * std.f32.cos(ph * 2.0 + 0.9) + (moving - run) * 0.012 * std.f32.cos(ph * 2.0 + 0.4) * (1.0 - prone)
+        + std.f32.min(0.0, std.f32.min(k.drop_l, k.drop_r)) * (1.0 - prone)
+
+    if (k.mode != 0) { pose_air(mut out, r, k); return }
+
+    // Trunk
+    let sway_z = std.f32.sin(ph) * 0.018 * moving
+    let pelvis = engine.model.xf_at(
+        engine.model.xf_mul(engine.model.xf_ry(-(hip_yaw + blade * 0.55) - std.f32.sin(ph) * 0.10 * moving * (1.0 - prone)),
+            engine.model.xf_mul(engine.model.xf_rz(-lean_f * (if (prone > 0.5) { 1.0 } else { 0.42 })), engine.model.xf_rx(std.f32.sin(ph) * 0.035 * moving + r.lean * 0.10))),
+        v(mix(-0.02 - 0.06 * crouch, -0.12, prone), height, sway_z))
+    let spine_o = engine.model.xf_pt(pelvis, v(0.0, 0.10, 0.0))
+    let mid_yaw = -(hip_yaw * 0.35 + blade * 0.85) + std.f32.sin(ph) * 0.07 * moving
+    let spine = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(mid_yaw), engine.model.xf_mul(engine.model.xf_rz(-lean_f * (if (prone > 0.5) { 0.93 } else { 0.78 }) + k.pitch * 0.12 * ready), engine.model.xf_rx(r.lean * 0.20))), spine_o)
+    let chest_o = engine.model.xf_pt(spine, v(0.0, 0.16, 0.0))
+    let chest_yaw = -blade + std.f32.sin(ph) * 0.10 * run + sprint * 0.10 * std.f32.sin(ph)
+    let chest_lean = -lean_f * (if (prone > 0.5) { 0.80 } else { 1.0 }) + k.pitch * 0.34 * ready + breath * 0.008 - k.kick * 0.02 * ready
+    let chest = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(chest_yaw), engine.model.xf_mul(engine.model.xf_rz(chest_lean), engine.model.xf_rx(r.lean * 0.30))), chest_o)
+    let neck_o = engine.model.xf_pt(chest, v(0.0, 0.265, 0.0))
+    let head_pitch = k.pitch * 0.82 - 0.03 - ready * 0.05 + r.land * 0.2
+    let neck = engine.model.xf_at(engine.model.xf_mix(chest, engine.model.xf_mul(engine.model.xf_ry(0.0), engine.model.xf_rz(head_pitch)), 0.5), neck_o)
+    let head_o = engine.model.xf_pt(neck, v(0.0, 0.065, 0.0))
+    let tuck = ready * (if (long) { 0.16 } else { 0.0 })
+    let head = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(-0.02), engine.model.xf_mul(engine.model.xf_rz(head_pitch), engine.model.xf_rx(tuck + r.lean * 0.16))), head_o)
+    out.bones[0] = pelvis
+    out.bones[1] = spine
+    out.bones[2] = chest
+    out.bones[3] = neck
+    out.bones[4] = head
+
+    // Legs: planted foot tracks the ground, swinging foot arcs forward
+    let beta = mix(0.62, 0.36, run)
+    let amp = mix(0.29, 0.60, run) * moving * mix(1.0, 0.80, crouch)
+    for right in [false, true] {
+        let s: f32 = if (right) { 1.0 } else { -1.0 }
+        let p0 = r.phase + (if (right) { 0.5 } else { 0.0 })
+        let f = p0 - std.f32.floor(p0)
+        let swing = f >= beta
+        let u = if (swing) { (f - beta) / (1.0 - beta) } else { f / beta }
+        let travel = if (swing) { mix(-1.0, 1.0, ease(u)) } else { mix(1.0, -1.0, u) }
+        let arc = if (swing) { std.f32.sin(std.f32.pow(u, 0.75) * engine.math.PI) } else { 0.0 }
+        let lift = arc * mix(0.085, 0.30, run) * moving * mix(1.0, 0.6, crouch)
+        let still = 1.0 - moving
+        let base_x = still * (if (right) { -0.13 } else { 0.13 }) * (0.45 + 0.55 * std.f32.max(ready, crouch)) + mix(0.0, -0.05, run)
+        let base_z = s * mix(mix(0.115, 0.075, run), 0.155, crouch * still)
+        let drop = if (right) { k.drop_r } else { k.drop_l }
+        let foot_t = v(base_x + fwd * travel * amp, 0.085 + lift + drop, base_z + sid * travel * amp)
+        let toe = if (swing) { mix(-0.75, 0.30, ease(u)) * mix(0.55, 1.0, run) } else { (if (u < 0.2) { 0.25 * (1.0 - u * 5.0) } else { -0.55 * engine.math.smoothstep(0.62, 1.0, u) }) }
+        let foot_pitch = toe * moving
+        let foot_yaw = hip_yaw + s * mix(0.20, 0.03, run) + still * blade * 0.5
+        // Heel leaves the ground before the toe does
+        let heel = std.f32.max(0.0, -foot_pitch) * 0.12 * (if (swing) { 0.3 } else { 1.0 })
+        foot_t.y += heel
+        if (r.air > 0.01) {
+            let tuck_t = v(if (right) { -0.16 } else { 0.18 }, 0.085 + (if (right) { 0.20 } else { 0.26 }), s * 0.11)
+            foot_t = engine.math.v3_lerp(foot_t, tuck_t, r.air)
+        }
+        if (prone > 0.0) {
+            let crawl = std.f32.sin(ph + (if (right) { engine.math.PI } else { 0.0 })) * moving
+            let flat = v(-0.86 + 0.13 * std.f32.max(crawl, 0.0), 0.075 + drop, s * (0.17 + 0.07 * std.f32.max(crawl, 0.0)))
+            foot_t = engine.math.v3_lerp(foot_t, flat, prone)
+        }
+        let hip = engine.model.xf_pt(pelvis, v(0.0, -0.02, 0.092 * s))
+        let pole = if (prone > 0.5) { v(0.15, -0.25, s) } else {
+            let (sy, cy) = std.f32.sin_cos(foot_yaw + s * mix(0.10, 0.55, crouch))
+            v(cy, 0.10, sy)
+        }
+        let leg = reach(hip, foot_t, THIGH, SHIN, pole, -1.0)
+        let ankle = engine.model.xf_pt(leg.b, v(0.0, -SHIN, 0.0))
+        let flat_foot = engine.model.xf_mul(engine.model.xf_ry(-foot_yaw), engine.model.xf_rz(foot_pitch - r.air * 0.45))
+        let down_foot = engine.model.xf_mul(engine.model.xf_ry(-s * 0.5), engine.model.xf_rz(-1.35))
+        let foot_f = engine.model.xf_at(if (prone > 0.0) { engine.model.xf_mix(flat_foot, down_foot, prone) } else { flat_foot }, ankle)
+        let i: u64 = if (right) { 14 } else { 11 }
+        out.bones[i] = leg.a
+        out.bones[i + 1] = leg.b
+        out.bones[i + 2] = foot_f
+    }
+
+    // Gun: shouldered, lowered, carried at a run, or in the middle of a swap or reload
+    let aim_rot = engine.model.xf_rz(k.pitch + k.kick * 0.035)
+    let pocket = engine.model.xf_pt(chest, if (long) { v(0.118, 0.158, 0.130) } else { v(0.0, 0.180, 0.040) })
+    let up_gun = engine.model.xf_at(aim_rot, vadd(pocket, engine.model.xf_dir(aim_rot, if (long) { v(hold.butt, -0.012, -0.012) } else { v(0.50, 0.050, -0.020) })))
+    let low_rot = engine.model.xf_mul(engine.model.xf_ry(if (long) { 0.62 } else { 0.30 }), engine.model.xf_mul(engine.model.xf_rz(-0.62 + breath * 0.012), engine.model.xf_rx(0.18)))
+    let low_gun = engine.model.xf_at(low_rot, vadd(chest_o, if (long) { v(0.215, -0.010, 0.115) } else { v(0.300, -0.030, 0.050) }))
+    let run_rot = engine.model.xf_mul(engine.model.xf_ry(if (long) { 1.02 } else { 0.35 }), engine.model.xf_mul(engine.model.xf_rz(if (long) { 0.62 } else { 0.15 }), engine.model.xf_rx(0.25)))
+    let pump = std.f32.sin(ph) * 0.045
+    let run_gun = engine.model.xf_at(run_rot, engine.model.xf_pt(chest, if (long) { v(0.235, -0.045 + std.f32.abs(pump) * 0.4, 0.130 + pump) } else { v(0.300, -0.100, 0.150 + pump) }))
+    let gun = engine.model.xf_mix(low_gun, up_gun, ease(ready))
+    if (sprint > 0.01) { gun = engine.model.xf_mix(gun, run_gun, ease(sprint)) }
+    if (r.ads > 0.01) {
+        let sight = vadd(k.eye, engine.model.xf_dir(aim_rot, v(hold.relief - hold.sight_x - k.kick * 0.012, -hold.sight_y, 0.0)))
+        gun = engine.model.xf_mix(gun, engine.model.xf_at(aim_rot, sight), ease(r.ads))
+    }
+    gun.o = vsub(gun.o, vmul(gun.x, k.kick * 0.026))
+    if (k.reload >= 0.0) {
+        let w = std.f32.min(clamp01(k.reload * 6.0), clamp01((1.0 - k.reload) * 6.0))
+        let tilt = engine.model.xf_at(engine.model.xf_mul(gun, engine.model.xf_mul(engine.model.xf_rz(0.24), engine.model.xf_rx(-0.42))), vadd(gun.o, v(-0.030, -0.075, -0.010)))
+        gun = engine.model.xf_mix(gun, tilt, ease(w))
+    }
+    if (r.swap > 0.0) {
+        let away = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(-0.5), engine.model.xf_rz(-1.15)), engine.model.xf_pt(chest, v(0.12, -0.30, 0.23)))
+        gun = engine.model.xf_mix(gun, away, ease(1.0 - std.f32.abs(r.swap * 2.0 - 1.0)))
+    }
+    if (k.heal > 0.0) {
+        let slung = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(0.9), engine.model.xf_rz(-1.05)), engine.model.xf_pt(chest, v(0.16, -0.20, 0.13)))
+        gun = engine.model.xf_mix(gun, slung, ease(clamp01(k.heal * 5.0)))
+    }
+    out.gun = gun
+
+    // Hands. Local x of a hand runs along the bar it holds.
+    let (gs, gc) = std.f32.sin_cos(hold.rake)
+    let grip = engine.model.Xf { x: v(gs, gc, 0.0), y: v(-gc, gs, 0.0), z: v(0.0, 0.0, 1.0), o: v(hold.grip_x, hold.grip_y, 0.0) }
+    let r_hand = engine.model.xf_mul(gun, grip)
+    r_hand.o = vsub(r_hand.o, engine.model.xf_dir(r_hand, v(0.0, -0.087, -0.032)))
+    let fore_f = engine.model.xf_mul(engine.model.xf_rx(if (long) { -0.55 } else { -1.05 }), engine.model.Xf { x: v(1.0, 0.0, 0.0), y: v(0.0, 0.0, -1.0), z: v(0.0, 1.0, 0.0), o: engine.math.v3_zero() })
+    let pump_x: f32 = if (k.kind == W_SCATTER) { -0.085 * out.action } else { 0.0 }
+    let l_hand = engine.model.xf_mul(gun, engine.model.xf_at(fore_f, v(hold.fore_x + pump_x, hold.fore_y, 0.0)))
+    l_hand.o = vsub(l_hand.o, engine.model.xf_dir(l_hand, v(0.0, -0.085, 0.030)))
+    let mag_frame = gun
+    let mag_shown = true
+    if (k.reload >= 0.0) {
+        // Hand to magazine, down to the pouch, back up with a full one, then onto the fore-end
+        let q = k.reload
+        let at_mag = engine.model.xf_mul(gun, engine.model.xf_at(engine.model.xf_mul(engine.model.xf_rx(-0.75), engine.model.Xf { x: v(1.0, 0.0, 0.0), y: v(0.0, 0.0, -1.0), z: v(0.0, 1.0, 0.0), o: engine.math.v3_zero() }), v(hold.mag_x, hold.mag_y, 0.0)))
+        at_mag.o = vsub(at_mag.o, engine.model.xf_dir(at_mag, v(0.0, -0.070, 0.020)))
+        let pouch = engine.model.xf_at(at_mag, engine.model.xf_pt(chest, v(0.235, -0.085, -0.060)))
+        let home = l_hand
+        l_hand = if (q < 0.18) { engine.model.xf_mix(home, at_mag, ease(q / 0.18)) }
+            else if (q < 0.42) { engine.model.xf_mix(at_mag, pouch, ease((q - 0.18) / 0.24)) }
+            else if (q < 0.50) { pouch }
+            else if (q < 0.74) { engine.model.xf_mix(pouch, at_mag, ease((q - 0.50) / 0.24)) }
+            else if (q < 0.82) { at_mag }
+            else { engine.model.xf_mix(at_mag, home, ease((q - 0.82) / 0.18)) }
+        if (q >= 0.18 && q < 0.74) {
+            let rel = engine.model.xf_mul(engine.model.xf_inv(at_mag), gun)
+            mag_frame = engine.model.xf_mul(l_hand, rel)
+            mag_shown = q < 0.40 || q > 0.50
+        }
+    }
+    if (k.heal > 0.0) {
+        let wrap = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(1.2), engine.model.xf_rz(1.0)), engine.model.xf_pt(chest, v(0.22, -0.05 + 0.03 * std.f32.sin(k.time * 7.0), 0.06 + 0.05 * std.f32.cos(k.time * 7.0))))
+        l_hand = engine.model.xf_mix(l_hand, wrap, ease(clamp01(k.heal * 5.0)))
+    }
+    if (k.throwing >= 0.0) {
+        // Wind up behind the ear, then over the top
+        let q = k.throwing
+        let back = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(0.4), engine.model.xf_rz(2.5)), engine.model.xf_pt(chest, v(-0.16, 0.44, -0.40)))
+        let over = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(-0.2), engine.model.xf_rz(1.2)), engine.model.xf_pt(chest, v(0.46, 0.32, -0.16)))
+        l_hand = if (q < 0.45) { engine.model.xf_mix(l_hand, back, ease(q / 0.45)) } else if (q < 0.65) { engine.model.xf_mix(back, over, ease((q - 0.45) / 0.20)) } else { engine.model.xf_mix(over, l_hand, ease((q - 0.65) / 0.35)) }
+    }
+    out.mag = mag_frame
+    out.mag_shown = mag_shown
+    let low = prone > 0.5
+    let sr = engine.model.xf_pt(chest, v(0.018 * ready, 0.185, 0.190))
+    let sl = engine.model.xf_pt(chest, v(0.045 * ready, 0.185, -0.190))
+    let arm_r = reach(sr, r_hand.o, UPPER_ARM, FOREARM, if (low) { v(-0.3, -0.35, 1.0) } else { engine.model.xf_dir(chest, v(-0.35, -1.0, 0.62 + 0.3 * ready)) }, 1.0)
+    let arm_l = reach(sl, l_hand.o, UPPER_ARM, FOREARM, if (low) { v(-0.1, -0.35, -1.0) } else { engine.model.xf_dir(chest, v(-0.10, -1.0, -0.42)) }, 1.0)
+    out.bones[5] = arm_l.a
+    out.bones[6] = arm_l.b
+    out.bones[7] = engine.model.xf_at(l_hand, engine.model.xf_pt(arm_l.b, v(0.0, -FOREARM, 0.0)))
+    out.bones[8] = arm_r.a
+    out.bones[9] = arm_r.b
+    out.bones[10] = engine.model.xf_at(r_hand, engine.model.xf_pt(arm_r.b, v(0.0, -FOREARM, 0.0)))
+}
+
+/// Falling flat with arms out, then hanging from the risers once the canopy opens.
+priv fn pose_air(mut out: Pose, r: Rig, k: Look) {
+    let c = r.chute
+    let dive = clamp01(-k.pitch - 0.45)
+    let flap = std.f32.sin(k.time * 17.0 + k.seed) * 0.012 * (1.0 - c)
+    let tilt = mix(1.22 + dive * 0.42, 0.10 + 0.10 * std.f32.sin(k.time * 1.6 + k.seed), c)
+    let roll = mix(r.mr * 0.030, r.mr * 0.020 + 0.05 * std.f32.sin(k.time * 1.2 + k.seed), c)
+    let body = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_rz(-tilt), engine.model.xf_rx(roll)), v(0.0, 0.96, 0.0))
+    let spine = engine.model.xf_mul(body, engine.model.xf_mul(engine.model.xf_move(0.0, 0.10, 0.0), engine.model.xf_rz(mix(0.10, 0.0, c))))
+    let chest = engine.model.xf_mul(spine, engine.model.xf_mul(engine.model.xf_move(0.0, 0.16, 0.0), engine.model.xf_rz(mix(0.16, -0.02, c))))
+    let neck = engine.model.xf_mul(chest, engine.model.xf_mul(engine.model.xf_move(0.0, 0.265, 0.0), engine.model.xf_rz(mix(0.40, 0.0, c))))
+    let head = engine.model.xf_mul(neck, engine.model.xf_mul(engine.model.xf_move(0.0, 0.065, 0.0), engine.model.xf_rz(mix(0.40 - dive * 0.5, -0.12, c))))
+    out.bones[0] = body
+    out.bones[1] = spine
+    out.bones[2] = chest
+    out.bones[3] = neck
+    out.bones[4] = head
+    for right in [false, true] {
+        let s: f32 = if (right) { 1.0 } else { -1.0 }
+        let sh = engine.model.xf_pt(chest, v(0.0, 0.185, 0.190 * s))
+        let spread = mix(0.50, 0.30, dive)
+        let free_hand = engine.model.xf_pt(chest, v(-0.02 + flap * 2.0, mix(0.40, -0.18, dive), s * spread))
+        let riser = engine.model.xf_pt(chest, v(0.06, 0.60 - 0.10 * std.f32.max(0.0, r.mr * s * 0.15), s * 0.215))
+        let target = engine.math.v3_lerp(free_hand, riser, ease(c))
+        let arm = reach(sh, target, UPPER_ARM, FOREARM, engine.model.xf_dir(chest, engine.math.v3_lerp(v(-0.25, -0.75, s), v(0.10, -0.6, s), c)), 1.0)
+        let up = engine.model.xf_mul(chest, engine.model.xf_rx(engine.math.PI))
+        let flat = arm.b
+        let hand = engine.model.xf_at(if (c > 0.5) { up } else { flat }, engine.model.xf_pt(arm.b, v(0.0, -FOREARM, 0.0)))
+        let hip = engine.model.xf_pt(body, v(0.0, -0.02, 0.092 * s))
+        let kick_l = std.f32.sin(k.time * 1.9 + s + k.seed) * 0.05 * c
+        let free_foot = engine.model.xf_pt(body, v(mix(-0.30, -0.10, dive) + flap, mix(-0.66, -0.80, dive), s * mix(0.26, 0.11, dive)))
+        let hang = engine.model.xf_pt(body, v(0.12 + kick_l + (if (right) { 0.06 } else { 0.0 }), -0.76, s * 0.12))
+        let leg = reach(hip, engine.math.v3_lerp(free_foot, hang, ease(c)), THIGH, SHIN, engine.model.xf_dir(body, v(1.0, 0.0, 0.25 * s)), -1.0)
+        let ankle = engine.model.xf_pt(leg.b, v(0.0, -SHIN, 0.0))
+        let i: u64 = if (right) { 8 } else { 5 }
+        out.bones[i] = arm.a
+        out.bones[i + 1] = arm.b
+        out.bones[i + 2] = hand
+        let j: u64 = if (right) { 14 } else { 11 }
+        out.bones[j] = leg.a
+        out.bones[j + 1] = leg.b
+        out.bones[j + 2] = engine.model.xf_at(engine.model.xf_mul(leg.b, engine.model.xf_rz(mix(-0.9, -0.35, c))), ankle)
+    }
+    out.mag_shown = false
+}
+
+/// Lays the whole pose down as a body falls. `t` runs 0..1.
+pub fn pose_fall(mut out: Pose, t: f32, back: bool) {
+    if (t <= 0.0) { return }
+    let q = clamp01(t)
+    let drop = ease(clamp01(q * 1.7)) * 0.30
+    let a = ease(clamp01((q - 0.12) / 0.80))
+    let lay = engine.model.xf_mul(engine.model.xf_move(0.0, 0.10 * a, 0.0), engine.model.xf_mul(engine.model.xf_rz((if (back) { 1.50 } else { -1.50 }) * a), engine.model.xf_mul(engine.model.xf_rx((if (back) { 0.25 } else { -0.35 }) * a), engine.model.xf_move(0.0, -drop * (1.0 - a), 0.0))))
+    for i in 0..BONES { out.bones[i] = engine.model.xf_mul(lay, out.bones[i]) }
+    out.gun = engine.model.xf_mul(lay, out.gun)
+    out.mag = engine.model.xf_mul(lay, out.mag)
+}

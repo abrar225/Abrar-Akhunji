@@ -1,0 +1,45 @@
+namespace engine.mesh
+
+// Every modelling tool must wind its triangles the same way its normals point,
+// otherwise back-face culling turns the part inside out.
+
+test "modelling tools face outward" {
+    let p = engine.model.turn(engine.model.at(engine.model.pen(0xFFFFFF, 0, 0.5, 0.0), 0.3, 1.0, -0.4), 0.7, 0.3, -0.5)
+    let a = mesh_new(0, 0)
+    engine.model.rbox(mut a, p, 1.0, 0.6, 0.4, 0.08, 2)
+    assert inside_out(a) == 0 && volume(a) > 0.0
+    let b = mesh_new(0, 0)
+    engine.model.ball(mut b, p, 0.5, 0.7, 0.3, 8, 12)
+    assert inside_out(b) == 0 && volume(b) > 0.0
+    let c = mesh_new(0, 0)
+    engine.model.lathe(mut c, p, [(0.0, 0.0), (0.0, 0.2), (0.4, 0.2), (0.5, 0.1), (0.5, 0.0)], 12)
+    assert inside_out(c) == 0 && volume(c) > 0.0
+    let d = mesh_new(0, 0)
+    engine.model.slab(mut d, p, [(0.0, 0.0), (1.0, 0.0), (1.0, 0.4), (0.6, 0.4), (0.5, 0.2), (0.2, 0.5)], 0.2, 0.02)
+    assert inside_out(d) == 0 && volume(d) > 0.0
+    let e = mesh_new(0, 0)
+    engine.model.slab(mut e, p, [(0.2, 0.5), (0.5, 0.2), (0.6, 0.4), (1.0, 0.4), (1.0, 0.0), (0.0, 0.0)], 0.2, 0.02)
+    assert inside_out(e) == 0 && volume(e) > 0.0
+    let f = mesh_new(0, 0)
+    engine.model.loft(mut f, [engine.model.ring_y(p, 0.0, 0.0, 0.0, 0.1, 0.1, 0.2, 2.5), engine.model.ring_y(p, 0.0, 0.5, 0.0, 0.2, 0.1, 0.2, 2.0), engine.model.ring_y(p, 0.0, 1.0, 0.0, 0.1, 0.1, 0.1, 2.0)], 12, true, true)
+    assert inside_out(f) == 0 && volume(f) > 0.0
+    let g = mesh_new(0, 0)
+    engine.model.loft(mut g, [engine.model.ring_x(p, 1.0, 0.0, 0.0, 0.1, 0.1, 0.2, 2.5), engine.model.ring_x(p, 0.0, 0.0, 0.0, 0.2, 0.1, 0.2, 2.0)], 12, true, true)
+    assert inside_out(g) == 0 && volume(g) > 0.0
+    let h = mesh_new(0, 0)
+    engine.model.tube(mut h, p, [(engine.math.v3(0.0, 0.0, 0.0), 0.1), (engine.math.v3(0.0, 1.0, 0.0), 0.08), (engine.math.v3(0.5, 1.5, 0.2), 0.05)], 8, true)
+    assert inside_out(h) == 0 && volume(h) > 0.0
+    let w = mesh_new(0, 0)
+    engine.model.wall(mut w, p, engine.math.v3(0.0, 0.0, 0.0), engine.math.v3(1.0, 2.0, 3.0), 0)
+    assert inside_out(w) == 0
+}
+
+test "a loft whose hem folds back is still the right way out" {
+    let p = engine.model.pen(0xFFFFFF, 0, 0.5, 0.0)
+    let m = mesh_new(0, 0)
+    engine.model.loft(mut m, [
+        engine.model.ring_y(p, 0.0, 0.03, 0.0, 0.18, 0.18, 0.18, 2.0), engine.model.ring_y(p, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2, 2.0),
+        engine.model.ring_y(p, 0.0, 1.0, 0.0, 0.2, 0.2, 0.2, 2.0), engine.model.ring_y(p, 0.0, 0.97, 0.0, 0.17, 0.17, 0.17, 2.0)
+    ], 12, true, true)
+    assert volume(m) > 0.0
+}

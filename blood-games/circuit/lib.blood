@@ -1,0 +1,22 @@
+namespace circuit
+
+// Short names shared by every Desk Circuit file.
+priv fn v(x: f32, y: f32, z: f32) -> engine.math.Vec3 { engine.math.v3(x, y, z) }
+priv fn vadd(a: engine.math.Vec3, b: engine.math.Vec3) -> engine.math.Vec3 { engine.math.v3_add(a, b) }
+priv fn vsub(a: engine.math.Vec3, b: engine.math.Vec3) -> engine.math.Vec3 { engine.math.v3_sub(a, b) }
+priv fn vmul(a: engine.math.Vec3, s: f32) -> engine.math.Vec3 { engine.math.v3_scale(a, s) }
+priv fn mix(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+priv fn clamp01(x: f32) -> f32 { engine.math.clampf(x, 0.0, 1.0) }
+priv fn ease(x: f32) -> f32 { engine.math.smoothf(x) }
+priv fn bump(x: f32, c: f32, w: f32) -> f32 { let d = (x - c) / w; std.f32.exp(-d * d) }
+priv fn pen(hex: u32, layer: u8, rough: f32, metal: f32) -> engine.model.Pen { engine.model.pen(hex, layer, rough, metal) }
+priv fn at(p: engine.model.Pen, x: f32, y: f32, z: f32) -> engine.model.Pen { engine.model.at(p, x, y, z) }
+priv fn turn(p: engine.model.Pen, yaw: f32, pitch: f32, roll: f32) -> engine.model.Pen { engine.model.turn(p, yaw, pitch, roll) }
+priv fn ink(p: engine.model.Pen, hex: u32) -> engine.model.Pen { engine.model.ink(p, hex) }
+priv fn under(p: engine.model.Pen, f: engine.model.Xf) -> engine.model.Pen { engine.model.under(p, f) }
+priv fn glow(p: engine.model.Pen, k: f32) -> engine.model.Pen { engine.model.glow(p, k) }
+priv fn rbox(mut m: engine.mesh.MeshData, p: engine.model.Pen, sx: f32, sy: f32, sz: f32, bevel: f32) { engine.model.rbox(mut m, p, sx, sy, sz, bevel, 2) }
+/// Upright turned part standing at (x, y, z).
+priv fn post(mut m: engine.mesh.MeshData, p: engine.model.Pen, x: f32, y: f32, z: f32, prof: [(f32, f32)], segs: u64) {
+    engine.model.lathe(mut m, under(p, engine.model.xf_at(engine.model.xf_rz(1.5707963), v(x, y, z))), prof, segs)
+}

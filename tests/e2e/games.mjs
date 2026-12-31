@@ -61,7 +61,9 @@ const checks = {
   },
   async island() {
     const { page, context, session } = await open('Fogline');
-    await page.getByRole('button', { name: /Downpour/ }).click();
+    assert.deepEqual(await page.locator('.play-choices strong').allTextContents(), ['Easy', 'Medium', 'Hard']);
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /^Easy/, 'a first visit starts on easy');
+    await page.getByRole('button', { name: /^Medium/ }).click();
     await stage(page, 'playing');
     await page.waitForTimeout(500);
     await page.keyboard.press('Space');
@@ -69,26 +71,41 @@ const checks = {
     await page.keyboard.down('Space');
     await page.waitForFunction(() => document.querySelector('.play > canvas').session.peek().player.mode === 'foot');
     await page.keyboard.up('Space');
-    const ammo = await session((game) => game.peek().player.slots[0].ammo);
-    await page.keyboard.down('f');
-    await page.waitForFunction((full) => document.querySelector('.play > canvas').session.peek().player.slots[0].ammo < full, ammo);
-    await page.keyboard.up('f');
-    await page.locator('.isle-guns').getByText('Dropper').waitFor();
+    await page.locator('.isle-guns').getByText('Pistol').waitFor();
+    const ammo = await session((game) => game.peek().player.ammo);
+    await page.keyboard.down('Enter');
+    await page.waitForFunction((full) => document.querySelector('.play > canvas').session.peek().player.ammo < full, ammo);
+    await page.keyboard.up('Enter');
+    for (const [key, stance] of [['c', 'crouch'], ['z', 'prone'], ['z', 'stand']]) {
+      await page.keyboard.press(key);
+      await page.waitForFunction((want) => document.querySelector('.play > canvas').session.peek().player.stance === want, stance);
+    }
+    await page.keyboard.press('m');
+    await page.locator('.isle[data-map]').waitFor();
+    await page.keyboard.press('m');
     // Let the player's side play itself to the end at full speed.
     await session((game) => { const match = game.peek(); match.player.bot = true; while (!match.over && match.player.alive) match.step({}, 1 / 60); });
     await stage(page, 'over');
-    assert.equal((await saved(page, 'island')).matches, 1);
+    const save = await saved(page, 'island');
+    assert.equal(save.matches, 1);
+    assert.equal(save.difficulty, 'normal', 'the difficulty is remembered');
     await context.close();
   },
   async circuit() {
     const { page, context, session } = await open('Desk Circuit');
+    assert.equal(await page.getByRole('radio', { name: 'Easy', exact: true }).getAttribute('aria-checked'), 'true', 'a first visit starts on easy');
+    await page.getByRole('radio', { name: 'Hard', exact: true }).click();
     await page.getByRole('radio', { name: 'Time trial' }).click();
     await page.getByRole('button', { name: /First Coffee/ }).click();
     await stage(page, 'playing');
     assert.equal(await session((game) => game.peek().cars.length), 1);
+    assert.equal(await session((game) => game.peek().tier), 3);
     await page.keyboard.down('ArrowUp');
     await page.waitForFunction(() => document.querySelector('.play > canvas').session.peek().player.v > 12);
     await page.keyboard.up('ArrowUp');
+    await page.keyboard.down('ArrowDown');
+    await page.waitForFunction(() => document.querySelector('.play > canvas').session.peek().player.v < -3 && Number(document.querySelector('.race-kmh').textContent) > 10);
+    await page.keyboard.up('ArrowDown');
     await session((game) => { const race = game.peek(); race.player.bot = true; while (!race.over) race.step({}, 1 / 60); });
     await stage(page, 'over');
     const { ghosts } = await saved(page, 'circuit');
@@ -120,7 +137,7 @@ const checks = {
     await context.close();
   },
   async phone() {
-    for (const [title, start, action] of [['Skyward', /Low Cloud/, 'right'], ['Fogline', /Drizzle/, 'jump'], ['Desk Circuit', /First Coffee/, 'drift'], ['Neural Defense', /Perceptron/, null]]) {
+    for (const [title, start, action] of [['Skyward', /Low Cloud/, 'right'], ['Fogline', /^Easy/, 'jump'], ['Desk Circuit', /First Coffee/, 'drift'], ['Neural Defense', /Perceptron/, null]]) {
       const { page, context } = await open(title, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
       await page.getByRole('button', { name: start }).tap();
       await stage(page, 'playing');

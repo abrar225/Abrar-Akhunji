@@ -1,0 +1,335 @@
+namespace circuit
+
+// Track layouts, props clearance, and Catmull-Rom spline builder for Desk Circuit.
+
+pub const DESK_W: f32 = 224.0
+pub const DESK_D: f32 = 118.0
+pub const ROAD_WIDTH: f32 = 9.6
+
+pub struct TrackPlan {
+    pub id: u32         // 0=morning, 1=lunch, 2=late
+    pub light_mode: u32 // 0=day, 1=evening, 2=night
+    pub skill: f32
+    pub has_loop: bool
+    pub loop_radius: f32
+    pub has_gap: bool
+    pub gap_from_x: f32
+    pub gap_from_z: f32
+    pub gap_to_x: f32
+    pub gap_to_z: f32
+    pub start_frac: f32
+    pub points: Vec<engine.math.Vec3> // (x, height, z)
+    pub pads: Vec<(f32, f32)>         // (s_frac, d)
+}
+
+@derive(Copy)
+pub struct Slice {
+    pub at: engine.math.Vec3
+    pub t: engine.math.Vec3
+    pub n: engine.math.Vec3
+    pub r: engine.math.Vec3
+    pub k: f32
+    pub bank: f32
+    pub gap: bool
+    pub is_loop: bool
+}
+
+pub struct BoostPad {
+    pub s: f32
+    pub d: f32
+}
+
+pub struct Road {
+    pub id: u32
+    pub light_mode: u32
+    pub skill: f32
+    pub slices: Vec<Slice>
+    pub length: f32
+    pub pitch: f32
+    pub has_gap: bool
+    pub gap_from: f32
+    pub gap_to: f32
+    pub start: f32
+    pub width: f32
+    pub pads: Vec<BoostPad>
+}
+
+pub fn track_plan(id: u32) -> TrackPlan {
+    match id {
+        0 => TrackPlan {
+            id: 0, light_mode: 0, skill: 0.55,
+            has_loop: true, loop_radius: 10.5,
+            has_gap: false, gap_from_x: 0.0, gap_from_z: 0.0, gap_to_x: 0.0, gap_to_z: 0.0,
+            start_frac: 0.52,
+            points: [
+                engine.math.v3(-8.0, 0.5, -19.0), engine.math.v3(-40.0, 0.5, -20.0), engine.math.v3(-66.0, 0.5, -20.0),
+                engine.math.v3(-90.0, 0.5, -17.0), engine.math.v3(-101.0, 0.5, 2.0), engine.math.v3(-99.0, 0.5, 26.0),
+                engine.math.v3(-86.0, 0.5, 42.0), engine.math.v3(-60.0, 0.5, 47.0), engine.math.v3(-20.0, 0.5, 47.0),
+                engine.math.v3(20.0, 0.5, 47.0), engine.math.v3(58.0, 0.5, 47.0), engine.math.v3(90.0, 0.5, 43.0),
+                engine.math.v3(101.0, 0.5, 24.0), engine.math.v3(98.0, 0.5, 0.0), engine.math.v3(82.0, 0.5, -12.0),
+                engine.math.v3(52.0, 0.5, -8.0), engine.math.v3(16.0, 0.5, -6.0)
+            ],
+            pads: [(0.03, 0.0), (0.37, -2.0), (0.70, 2.4), (0.93, 0.0)]
+        }
+        1 => TrackPlan {
+            id: 1, light_mode: 1, skill: 0.75,
+            has_loop: false, loop_radius: 0.0,
+            has_gap: true, gap_from_x: -20.0, gap_from_z: -18.0, gap_to_x: 13.0, gap_to_z: -18.0,
+            start_frac: 0.985,
+            points: [
+                engine.math.v3(-10.0, 0.5, 47.0), engine.math.v3(-50.0, 0.5, 47.0), engine.math.v3(-84.0, 0.5, 43.0),
+                engine.math.v3(-101.0, 0.5, 28.0), engine.math.v3(-102.0, 0.5, 4.0), engine.math.v3(-92.0, 1.4, -17.0),
+                engine.math.v3(-68.0, 4.0, -22.0), engine.math.v3(-42.0, 8.0, -20.0), engine.math.v3(-22.0, 12.0, -18.0),
+                engine.math.v3(0.0, 13.6, -18.0), engine.math.v3(22.0, 11.0, -18.0), engine.math.v3(44.0, 6.0, -17.0),
+                engine.math.v3(66.0, 2.2, -14.0), engine.math.v3(88.0, 0.8, -14.0), engine.math.v3(101.0, 0.5, 0.0),
+                engine.math.v3(92.0, 0.9, 15.0), engine.math.v3(68.0, 1.1, 14.0), engine.math.v3(50.0, 1.1, 20.0),
+                engine.math.v3(42.0, 0.8, 36.0), engine.math.v3(22.0, 0.5, 47.0)
+            ],
+            pads: [(0.11, 2.0), (0.34, 0.0), (0.42, 0.0), (0.63, -2.2)]
+        }
+        _ => TrackPlan {
+            id: 2, light_mode: 2, skill: 0.95,
+            has_loop: false, loop_radius: 0.0,
+            has_gap: false, gap_from_x: 0.0, gap_from_z: 0.0, gap_to_x: 0.0, gap_to_z: 0.0,
+            start_frac: 0.045,
+            points: [
+                engine.math.v3(-18.0, 0.5, 47.0), engine.math.v3(18.0, 0.5, 47.0), engine.math.v3(56.0, 0.5, 47.0),
+                engine.math.v3(89.0, 0.5, 42.0), engine.math.v3(101.0, 0.5, 22.0), engine.math.v3(98.0, 0.5, -1.0),
+                engine.math.v3(80.0, 0.5, -13.0), engine.math.v3(50.0, 0.6, -12.0), engine.math.v3(22.0, 2.0, -16.0),
+                engine.math.v3(-2.0, 5.0, -15.0), engine.math.v3(-18.0, 8.6, -2.0), engine.math.v3(-27.0, 10.4, 14.0),
+                engine.math.v3(-43.0, 10.4, 28.0), engine.math.v3(-66.0, 7.6, 34.0), engine.math.v3(-88.0, 3.6, 28.0),
+                engine.math.v3(-102.0, 0.9, 10.0), engine.math.v3(-99.0, 0.5, -10.0), engine.math.v3(-80.0, 0.5, -20.0),
+                engine.math.v3(-58.0, 0.5, -17.0), engine.math.v3(-46.0, 0.5, -2.0), engine.math.v3(-47.0, 0.5, 18.0),
+                engine.math.v3(-41.0, 0.5, 38.0)
+            ],
+            pads: [(0.10, 0.0), (0.30, -2.4), (0.42, 0.0), (0.74, 2.2), (0.93, 0.0)]
+        }
+    }
+}
+
+priv struct DensePt {
+    at: engine.math.Vec3
+    up: engine.math.Vec3
+    is_loop: bool
+    s: f32
+}
+
+priv fn pick_spine(spine: [engine.math.Vec3], idx: i32, open: bool) -> engine.math.Vec3 {
+    let n = spine.len().to_i32()
+    if (!open) {
+        return spine[(((idx % n) + n) % n).to_u64()]
+    }
+    if (idx < 0) {
+        return engine.math.v3(spine[0].x + 30.0, spine[0].y, spine[0].z)
+    }
+    if (idx >= n) {
+        let last = spine[(n - 1).to_u64()]
+        return engine.math.v3(last.x - 30.0, last.y, last.z)
+    }
+    spine[idx.to_u64()]
+}
+
+priv fn catmull(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    let t2 = t * t
+    let t3 = t2 * t
+    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (3.0 * b - a - 3.0 * c + d) * t3)
+}
+
+priv fn wrap_idx(idx: i32, total: u64) -> u64 {
+    let n = total.to_i32()
+    (((idx % n) + n) % n).to_u64()
+}
+
+pub fn build_road(id: u32) -> Road {
+    let plan = track_plan(id)
+    let open = plan.has_loop
+    let count = plan.points.len().to_i32()
+    let seg_count = if (open) { count - 1 } else { count }
+    let dense: Vec<DensePt> = Vec.with_capacity(2048)
+
+    for i in 0..seg_count {
+        let a = pick_spine(plan.points, i - 1, open)
+        let b = pick_spine(plan.points, i, open)
+        let c = pick_spine(plan.points, i + 1, open)
+        let d = pick_spine(plan.points, i + 2, open)
+        for st in 0..60u64 {
+            let t = st.to_f32() / 60.0
+            let p = engine.math.v3(
+                catmull(a.x, b.x, c.x, d.x, t),
+                catmull(a.y, b.y, c.y, d.y, t),
+                catmull(a.z, b.z, c.z, d.z, t)
+            )
+            dense.push(DensePt { at: p, up: engine.math.v3(0.0, 1.0, 0.0), is_loop: false, s: 0.0 })
+        }
+    }
+
+    if (open) {
+        let enter = plan.points[plan.points.len() - 1]
+        let leave = plan.points[0]
+        let rad = plan.loop_radius
+        let middle = (enter.x + leave.x) * 0.5
+        let x: f32 = enter.x
+        while (x > middle) {
+            dense.push(DensePt { at: engine.math.v3(x, enter.y, enter.z), up: engine.math.v3(0.0, 1.0, 0.0), is_loop: false, s: 0.0 })
+            x -= 0.5
+        }
+        for st in 0..240u64 {
+            let t = st.to_f32() / 240.0
+            let ang = t * engine.math.TAU
+            let (sa, ca) = std.f32.sin_cos(ang)
+            let z = engine.math.lerpf(enter.z, leave.z, 0.5 - 0.5 * std.f32.cos(t * engine.math.PI))
+            let p = engine.math.v3(middle - rad * sa, enter.y + rad * (1.0 - ca), z)
+            let u = engine.math.v3(sa, ca, 0.0)
+            dense.push(DensePt { at: p, up: u, is_loop: true, s: 0.0 })
+        }
+        let x2: f32 = middle
+        while (x2 > leave.x) {
+            dense.push(DensePt { at: engine.math.v3(x2, leave.y, leave.z), up: engine.math.v3(0.0, 1.0, 0.0), is_loop: false, s: 0.0 })
+            x2 -= 0.5
+        }
+    }
+
+    let length: f32 = 0.0
+    let dn = dense.len()
+    for i in 0..dn {
+        dense[i].s = length
+        length += engine.math.v3_dist(dense[(i + 1) % dn].at, dense[i].at)
+    }
+
+    let total = (length / 0.75).round().to_u64()
+    let pitch = length / total.to_f32()
+    let slices: Vec<Slice> = Vec.with_capacity(total)
+    let cursor: u64 = 0
+    for i in 0..total {
+        let s = i.to_f32() * pitch
+        while (cursor + 1 < dn && dense[cursor + 1].s <= s) {
+            cursor += 1
+        }
+        let a = dense[cursor]
+        let b = dense[(cursor + 1) % dn]
+        let span = (if (cursor == dn - 1) { length } else { b.s }) - a.s
+        let t = if (span > 1e-5) { (s - a.s) / span } else { 0.0 }
+        slices.push(Slice {
+            at: engine.math.v3_lerp(a.at, b.at, t)
+            t: engine.math.v3(1.0, 0.0, 0.0)
+            n: a.up
+            r: engine.math.v3(0.0, 0.0, 1.0)
+            k: 0.0
+            bank: 0.0
+            gap: false
+            is_loop: a.is_loop
+        })
+    }
+
+    for i in 0..total {
+        let ii = i.to_i32()
+        slices[i].t = engine.math.v3_norm(engine.math.v3_sub(slices[wrap_idx(ii + 1, total)].at, slices[wrap_idx(ii - 1, total)].at))
+    }
+    for i in 0..total {
+        let ii = i.to_i32()
+        let right = engine.math.v3_norm(engine.math.v3_cross(slices[i].t, slices[i].n))
+        slices[i].r = right
+        let dt = engine.math.v3_sub(slices[wrap_idx(ii + 1, total)].t, slices[wrap_idx(ii - 1, total)].t)
+        slices[i].k = engine.math.v3_dot(dt, right) / (pitch * 2.0)
+    }
+
+    // Soften curvature (radius 5)
+    let k_smooth: Vec<f32> = Vec.filled(total, 0.0)
+    for i in 0..total {
+        let ii = i.to_i32()
+        let sum: f32 = 0.0
+        for away in -5..=5i32 {
+            sum += slices[wrap_idx(ii + away, total)].k
+        }
+        k_smooth[i] = sum / 11.0
+    }
+    for i in 0..total {
+        slices[i].k = k_smooth[i]
+        slices[i].bank = if (slices[i].is_loop) { 0.0 } else { engine.math.clampf(k_smooth[i] * 5.5, -0.42, 0.42) }
+    }
+
+    // Soften banking (radius 12)
+    let b_smooth: Vec<f32> = Vec.filled(total, 0.0)
+    for i in 0..total {
+        let ii = i.to_i32()
+        let sum: f32 = 0.0
+        for away in -12..=12i32 {
+            sum += slices[wrap_idx(ii + away, total)].bank
+        }
+        b_smooth[i] = sum / 25.0
+    }
+    for i in 0..total {
+        let bank = b_smooth[i]
+        slices[i].bank = bank
+        let flat = engine.math.v3_cross(slices[i].r, slices[i].t)
+        let (sb, cb) = std.f32.sin_cos(bank)
+        let n = engine.math.v3_norm(engine.math.v3_add(engine.math.v3_scale(flat, cb), engine.math.v3_scale(slices[i].r, sb)))
+        let r = engine.math.v3_norm(engine.math.v3_cross(slices[i].t, n))
+        slices[i].n = n
+        slices[i].r = r
+        slices[i].at = engine.math.v3(slices[i].at.x, slices[i].at.y + std.f32.abs(sb) * ROAD_WIDTH * 0.5, slices[i].at.z)
+    }
+
+    let gap_from: f32 = 0.0
+    let gap_to: f32 = 0.0
+    if (plan.has_gap) {
+        let best_f: u64 = 0
+        let best_fd: f32 = 1e9
+        let best_t: u64 = 0
+        let best_td: f32 = 1e9
+        for i in 0..total {
+            let p = slices[i].at
+            let pen: f32 = if (p.y < 5.0) { 40.0 } else { 0.0 }
+            let df = std.f32.hypot(p.x - plan.gap_from_x, p.z - plan.gap_from_z) + pen
+            if (df < best_fd) { best_fd = df; best_f = i }
+            let dt = std.f32.hypot(p.x - plan.gap_to_x, p.z - plan.gap_to_z) + pen
+            if (dt < best_td) { best_td = dt; best_t = i }
+        }
+        for i in best_f..best_t {
+            slices[i].gap = true
+        }
+        gap_from = best_f.to_f32() * pitch
+        gap_to = best_t.to_f32() * pitch
+    }
+
+    let pads: Vec<BoostPad> = Vec.with_capacity(plan.pads.len())
+    for p in plan.pads {
+        let (frac, d) = p
+        pads.push(BoostPad { s: frac * length, d })
+    }
+
+    Road {
+        id: plan.id
+        light_mode: plan.light_mode
+        skill: plan.skill
+        slices
+        length
+        pitch
+        has_gap: plan.has_gap
+        gap_from
+        gap_to
+        start: plan.start_frac * length
+        width: ROAD_WIDTH
+        pads
+    }
+}
+
+pub fn road_sample(road: Road, s: f32) -> Slice {
+    let total = road.slices.len()
+    let along = engine.math.rem_pos(s, road.length) / road.pitch
+    let idx = along.floor().to_u64() % total
+    let next = (idx + 1) % total
+    let t = along - along.floor()
+    let a = road.slices[idx]
+    let b = road.slices[next]
+    Slice {
+        at: engine.math.v3_lerp(a.at, b.at, t)
+        t: engine.math.v3_norm(engine.math.v3_lerp(a.t, b.t, t))
+        n: engine.math.v3_norm(engine.math.v3_lerp(a.n, b.n, t))
+        r: engine.math.v3_norm(engine.math.v3_lerp(a.r, b.r, t))
+        k: engine.math.lerpf(a.k, b.k, t)
+        bank: engine.math.lerpf(a.bank, b.bank, t)
+        gap: a.gap
+        is_loop: a.is_loop
+    }
+}

@@ -14,7 +14,7 @@ The site includes these public routes:
 - `/hire/` — one scroll-driven paper plane flight past services, projects, process, options, places and FAQ.
 - `/contact/` — airmail letter that posts to `api/contact.php` and folds into a plane, with a mail app fallback.
 - `/setup/` — 3D studio and Golden Gate OS (`src/components/desk-os/`), with a WebGL2 wallpaper and a still fallback.
-- Games (`src/games/`) open from Boardwalk in `GameShell.jsx`, which owns menus, pause, touch buttons, sound and saved progress. Each game keeps its rules apart from its drawing (`run.js`, `match.js`, `race.js`, `net.js`), so `npm test` plays them without a browser. Three.js games share `kit/stage3d.js`.
+- Games (`src/games/`) open from Boardwalk in `GameShell.jsx`, which owns menus, pause, touch buttons, sound and saved progress. Each game keeps its rules apart from its drawing (`run.js`, `match.js`, `race.js`, `net.js`), so `npm test` plays them without a browser. Fogline (`island`) and Desk Circuit (`circuit`) are written in Blood under `blood-games/`: rules, models, shaders, textures and sound all come from two WASM files in `public/assets/games/blood/`. `src/games/blood-runtime/` is the thin WebGL2, audio and gamepad host, and `node-games.js` lets the unit tests play the same WASM. After changing a `.blood` file run `npm run build:blood`, then `npm run test:blood`.
 - `/privacy/` and `/terms/` — legal disclosures and automated agent access policies.
 
 Historical releases v1–v4 are built under `/versions/<slug>/`. Anything else resolves to the custom 404 page.

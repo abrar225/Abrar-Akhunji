@@ -1,0 +1,565 @@
+namespace circuit
+
+// Desk Circuit physics: the car moves in road space (distance along, offset across, heading), with grip
+// limits, weight transfer, drift boost, slipstream, five gears, rivals, ghosts and three difficulty levels.
+
+pub const LAPS: u32 = 4
+pub const TOP_SPEED: f32 = 31.0
+pub const RUSH_SPEED: f32 = 45.0
+
+// Discrete event kinds emitted each step for audio/sparks/HUD
+pub const EV_COUNT: u32 = 1
+pub const EV_GO: u32 = 2
+pub const EV_DRIFT: u32 = 3
+pub const EV_CHARGED: u32 = 4
+pub const EV_BOOST: u32 = 5
+pub const EV_SCRAPE: u32 = 6
+pub const EV_BUMP: u32 = 7
+pub const EV_LEAP: u32 = 8
+pub const EV_LANDED: u32 = 9
+pub const EV_FELL: u32 = 10
+pub const EV_LAP: u32 = 11
+pub const EV_FINISH: u32 = 12
+pub const EV_GEAR: u32 = 13
+
+@derive(Copy)
+pub struct RaceEvent {
+    pub kind: u32
+    pub car_idx: u32
+    pub a: f32
+    pub b: f32
+}
+
+@derive(Copy)
+pub struct RaceIntent {
+    pub steer: f32
+    pub gas: f32      // 0..1
+    pub brake: f32    // 0..1
+    pub drift: bool
+}
+
+/// How forgiving the car and the field are.
+@derive(Copy)
+pub struct Rules {
+    pub guide: f32      // how much the car follows the road by itself
+    pub grip: f32       // sideways pull before the front washes wide
+    pub wall: f32       // share of the speed lost against a rail
+    pub leap: f32       // speed needed to clear the gap
+    pub pace: f32       // rivals' speed
+    pub wait: f32       // how strongly rivals ease off when they lead
+}
+pub fn rules(tier: u32) -> Rules {
+    match tier {
+        1 => Rules { guide: 0.80, grip: 92.0, wall: 0.45, leap: 13.0, pace: 0.885, wait: 0.12 }
+        3 => Rules { guide: 0.46, grip: 50.0, wall: 1.25, leap: 21.0, pace: 1.035, wait: 0.0 }
+        _ => Rules { guide: 0.60, grip: 66.0, wall: 1.0, leap: 20.0, pace: 0.975, wait: 0.05 }
+    }
+}
+
+pub struct Car {
+    pub index: u32
+    pub bot: bool
+    pub s: f32
+    pub d: f32
+    pub nose: f32
+    pub way: f32
+    pub v: f32
+    pub drift: f32
+    pub charge: f32
+    pub boost: f32
+    pub air: f32
+    pub lift: f32
+    pub steer: f32
+    pub lap: u32
+    pub mark_count: u32
+    pub last_mark: f32
+    pub done: f32
+    pub place: u32
+    pub fixed: bool
+    pub fell: f32
+    pub spin: f32
+    pub bump: f32
+    pub line: f32
+    pub skill: f32
+    pub wheel_roll: f32
+    // Suspension spring-damper body feel
+    pub susp_heave: f32
+    pub susp_vel: f32
+    pub susp_pitch: f32
+    pub susp_roll: f32
+    pub prev_v: f32
+    pub braking: bool
+    pub gear: u32
+    pub rpm: f32
+    pub gas: f32
+    pub draft: f32     // slipstream, 0..1
+    pub slide: f32     // how far past the grip limit the front is, 0..1
+}
+
+@derive(Copy)
+pub struct GhostSample {
+    pub s_rel: f32
+    pub d: f32
+    pub nose: f32
+}
+
+pub struct Race {
+    pub tier: u32
+    pub road: Road
+    pub cars: Vec<Car>
+    pub events: Vec<RaceEvent>
+    pub time: f32
+    pub countdown: f32
+    pub solo: bool
+    pub over: bool
+    pub lap_start: f32
+    pub best_lap: f32
+    pub trail: Vec<GhostSample>
+    pub best_trail: Vec<GhostSample>
+    pub ghost: Vec<GhostSample>
+    pub new_ghost_ready: bool
+    pub scrape_side: f32
+    pub shake: f32
+}
+
+pub fn livery_hex(idx: u32) -> (u32, u32) {
+    match idx {
+        0 => (0xE8461C, 0xFBF3E0)
+        1 => (0x1F66C2, 0xFFC93A)
+        2 => (0x0E8F6C, 0xFBF3E0)
+        _ => (0x5A38B8, 0xFF8CC8)
+    }
+}
+
+pub fn car_name(idx: u32) -> str {
+    match idx {
+        0 => "YOU"
+        1 => "CUMULUS"
+        2 => "UNDERTOW"
+        _ => "NIGHT SHIFT"
+    }
+}
+
+pub fn race_new(track_id: u32, solo: bool, seed: u32, auto: bool, tier: u32) -> Race {
+    let road = build_road(track_id)
+    race_with_road(move road, solo, seed, auto, tier)
+}
+
+pub fn race_with_road(move road: Road, solo: bool, seed: u32, auto: bool, tier: u32) -> Race {
+    let rng = engine.math.rng_seeded(seed)
+    let grid: u32 = if (solo) { 1 } else { 4 }
+    let cars: Vec<Car> = Vec.with_capacity(4)
+    for i in 0..grid {
+        let slot: u32 = if (solo) { 0 } else { (i + 3) % 4 }
+        let d_off: f32 = if ((slot % 2) == 1) { 2.3 } else { -2.3 }
+        let line = (engine.math.rng_f32(mut rng) - 0.5) * 2.4
+        let sk = road.skill * (0.86 + engine.math.rng_f32(mut rng) * 0.28)
+        cars.push(Car {
+            index: i
+            bot: i > 0 || auto
+            s: road.start - 5.0 - slot.to_f32() * 5.5
+            d: d_off
+            nose: 0.0, way: 0.0, v: 0.0, drift: 0.0, charge: 0.0, boost: 0.0,
+            air: 0.0, lift: 0.0, steer: 0.0,
+            lap: 0, mark_count: 0, last_mark: 0.0, done: 0.0, place: slot + 1, fixed: false,
+            fell: 0.0, spin: 0.0, bump: 0.0, line, skill: sk, wheel_roll: 0.0,
+            susp_heave: 0.0, susp_vel: 0.0, susp_pitch: 0.0, susp_roll: 0.0,
+            prev_v: 0.0, braking: false, gear: 1, rpm: 0.2, gas: 0.0, draft: 0.0, slide: 0.0
+        })
+    }
+    Race {
+        tier: if (tier == 0) { 2 } else { tier }
+        road
+        cars
+        events: Vec.with_capacity(32)
+        time: 0.0
+        countdown: 3.2
+        solo
+        over: false
+        lap_start: 0.0
+        best_lap: 1e9
+        trail: Vec.with_capacity(512)
+        best_trail: Vec.new()
+        ghost: Vec.new()
+        new_ghost_ready: false
+        scrape_side: 0.0
+        shake: 0.0
+    }
+}
+
+priv fn steer_for(r: Race, idx: u64) -> f32 {
+    let half = r.road.width * 0.5 - 1.05
+    let car = r.cars[idx]
+    let ahead = 5.0 + car.v * 0.32
+    let k = road_sample(r.road, car.s + ahead).k
+    let lane = engine.math.clampf(k * 42.0 + car.line, -half * 0.72, half * 0.72)
+    for pad in r.road.pads {
+        let away = engine.math.rem_pos(pad.s - car.s, r.road.length)
+        if (away < 34.0) { lane = pad.d }
+    }
+    for j in 0..r.cars.len() {
+        if (j == idx) { continue }
+        let other = r.cars[j]
+        if (other.s > car.s && other.s - car.s < 11.0 && std.f32.abs(other.d - lane) < 2.1) {
+            lane += if (lane > other.d) { 1.9 } else { -1.9 }
+        }
+    }
+    let clamped_lane = engine.math.clampf(lane, -half + 0.5, half - 0.5)
+    let target_nose = std.f32.atan2(clamped_lane - car.d, ahead)
+    engine.math.clampf((target_nose - car.nose) * 3.4 + k * car.v * 0.22, -1.0, 1.0)
+}
+
+priv fn update_gear_rpm(mut car: Car) {
+    let spd = std.f32.abs(car.v)
+    let g: u32 = if (spd < 8.5) { 1 }
+        else if (spd < 16.5) { 2 }
+        else if (spd < 24.5) { 3 }
+        else if (spd < 33.5) { 4 }
+        else { 5 }
+    let lo = match g { 1 => 0.0, 2 => 7.0, 3 => 14.5, 4 => 22.0, _ => 30.0 }
+    let hi = match g { 1 => 9.5, 2 => 18.0, 3 => 26.0, 4 => 35.0, _ => 47.0 }
+    car.gear = g
+    car.rpm = engine.math.clampf((spd - lo) / (hi - lo), 0.16, 1.0)
+}
+
+priv fn drive_car(mut r: Race, idx: u64, intent: RaceIntent, dt: f32) {
+    let bot = r.cars[idx].bot
+    let law = rules(if (bot) { 2 } else { r.tier })
+    let field = rules(r.tier)
+    let half = r.road.width * 0.5 - 1.05
+    let here = road_sample(r.road, r.cars[idx].s)
+    r.cars[idx].bump = std.f32.max(0.0, r.cars[idx].bump - dt)
+    r.cars[idx].braking = intent.brake > 0.05
+    r.cars[idx].gas = engine.math.exp_smooth(r.cars[idx].gas, intent.gas, 14.0, dt)
+    let braking = intent.brake > 0.05
+    let pedal = intent.gas > 0.05
+
+    if (r.cars[idx].fell > 0.0) {
+        r.cars[idx].fell -= dt
+        r.cars[idx].lift -= (1.6 - r.cars[idx].fell) * 34.0 * dt
+        r.cars[idx].spin += dt * 5.0
+        if (r.cars[idx].fell <= 0.0) {
+            let base_s = (r.cars[idx].s / r.road.length).floor() * r.road.length + r.road.gap_from - 46.0
+            r.cars[idx].s = base_s
+            r.cars[idx].d = 0.0
+            r.cars[idx].nose = 0.0
+            r.cars[idx].way = 0.0
+            r.cars[idx].v = 27.0
+            r.cars[idx].lift = 0.0
+            r.cars[idx].spin = 0.0
+            r.cars[idx].boost = 0.6
+            r.cars[idx].charge = 0.0
+            r.cars[idx].drift = 0.0
+            r.cars[idx].susp_vel = -1.6
+        }
+        return
+    }
+
+    r.cars[idx].prev_v = r.cars[idx].v
+    r.cars[idx].steer = engine.math.exp_smooth(r.cars[idx].steer, intent.steer, 12.0, dt)
+    let lead = r.cars[idx].s - r.cars[0].s
+    let chase: f32 = if (bot) {
+        engine.math.clampf(1.0 - lead / 60.0 * 0.075, 0.93, 1.07) * (0.87 + r.cars[idx].skill * 0.12) * field.pace * (1.0 - field.wait * clamp01((lead - 8.0) / 22.0))
+    } else {
+        1.0
+    }
+    // Tucked in behind another car the air is thinner
+    let tow: f32 = 0.0
+    for j in 0..r.cars.len() {
+        if (j == idx) { continue }
+        let gap = r.cars[j].s - r.cars[idx].s
+        if (gap > 3.6 && gap < 17.0 && std.f32.abs(r.cars[j].d - r.cars[idx].d) < 1.5) { tow = 1.0 }
+    }
+    r.cars[idx].draft = engine.math.exp_smooth(r.cars[idx].draft, tow, if (tow > 0.0) { 1.6 } else { 3.0 }, dt)
+    let limit = (if (r.cars[idx].boost > 0.0) { RUSH_SPEED } else { TOP_SPEED }) * chase * (1.0 + r.cars[idx].draft * 0.055)
+    let pull: f32 = if (r.cars[idx].boost > 0.0) { 2.6 } else { 1.15 }
+    let flying = here.gap
+
+    if (!flying) {
+        if (braking) {
+            // Discs stop the car hard; held at a standstill the pedal becomes reverse
+            if (r.cars[idx].v > 0.5) { r.cars[idx].v = std.f32.max(0.0, r.cars[idx].v - (17.0 + r.cars[idx].v * 0.62) * intent.brake * dt) }
+            else { r.cars[idx].v = engine.math.exp_smooth(r.cars[idx].v, -7.0, 1.6, dt) }
+        } else if (pedal) {
+            r.cars[idx].v = engine.math.exp_smooth(r.cars[idx].v, limit * mix(0.35, 1.0, intent.gas), pull, dt)
+        } else {
+            r.cars[idx].v = engine.math.exp_smooth(r.cars[idx].v, 0.0, 0.55, dt)
+        }
+        if (!here.is_loop) {
+            r.cars[idx].v -= here.t.y * 9.0 * dt
+        } else {
+            r.cars[idx].v = std.f32.max(r.cars[idx].v, 25.0)
+        }
+        let min_v: f32 = if (bot || (pedal && !braking && r.cars[idx].v > 0.0)) { 3.0 } else { -7.0 }
+        r.cars[idx].v = std.f32.max(r.cars[idx].v, min_v)
+        // Easy makes sure of the run-up to the jump
+        if (!bot && r.tier == 1 && r.road.has_gap && pedal) {
+            let to_gap = engine.math.rem_pos(r.road.gap_from - r.cars[idx].s, r.road.length)
+            if (to_gap < 34.0 && r.cars[idx].v < 25.0) { r.cars[idx].v += 14.0 * dt }
+        }
+    }
+    r.cars[idx].boost = std.f32.max(0.0, r.cars[idx].boost - dt)
+
+    // 3-tier drift charge & mini-turbo release
+    if (r.cars[idx].drift == 0.0 && intent.drift && std.f32.abs(r.cars[idx].steer) > 0.3 && r.cars[idx].v > 16.0 && !flying) {
+        r.cars[idx].drift = engine.math.signf(r.cars[idx].steer)
+        r.cars[idx].charge = 0.0
+        if (!r.cars[idx].bot) { r.events.push(RaceEvent { kind: EV_DRIFT, car_idx: idx.to_u32(), a: r.cars[idx].drift, b: 0.0 }) }
+    }
+    if (r.cars[idx].drift != 0.0) {
+        let before = r.cars[idx].charge.floor()
+        let extra = std.f32.max(0.0, r.cars[idx].steer * r.cars[idx].drift) * 0.75
+        r.cars[idx].charge = std.f32.min(3.0, r.cars[idx].charge + dt * (0.75 + extra))
+        let after = r.cars[idx].charge.floor()
+        if (after > before && !r.cars[idx].bot) {
+            r.events.push(RaceEvent { kind: EV_CHARGED, car_idx: idx.to_u32(), a: after, b: 0.0 })
+        }
+        if (!intent.drift || r.cars[idx].v < 13.0) {
+            let lvl = r.cars[idx].charge.floor().to_u32()
+            if (lvl > 0 && r.cars[idx].v >= 13.0) {
+                let dur: f32 = match lvl { 1 => 0.55, 2 => 0.95, _ => 1.5 }
+                r.cars[idx].boost = std.f32.max(r.cars[idx].boost, dur)
+                r.cars[idx].susp_pitch = -0.09
+                r.events.push(RaceEvent { kind: EV_BOOST, car_idx: idx.to_u32(), a: lvl.to_f32(), b: 0.0 })
+                if (!r.cars[idx].bot) { r.shake = std.f32.max(r.shake, 0.22) }
+            }
+            r.cars[idx].drift = 0.0
+            r.cars[idx].charge = 0.0
+        }
+    }
+
+    let spd_fac = engine.math.clampf(std.f32.abs(r.cars[idx].v) / 12.0, 0.2, 1.0)
+    let v_sign = engine.math.signf(if (r.cars[idx].v == 0.0) { 1.0 } else { r.cars[idx].v })
+    // The faster you go the wider the front runs, unless the back is already sliding
+    let hold = law.grip / std.f32.max(std.f32.abs(r.cars[idx].v), 9.0)
+    let ask = r.cars[idx].steer * 2.25
+    r.cars[idx].slide = if (r.cars[idx].drift != 0.0) { 0.0 } else { clamp01((std.f32.abs(ask) - hold) / 0.9) }
+    let turn_rate = if (flying) { 0.0 }
+        else if (r.cars[idx].drift != 0.0) { (r.cars[idx].drift * 0.85 + r.cars[idx].steer * 1.75) * spd_fac * v_sign }
+        else { engine.math.clampf(ask, -hold, hold) * spd_fac * v_sign }
+    if (r.cars[idx].slide > 0.0 && !flying) { r.cars[idx].v -= r.cars[idx].slide * 5.0 * dt }
+    let along = r.cars[idx].v * std.f32.cos(r.cars[idx].way) / std.f32.max(0.45, 1.0 - here.k * r.cars[idx].d)
+    let guide: f32 = if (flying) { 1.0 } else if (r.cars[idx].drift != 0.0) { law.guide * 0.86 } else { law.guide }
+    let next_nose = engine.math.clampf(engine.math.wrap_angle(r.cars[idx].nose + (turn_rate - here.k * along * (1.0 - guide)) * dt), -1.25, 1.25)
+    r.cars[idx].nose = if (intent.steer == 0.0 && r.cars[idx].drift == 0.0) { next_nose * std.f32.exp(-dt * 2.4) } else { next_nose }
+    let align_rate: f32 = if (r.cars[idx].drift != 0.0) { 3.6 } else { 11.0 }
+    r.cars[idx].way += engine.math.wrap_angle(r.cars[idx].nose - r.cars[idx].way) * (1.0 - std.f32.exp(-dt * align_rate))
+    r.cars[idx].s += along * dt
+    r.cars[idx].d += r.cars[idx].v * std.f32.sin(r.cars[idx].way) * dt
+    r.cars[idx].wheel_roll += r.cars[idx].v * dt / WHEEL_R
+    if (r.cars[idx].wheel_roll > 6283.0) { r.cars[idx].wheel_roll -= 6283.185 }
+
+    // Guardrail contact + sparks + wall scrape momentum loss
+    if (std.f32.abs(r.cars[idx].d) > half) {
+        let hard = std.f32.abs(r.cars[idx].v * std.f32.sin(r.cars[idx].way))
+        let side = engine.math.signf(r.cars[idx].d)
+        r.cars[idx].d = engine.math.clampf(r.cars[idx].d, -half, half)
+        if (engine.math.signf(r.cars[idx].way) == side) {
+            r.cars[idx].way *= -0.25
+            r.cars[idx].nose *= 0.45
+            r.cars[idx].v *= 1.0 - std.f32.min(0.32, hard * 0.018 + dt * 0.7) * law.wall
+        }
+        if (!r.cars[idx].bot && r.cars[idx].bump <= 0.0 && hard > 2.0) {
+            r.cars[idx].bump = 0.22
+            r.scrape_side = side
+            r.shake = std.f32.max(r.shake, 0.24)
+            r.events.push(RaceEvent { kind: EV_SCRAPE, car_idx: idx.to_u32(), a: side, b: hard })
+        }
+    }
+
+    // Jump gap physics
+    let next = road_sample(r.road, r.cars[idx].s)
+    if (next.gap && !flying) {
+        if (r.cars[idx].v < law.leap) {
+            r.cars[idx].fell = 1.5
+            r.events.push(RaceEvent { kind: EV_FELL, car_idx: idx.to_u32(), a: 0.0, b: 0.0 })
+            return
+        }
+        r.cars[idx].air = 0.001
+        r.events.push(RaceEvent { kind: EV_LEAP, car_idx: idx.to_u32(), a: 0.0, b: 0.0 })
+    }
+    if (next.gap) {
+        r.cars[idx].air += dt
+        let spot = engine.math.rem_pos(r.cars[idx].s, r.road.length)
+        let span = std.f32.max(1.0, r.road.gap_to - r.road.gap_from)
+        let share = engine.math.clampf((spot - r.road.gap_from) / span, 0.0, 1.0)
+        r.cars[idx].lift = std.f32.sin(share * engine.math.PI) * 2.4
+    } else if (r.cars[idx].air > 0.0) {
+        r.cars[idx].air = 0.0
+        r.cars[idx].lift = 0.0
+        r.cars[idx].susp_vel = -2.2
+        r.events.push(RaceEvent { kind: EV_LANDED, car_idx: idx.to_u32(), a: 0.0, b: 0.0 })
+    }
+
+    // Boost pads
+    let spot = engine.math.rem_pos(r.cars[idx].s, r.road.length)
+    for pad in r.road.pads {
+        if (std.f32.abs(spot - pad.s) < 3.0 && std.f32.abs(r.cars[idx].d - pad.d) < 2.4 && r.cars[idx].boost < 0.75) {
+            r.cars[idx].boost = 1.05
+            r.cars[idx].susp_pitch = -0.075
+            r.events.push(RaceEvent { kind: EV_BOOST, car_idx: idx.to_u32(), a: 2.0, b: 1.0 })
+            if (!r.cars[idx].bot) { r.shake = std.f32.max(r.shake, 0.18) }
+        }
+    }
+
+    // Spring-damper body pitch, roll, heave (weight transfer feel)
+    let accel = (r.cars[idx].v - r.cars[idx].prev_v) / std.f32.max(dt, 0.001)
+    let target_pitch = engine.math.clampf(-accel * 0.0021, -0.050, 0.050)
+    let target_roll = engine.math.clampf(r.cars[idx].steer * (r.cars[idx].v / 35.0) * 0.060 + r.cars[idx].drift * 0.028, -0.085, 0.085)
+    let curb_bump: f32 = if (!flying && std.f32.abs(r.cars[idx].d) > half - 0.65) { std.f32.sin(r.cars[idx].s * 6.5) * 0.045 } else { 0.0 }
+    r.cars[idx].susp_vel += (-48.0 * (r.cars[idx].susp_heave - curb_bump) - 9.5 * r.cars[idx].susp_vel) * dt
+    r.cars[idx].susp_heave = engine.math.clampf(r.cars[idx].susp_heave + r.cars[idx].susp_vel * dt, -0.18, 0.18)
+    r.cars[idx].susp_pitch = engine.math.exp_smooth(r.cars[idx].susp_pitch, target_pitch, 10.0, dt)
+    r.cars[idx].susp_roll = engine.math.exp_smooth(r.cars[idx].susp_roll, target_roll, 11.0, dt)
+    let was = r.cars[idx].gear
+    update_gear_rpm(mut r.cars[idx])
+    if (!bot && r.cars[idx].gear != was) { r.events.push(RaceEvent { kind: EV_GEAR, car_idx: idx.to_u32(), a: r.cars[idx].gear.to_f32(), b: was.to_f32() }) }
+}
+
+priv fn crowd_collisions(mut r: Race) {
+    let half = r.road.width * 0.5 - 1.05
+    let n = r.cars.len()
+    for one in 0..n {
+        for two in (one + 1)..n {
+            if (r.cars[one].fell > 0.0 || r.cars[two].fell > 0.0) { continue }
+            let ds = r.cars[two].s - r.cars[one].s
+            let dd = r.cars[two].d - r.cars[one].d
+            if (std.f32.abs(ds) > 3.7 || std.f32.abs(dd) > 1.95) { continue }
+            if (std.f32.abs(dd) / 1.95 > std.f32.abs(ds) / 3.7) {
+                let push = (1.95 - std.f32.abs(dd)) * 0.5 * (if (dd < 0.0) { -1.0 } else { 1.0 })
+                r.cars[one].d = engine.math.clampf(r.cars[one].d - push, -half, half)
+                r.cars[two].d = engine.math.clampf(r.cars[two].d + push, -half, half)
+            } else {
+                let push = (3.7 - std.f32.abs(ds)) * 0.5 * (if (ds < 0.0) { -1.0 } else { 1.0 })
+                r.cars[one].s -= push
+                r.cars[two].s += push
+                let front = if (ds > 0.0) { two } else { one }
+                let back = if (ds > 0.0) { one } else { two }
+                if (r.cars[back].v > r.cars[front].v) {
+                    let swap = (r.cars[back].v - r.cars[front].v) * 0.6
+                    r.cars[back].v -= swap
+                    r.cars[front].v += swap
+                }
+            }
+            if ((!r.cars[one].bot || !r.cars[two].bot) && r.cars[0].bump <= 0.0) {
+                r.cars[0].bump = 0.3
+                r.shake = std.f32.max(r.shake, 0.25)
+                r.events.push(RaceEvent { kind: EV_BUMP, car_idx: 0, a: 0.0, b: 0.0 })
+            }
+        }
+    }
+}
+
+priv fn count_laps(mut r: Race) {
+    for i in 0..r.cars.len() {
+        if (r.cars[i].done > 0.0 || r.cars[i].s < r.road.start) { continue }
+        let passed_i = ((r.cars[i].s - r.road.start) / r.road.length).floor().to_i32()
+        if (passed_i < r.cars[i].lap.to_i32()) { continue }
+        let passed = passed_i.to_u32()
+        if (passed >= 1 && r.cars[i].mark_count < passed) {
+            let since = r.cars[i].last_mark
+            r.cars[i].last_mark = r.time
+            r.cars[i].mark_count += 1
+            let lap_time = r.time - since
+            if (i == 0) {
+                if (lap_time < r.best_lap) {
+                    r.best_lap = lap_time
+                    r.best_trail = r.trail.clone()
+                    r.new_ghost_ready = true
+                }
+                r.events.push(RaceEvent { kind: EV_LAP, car_idx: 0, a: lap_time, b: passed.to_f32() })
+                r.trail.clear()
+                r.lap_start = r.time
+            }
+            if (passed >= LAPS) {
+                r.cars[i].done = r.time
+                if (i == 0) {
+                    r.over = true
+                    r.cars[i].bot = true
+                    r.events.push(RaceEvent { kind: EV_FINISH, car_idx: 0, a: r.time, b: r.cars[i].place.to_f32() })
+                }
+            }
+        }
+        r.cars[i].lap = if (passed < LAPS) { passed } else { LAPS - 1 }
+    }
+}
+
+pub fn race_step(mut r: Race, player_intent: RaceIntent, dt: f32) {
+    r.shake = std.f32.max(0.0, r.shake - dt * 1.4)
+    if (r.countdown > 0.0) {
+        let before = (r.countdown - 0.2).ceil()
+        r.countdown -= dt
+        let now = (r.countdown - 0.2).ceil()
+        if (now != before) {
+            if (now > 0.0) { r.events.push(RaceEvent { kind: EV_COUNT, car_idx: 0, a: now, b: 0.0 }) }
+            else { r.events.push(RaceEvent { kind: EV_GO, car_idx: 0, a: 0.0, b: 0.0 }) }
+        }
+        if (r.countdown > 0.2) { return }
+    }
+    r.time += dt
+    for i in 0..r.cars.len() {
+        let intent = if (r.cars[i].bot) {
+            RaceIntent { steer: steer_for(r, i), gas: 1.0, brake: 0.0, drift: false }
+        } else {
+            player_intent
+        }
+        drive_car(mut r, i, intent, dt)
+    }
+    crowd_collisions(mut r)
+    count_laps(mut r)
+
+    // Compute live standings (finished cars lock order)
+    let n = r.cars.len()
+    let order: Vec<u64> = Vec.with_capacity(n)
+    for i in 0..n { order.push(i) }
+    for a in 0..n {
+        for b in (a + 1)..n {
+            let ca = r.cars[order[a]]
+            let cb = r.cars[order[b]]
+            let da: f32 = if (ca.done > 0.0) { ca.done } else { 1e9 }
+            let db: f32 = if (cb.done > 0.0) { cb.done } else { 1e9 }
+            let swap = if (da != db) { db < da } else { cb.s > ca.s }
+            if (swap) {
+                let tmp = order[a]
+                order[a] = order[b]
+                order[b] = tmp
+            }
+        }
+    }
+    for pos in 0..n {
+        let ci = order[pos]
+        if (r.cars[ci].done == 0.0 || !r.cars[ci].fixed) {
+            r.cars[ci].place = (pos + 1).to_u32()
+        }
+        if (r.cars[ci].done > 0.0) {
+            r.cars[ci].fixed = true
+        }
+    }
+
+    // Record best-lap ghost trail every 0.1s
+    let p = r.cars[0]
+    if (p.done == 0.0 && r.time - r.lap_start >= r.trail.len().to_f32() * 0.1) {
+        let s_rel = (p.s - r.road.start) - p.lap.to_f32() * r.road.length
+        r.trail.push(GhostSample {
+            s_rel: (s_rel * 10.0).round() / 10.0
+            d: (p.d * 100.0).round() / 100.0
+            nose: (p.nose * 100.0).round() / 100.0
+        })
+    }
+}
+
+pub fn race_ghost_pose(r: Race) -> Option<(f32, f32, f32)> {
+    if (r.ghost.len() < 2 || r.time <= 0.0) { return .None }
+    let at = (r.time - r.lap_start) * 10.0
+    if (at < 0.0) { return .None }
+    let idx = at.floor().to_u64()
+    if (idx + 1 >= r.ghost.len()) { return .None }
+    let t = at - at.floor()
+    let a = r.ghost[idx]
+    let b = r.ghost[idx + 1]
+    .Some((
+        r.road.start + engine.math.lerpf(a.s_rel, b.s_rel, t),
+        engine.math.lerpf(a.d, b.d, t),
+        engine.math.lerpf(a.nose, b.nose, t)
+    ))
+}

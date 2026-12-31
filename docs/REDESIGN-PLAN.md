@@ -46,8 +46,8 @@ Built, in review. Everything is in `src/components/desk-os/`.
 All four open full screen from Boardwalk, load only when opened, and support keyboard, touch and pause. Characters, levels, art and sound are original. The three old mini games are gone.
 
 1. **Skyward**: Abrar's cut-out character, 5 worlds with a boss each, hidden rooms and 3 power-ups. The 12 collectibles are the real projects and link to their case studies.
-2. **Fogline**: a 3D island with 15 rivals, 5 paint launchers, loot, closing fog and 3 difficulty levels.
-3. **Desk Circuit**: 3 tracks around the studio desk, with a loop, a jump and an overpass. Drift to charge a boost, race 3 rivals or your own ghost.
+2. **Fogline**: a 3D island with 15 rivals. Jump from a transport plane, open a parachute, loot houses for 5 guns, crouch, crawl, lean and aim down the sight as the fog closes. Every round is paint. 3 difficulty levels, easy first.
+3. **Desk Circuit**: 3 tracks around the studio desk, with a loop, a jump and an overpass. Drift to charge a boost, race 3 rivals or your own ghost, with 3 difficulty levels and 3 cameras.
 4. **Neural Defense**: 6 model layers as towers, 7 kinds of noise and 3 networks.
 
 ## Checks for every stage

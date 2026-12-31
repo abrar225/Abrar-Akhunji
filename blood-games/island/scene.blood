@@ -1,0 +1,822 @@
+namespace island
+
+// Fogline's frame builder: keeps the animation state, particles and minimap, and turns the match
+// into instance bins, bones, lights and draw commands for the host.
+
+pub const M_SKY: u32 = 0
+pub const M_TERRAIN: u32 = 1
+pub const M_OCEAN: u32 = 2
+pub const M_GRASS: u32 = 3
+pub const M_GEAR: u32 = 4
+pub const M_BROADLEAF: u32 = 5
+pub const M_CONIFER: u32 = 6
+pub const M_PALM: u32 = 7
+pub const M_BUSH: u32 = 8
+pub const M_ROCK_A: u32 = 9
+pub const M_ROCK_B: u32 = 10
+pub const M_LIGHTHOUSE: u32 = 11
+pub const M_BRIDGE: u32 = 12
+pub const M_FOG_WALL: u32 = 13
+pub const M_AIRCRAFT: u32 = 14
+pub const M_PROP: u32 = 15
+pub const M_CANOPY: u32 = 16
+pub const M_QUAD: u32 = 17
+pub const M_DECAL: u32 = 18
+pub const M_CASE: u32 = 19
+pub const M_BALL: u32 = 20
+pub const M_BODY: u32 = 21
+pub const M_HEAD: u32 = 22
+pub const M_HAIR: u32 = 23
+pub const M_CAP: u32 = 24
+pub const M_HELMET: u32 = 25
+pub const M_VEST: u32 = 26
+pub const M_PACK: u32 = 27
+pub const M_GUN: u32 = 28      // 28..32
+pub const M_ACTION: u32 = 33   // 33..37
+pub const M_MAG: u32 = 38      // 38..42
+pub const M_ARMOUR: u32 = 43
+pub const M_MEDKIT: u32 = 44
+pub const M_NADE: u32 = 45
+pub const M_TOWN: u32 = 46     // 46..51, one per place
+pub const MESHES: u32 = 52
+
+pub const T_GROUND: u32 = 0
+pub const T_SPLAT: u32 = 1
+
+pub const NEAR_HALF: f32 = 30.0
+
+/// Small solid bit: paint droplet or spent case.
+@derive(Copy)
+pub struct Crumb {
+    pub on: bool
+    pub brass: bool
+    pub at: engine.math.Vec3
+    pub vel: engine.math.Vec3
+    pub life: f32
+    pub size: f32
+    pub spin: f32
+    pub r: f32
+    pub g: f32
+    pub b: f32
+}
+
+@derive(Copy)
+pub struct PaintMark {
+    pub on: bool
+    pub at: engine.math.Vec3
+    pub n: engine.math.Vec3
+    pub spin: f32
+    pub size: f32
+    pub r: f32
+    pub g: f32
+    pub b: f32
+}
+
+pub struct IslandScene {
+    pub meshes: Vec<engine.mesh.MeshData>
+    pub textures: Vec<engine.textures.TexData>
+    pub st: engine.stage.Stage
+    pub rigs: Vec<Rig>
+    pub pose: Pose
+    pub gun_at: Vec<engine.model.Xf>
+    pub crumbs: Vec<Crumb>
+    pub crumb_i: u64
+    pub marks: Vec<PaintMark>
+    pub mark_i: u64
+    pub rng: engine.math.Rng
+    pub cam_fov: f32
+    pub fog_near: f32
+    pub fog_far: f32
+    pub base_chart: Vec<u8>
+    pub minimap: engine.textures.TexData
+    pub minimap_timer: f32
+    pub minimap_dirty: bool
+    pub whole_map: bool
+    pub low: bool
+    pub frames: u32
+    pub bones: Vec<f32>
+    pub bone_rows: u32
+    pub clock: f32
+}
+
+priv fn lin_rgb(hex: u32) -> (f32, f32, f32) {
+    let (r, g, b) = engine.mesh.hex_rgb(hex)
+    (engine.math.srgb_to_lin_ch(r.to_f32() / 255.0), engine.math.srgb_to_lin_ch(g.to_f32() / 255.0), engine.math.srgb_to_lin_ch(b.to_f32() / 255.0))
+}
+
+/// Team colour worn as real cloth: same hue, most of the shine taken out.
+priv fn cloth_rgb(hex: u32) -> (f32, f32, f32) {
+    let (r, g, b) = lin_rgb(hex)
+    let l = r * 0.30 + g * 0.59 + b * 0.11
+    (mix(l, r, 0.62) * 0.42 + 0.018, mix(l, g, 0.62) * 0.42 + 0.018, mix(l, b, 0.62) * 0.42 + 0.018)
+}
+
+priv fn bake_base_chart(land: Land) -> Vec<u8> {
+    let px: Vec<u8> = Vec.filled(SIDE * SIDE * 4, 255)
+    for i in 0..(SIDE * SIDE) {
+        let x = (i % SIDE).to_f32() * CELL - SPAN * 0.5
+        let z = (i / SIDE).to_f32() * CELL - SPAN * 0.5
+        let y = land.field[i]
+        let r0 = if (i % SIDE + 1 < SIDE) { land.field[i + 1] } else { y }
+        let relief = engine.math.clampf(1.0 + (y - r0) * 0.16, 0.72, 1.24)
+        let (r, g, b): (f32, f32, f32) = if (y < 0.3) { (52.0, 104.0, 132.0) }
+            else if (y < 2.0) { (206.0, 188.0, 146.0) }
+            else if (track_away(land, x, z) < 1.7) { (190.0, 168.0, 128.0) }
+            else { (mix(112.0, 150.0, clamp01((y - 3.0) / 14.0)), mix(132.0, 140.0, clamp01((y - 3.0) / 14.0)), mix(82.0, 96.0, clamp01((y - 3.0) / 14.0))) }
+        let k: f32 = if (y < 0.3) { 1.0 } else { relief }
+        px[i * 4] = engine.math.clampf(r * k, 0.0, 255.0).to_u8()
+        px[i * 4 + 1] = engine.math.clampf(g * k, 0.0, 255.0).to_u8()
+        px[i * 4 + 2] = engine.math.clampf(b * k, 0.0, 255.0).to_u8()
+    }
+    px
+}
+
+pub fn scene_new(land: Land) -> IslandScene {
+    let meshes: Vec<engine.mesh.MeshData> = Vec.with_capacity(MESHES.to_u64())
+    for id in 0..MESHES { meshes.push(engine.mesh.mesh_new(id, 0)) }
+    meshes[0] = engine.mesh.build_sky_sphere(M_SKY)
+    meshes[1] = build_terrain(M_TERRAIN, land)
+    meshes[2] = engine.mesh.build_ocean_disc(M_OCEAN, 640.0, 40, 72)
+    meshes[3] = build_grass(M_GRASS)
+    meshes[4] = build_gear(M_GEAR, land)
+    meshes[5] = build_broadleaf(M_BROADLEAF)
+    meshes[6] = build_conifer(M_CONIFER)
+    meshes[7] = build_palm(M_PALM)
+    meshes[8] = build_bush(M_BUSH)
+    meshes[9] = build_rock(M_ROCK_A, 11)
+    meshes[10] = build_rock(M_ROCK_B, 29)
+    meshes[11] = build_lighthouse(M_LIGHTHOUSE)
+    meshes[12] = build_bridge(M_BRIDGE)
+    let fw = engine.mesh.mesh_new(M_FOG_WALL, 0)
+    engine.mesh.add_open_cylinder(mut fw, 96, 0xFFFFFF)
+    meshes[13] = move fw
+    meshes[14] = build_aircraft(M_AIRCRAFT)
+    meshes[15] = build_prop(M_PROP)
+    meshes[16] = build_canopy(M_CANOPY)
+    let quad = engine.mesh.mesh_new(M_QUAD, 0)
+    engine.mesh.add_plane(mut quad, 2.0, 2.0, v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 0xFFFFFF, 0, 0, 0)
+    meshes[17] = move quad
+    meshes[18] = engine.mesh.build_paint_blob_mesh(M_DECAL)
+    meshes[19] = build_case(M_CASE)
+    let drop = engine.mesh.mesh_new(M_BALL, 0)
+    engine.model.ball(mut drop, pen(0xFFFFFF, 0, 0.2, 0.0), 1.0, 1.0, 1.0, 6, 10)
+    meshes[20] = move drop
+    meshes[21] = build_body(M_BODY)
+    meshes[22] = build_head(M_HEAD)
+    meshes[23] = build_hair(M_HAIR)
+    meshes[24] = build_cap(M_CAP)
+    meshes[25] = build_helmet(M_HELMET)
+    meshes[26] = build_vest(M_VEST)
+    meshes[27] = build_pack(M_PACK)
+    for k in 0..5u32 {
+        meshes[(M_GUN + k).to_u64()] = build_gun(M_GUN + k, k)
+        meshes[(M_ACTION + k).to_u64()] = build_action(M_ACTION + k, k)
+        meshes[(M_MAG + k).to_u64()] = build_mag(M_MAG + k, k)
+    }
+    meshes[43] = build_armour_loot(M_ARMOUR)
+    meshes[44] = build_medkit(M_MEDKIT)
+    meshes[45] = build_grenade(M_NADE)
+    for p in 0..6u32 { meshes[(M_TOWN + p).to_u64()] = build_town(M_TOWN + p, land, p) }
+
+    let still = engine.model.xf_id()
+    IslandScene {
+        meshes
+        textures: [bake_ground(T_GROUND, land), bake_splat(T_SPLAT, land)]
+        st: engine.stage.stage_new(MESHES, 260)
+        rigs: Vec.filled(16, rig_new())
+        pose: Pose { bones: Vec.filled(BONES, still), gun: still, mag: still, mag_shown: true, action: 0.0 }
+        gun_at: Vec.filled(16, still)
+        crumbs: Vec.filled(260, Crumb { on: false, brass: false, at: engine.math.v3_zero(), vel: engine.math.v3_zero(), life: 0.0, size: 0.1, spin: 0.0, r: 1.0, g: 1.0, b: 1.0 })
+        crumb_i: 0
+        marks: Vec.filled(420, PaintMark { on: false, at: engine.math.v3_zero(), n: v(0.0, 1.0, 0.0), spin: 0.0, size: 0.3, r: 1.0, g: 1.0, b: 1.0 })
+        mark_i: 0
+        rng: engine.math.rng_seeded(909)
+        cam_fov: 68.0
+        fog_near: 40.0
+        fog_far: 620.0
+        base_chart: bake_base_chart(land)
+        minimap: engine.textures.tex_new(99, 256, 256, engine.abi.TEX_RGBA8_SRGB, 0)
+        minimap_timer: 0.0
+        minimap_dirty: true
+        whole_map: false
+        low: false
+        frames: 0
+        bones: Vec.filled(16 * 256, 0.0)
+        bone_rows: 0
+        clock: 0.0
+    }
+}
+
+pub fn scene_reset_fx(mut sc: IslandScene) {
+    for i in 0..sc.crumbs.len() { sc.crumbs[i].on = false }
+    for i in 0..sc.marks.len() { sc.marks[i].on = false }
+    engine.stage.clear_puffs(mut sc.st)
+    for i in 0..sc.rigs.len() { sc.rigs[i] = rig_new() }
+    sc.minimap_timer = 0.0
+}
+
+// --- Effects ---------------------------------------------------------------------------------------
+
+priv fn rnd(mut sc: IslandScene) -> f32 { engine.math.rng_f32(mut sc.rng) - 0.5 }
+
+pub fn scene_burst(mut sc: IslandScene, at_p: engine.math.Vec3, color: u32, count: u32, speed: f32, size: f32) {
+    let (r, g, b) = lin_rgb(color)
+    for _ in 0..count {
+        let slot = sc.crumb_i % sc.crumbs.len()
+        sc.crumb_i += 1
+        let (sa, ca) = std.f32.sin_cos(engine.math.rng_f32(mut sc.rng) * engine.math.TAU)
+        let rise = engine.math.rng_f32(mut sc.rng)
+        sc.crumbs[slot] = Crumb {
+            on: true, brass: false, at: at_p, vel: v(ca * speed * (1.0 - rise * 0.5), rise * speed * 1.1, sa * speed * (1.0 - rise * 0.5)),
+            life: 0.45 + engine.math.rng_f32(mut sc.rng) * 0.45, size: size * (0.35 + engine.math.rng_f32(mut sc.rng) * 0.9), spin: 0.0, r, g, b
+        }
+    }
+}
+
+pub fn scene_dust(mut sc: IslandScene, at_p: engine.math.Vec3, tone: (f32, f32, f32), count: u32, size: f32, push: f32) {
+    let (r, g, b) = tone
+    for _ in 0..count {
+        let drift = v(rnd(mut sc) * push, 0.25 * push + engine.math.rng_f32(mut sc.rng) * push * 0.6, rnd(mut sc) * push)
+        let life = 0.55 + engine.math.rng_f32(mut sc.rng) * 0.6
+        let spin = engine.math.rng_f32(mut sc.rng) * 6.28
+        engine.stage.puff(mut sc.st, engine.stage.Puff { on: true, kind: 1, at: at_p, vel: drift, life, span: life, size: size * 0.45, grow: size * 1.7, drag: 3.2, fall: 0.2, spin, r, g, b, a: 0.42, floor: -1.0e6 })
+    }
+}
+
+/// Flash, smoke, light and a spent case, all taken from where the drawn gun really is.
+pub fn scene_shot(mut sc: IslandScene, who: u64, kind: u32) {
+    let g = sc.gun_at[who]
+    let h = arms_hold(kind)
+    let mz = engine.model.xf_pt(g, v(h.muzzle_x + 0.03, h.muzzle_y, 0.0))
+    let size: f32 = match kind { 0 => 0.13, 1 => 0.19, 2 => 0.30, 3 => 0.30, _ => 0.16 }
+    let spin = engine.math.rng_f32(mut sc.rng) * 6.28
+    engine.stage.puff(mut sc.st, engine.stage.Puff { on: true, kind: 2, at: mz, vel: vmul(g.x, 1.0), life: 0.050, span: 0.050, size, grow: 1.2, drag: 0.0, fall: 0.0, spin, r: 5.0, g: 2.6, b: 0.9, a: 1.0, floor: -1.0e6 })
+    engine.stage.puff(mut sc.st, engine.stage.Puff { on: true, kind: 3, at: mz, vel: engine.math.v3_zero(), life: 0.055, span: 0.055, size: size * 2.6, grow: 0.0, drag: 0.0, fall: 0.0, spin, r: 1.9, g: 1.0, b: 0.4, a: 0.35, floor: -1.0e6 })
+    for i in 0..(if (kind > 1) { 4u32 } else { 2u32 }) {
+        let life = 0.45 + engine.math.rng_f32(mut sc.rng) * 0.5
+        let sp2 = engine.math.rng_f32(mut sc.rng) * 6.28
+        let drift = vadd(vmul(g.x, 2.6 - i.to_f32() * 0.4), v(rnd(mut sc) * 0.5, 0.35, rnd(mut sc) * 0.5))
+        engine.stage.puff(mut sc.st, engine.stage.Puff { on: true, kind: 1, at: mz, vel: drift, life, span: life, size: 0.05, grow: 0.55, drag: 4.0, fall: -0.25, spin: sp2, r: 0.55, g: 0.55, b: 0.56, a: 0.20, floor: -1.0e6 })
+    }
+    if (kind != 4 && kind != 3) {
+        let slot = sc.crumb_i % sc.crumbs.len()
+        sc.crumb_i += 1
+        let port = engine.model.xf_pt(g, v(h.eject_x, h.muzzle_y, 0.02))
+        let out = vadd(vmul(g.z, 1.9 + rnd(mut sc) * 0.7), vadd(vmul(g.y, 1.7 + rnd(mut sc) * 0.6), vmul(g.x, -0.4 + rnd(mut sc) * 0.6)))
+        sc.crumbs[slot] = Crumb { on: true, brass: true, at: port, vel: out, life: 1.6, size: if (kind == 2) { 1.9 } else if (kind == 0) { 0.6 } else { 1.0 }, spin: engine.math.rng_f32(mut sc.rng) * 6.28, r: 1.0, g: 1.0, b: 1.0 }
+    }
+}
+
+pub fn scene_blast(mut sc: IslandScene, at_p: engine.math.Vec3, color: u32) {
+    let (r, g, b) = lin_rgb(color)
+    engine.stage.puff(mut sc.st, engine.stage.Puff { on: true, kind: 3, at: vadd(at_p, v(0.0, 0.4, 0.0)), vel: engine.math.v3_zero(), life: 0.16, span: 0.16, size: 3.4, grow: 9.0, drag: 0.0, fall: 0.0, spin: 0.0, r: 4.0, g: 2.6, b: 1.4, a: 0.9, floor: -1.0e6 })
+    for _ in 0..16u32 {
+        let life = 0.7 + engine.math.rng_f32(mut sc.rng) * 0.9
+        let spin = engine.math.rng_f32(mut sc.rng) * 6.28
+        let k = 0.5 + engine.math.rng_f32(mut sc.rng) * 0.5
+        engine.stage.puff(mut sc.st, engine.stage.Puff { on: true, kind: 1, at: vadd(at_p, v(rnd(mut sc) * 0.8, 0.3, rnd(mut sc) * 0.8)), vel: v(rnd(mut sc) * 9.0, 1.5 + engine.math.rng_f32(mut sc.rng) * 4.0, rnd(mut sc) * 9.0), life, span: life, size: 0.5, grow: 2.2, drag: 3.0, fall: -0.3, spin, r: mix(0.42, r, 0.55) * k, g: mix(0.40, g, 0.55) * k, b: mix(0.38, b, 0.55) * k, a: 0.62, floor: -1.0e6 })
+    }
+    scene_burst(mut sc, vadd(at_p, v(0.0, 0.2, 0.0)), color, 30, 8.0, 0.07)
+}
+
+pub fn scene_stain(mut sc: IslandScene, land: Land, x: f32, y: f32, z: f32, color: u32, size: f32) {
+    let gnd = land_height(land, x, z)
+    let best: f32 = if (std.f32.abs(y - gnd) < 0.95) { 0.5 } else { 0.8 }
+    let n = engine.math.v3_zero()
+    let sy = y
+    if (best == 0.5) {
+        n = engine.math.v3_norm(v(land_height(land, x - 0.6, z) - land_height(land, x + 0.6, z), 1.2, land_height(land, x, z - 0.6) - land_height(land, x, z + 0.6)))
+        sy = gnd + 0.03
+    }
+    for id in land.buckets[pocket_index(x, z)] {
+        let b = land.solids[id.to_u64()]
+        if (b.kind == KIND_HIDDEN || x < b.x0 - 0.3 || x > b.x1 + 0.3 || sy < b.y0 - 0.3 || sy > b.y1 + 0.3 || z < b.z0 - 0.3 || z > b.z1 + 0.3) { continue }
+        for q in [(x - b.x0, v(-1.0, 0.0, 0.0)), (x - b.x1, v(1.0, 0.0, 0.0)), (z - b.z0, v(0.0, 0.0, -1.0)), (z - b.z1, v(0.0, 0.0, 1.0)), (sy - b.y1, v(0.0, 1.0, 0.0))] {
+            let (d, dir) = q
+            let a = std.f32.abs(d)
+            if (a < best && a < 0.3) { best = a; n = dir }
+        }
+    }
+    if (engine.math.v3_len_sq(n) < 0.1) { return }
+    let slot = sc.mark_i % sc.marks.len()
+    sc.mark_i += 1
+    let (r, g, b) = lin_rgb(color)
+    sc.marks[slot] = PaintMark { on: true, at: vadd(v(x, sy, z), vmul(n, 0.012)), n, spin: engine.math.rng_f32(mut sc.rng) * engine.math.TAU, size: size * (0.8 + engine.math.rng_f32(mut sc.rng) * 0.5), r, g, b }
+}
+
+priv fn step_effects(mut sc: IslandScene, land: Land, dt: f32) {
+    engine.stage.step_puffs(mut sc.st, dt)
+    for i in 0..sc.crumbs.len() {
+        if (!sc.crumbs[i].on) { continue }
+        let c = sc.crumbs[i]
+        c.life -= dt
+        c.on = c.life > 0.0
+        c.vel.y -= (if (c.brass) { 9.8 } else { 15.0 }) * dt
+        c.at = vadd(c.at, vmul(c.vel, dt))
+        c.spin += dt * 17.0
+        let gnd = land_height(land, c.at.x, c.at.z) + 0.015
+        if (c.at.y < gnd) {
+            if (c.brass) { c.at.y = gnd; c.vel = v(c.vel.x * 0.35, std.f32.abs(c.vel.y) * 0.28, c.vel.z * 0.35); c.spin *= 0.9 } else { c.on = false }
+        }
+        sc.crumbs[i] = c
+    }
+}
+
+// --- Minimap ---------------------------------------------------------------------------------------
+
+priv fn update_minimap(mut sc: IslandScene, m: Match) {
+    let sz = sc.minimap.width.to_i32()
+    let sf = sz.to_f32()
+    let p0 = m.fighters[0]
+    let zoomed = p0.mode == MODE_FOOT && !sc.whole_map
+    let reach: f32 = if (zoomed) { 70.0 } else { 170.0 }
+    let cx: f32 = if (zoomed) { p0.x } else { 0.0 }
+    let cz: f32 = if (zoomed) { p0.z } else { 0.0 }
+    let inv = (reach * 2.0) / sf
+    let last = (SIDE - 1).to_f32() - 0.01
+    for py in 0..sz {
+        let wz = (py.to_f32() + 0.5 - sf * 0.5) * inv + cz
+        for px in 0..sz {
+            let wx = (px.to_f32() + 0.5 - sf * 0.5) * inv + cx
+            let r: u32 = 52
+            let g: u32 = 104
+            let b: u32 = 132
+            let gx = (wx + SPAN * 0.5) / CELL
+            let gz = (wz + SPAN * 0.5) / CELL
+            if (gx > 0.0 && gx < last && gz > 0.0 && gz < last) {
+                // Blend the four nearest chart cells
+                let ix = gx.to_u64()
+                let iz = gz.to_u64()
+                let fx = ((gx - ix.to_f32()) * 256.0).to_u32()
+                let fz = ((gz - iz.to_f32()) * 256.0).to_u32()
+                let o = (iz * SIDE + ix) * 4
+                let w00 = (256 - fx) * (256 - fz)
+                let w10 = fx * (256 - fz)
+                let w01 = (256 - fx) * fz
+                let w11 = fx * fz
+                let q = o + SIDE * 4
+                r = (sc.base_chart[o].to_u32() * w00 + sc.base_chart[o + 4].to_u32() * w10 + sc.base_chart[q].to_u32() * w01 + sc.base_chart[q + 4].to_u32() * w11) >> 16
+                g = (sc.base_chart[o + 1].to_u32() * w00 + sc.base_chart[o + 5].to_u32() * w10 + sc.base_chart[q + 1].to_u32() * w01 + sc.base_chart[q + 5].to_u32() * w11) >> 16
+                b = (sc.base_chart[o + 2].to_u32() * w00 + sc.base_chart[o + 6].to_u32() * w10 + sc.base_chart[q + 2].to_u32() * w01 + sc.base_chart[q + 6].to_u32() * w11) >> 16
+            }
+            if (std.f32.hypot(wx - m.storm.x, wz - m.storm.z) > m.storm.radius) {
+                r = (r * 110 + 196 * 145) / 255; g = (g * 110 + 198 * 145) / 255; b = (b * 110 + 214 * 145) / 255
+            }
+            if (m.storm.stage >= 0 && std.f32.abs(std.f32.hypot(wx - m.storm.next_x, wz - m.storm.next_z) - m.storm.next_r) < inv * 1.2) { r = 255; g = 255; b = 255 }
+            engine.textures.tex_set_rgba(mut sc.minimap, px.to_u32(), py.to_u32(), r.to_u8(), g.to_u8(), b.to_u8(), 255)
+        }
+    }
+    let k = sf / (reach * 2.0)
+    // Roofs, drawn sharp with a thin shadow line
+    for h in m.land.houses {
+        let x0 = ((h.x - h.w - cx) * k + sf * 0.5).round().to_i32()
+        let y0 = ((h.z - h.d - cz) * k + sf * 0.5).round().to_i32()
+        let bw = (h.w * 2.0 * k).round().to_i32()
+        let bh = (h.d * 2.0 * k).round().to_i32()
+        engine.textures.tex_fill_rect(mut sc.minimap, x0 + 1, y0 + 1, bw, bh, 78, 74, 62, 255)
+        engine.textures.tex_fill_rect(mut sc.minimap, x0, y0, bw, bh, 236, 230, 216, 255)
+    }
+    if (p0.mode != MODE_FOOT) {
+        // Flight path and the aircraft on it
+        let ox = -m.plane.dz * m.plane.side
+        let oz = m.plane.dx * m.plane.side
+        engine.textures.tex_draw_line(mut sc.minimap, (ox - m.plane.dx * 165.0) * k + sf * 0.5, (oz - m.plane.dz * 165.0) * k + sf * 0.5, (ox + m.plane.dx * 165.0) * k + sf * 0.5, (oz + m.plane.dz * 165.0) * k + sf * 0.5, 0.7, 255, 255, 255, 255)
+        engine.textures.tex_fill_circle(mut sc.minimap, m.plane.x * k + sf * 0.5, m.plane.z * k + sf * 0.5, 4.0, 255, 214, 90, 255)
+    }
+    for i in 1..m.fighters.len() {
+        let f = m.fighters[i]
+        if (!f.alive || f.mode != MODE_FOOT || f.since_shot > 1.2) { continue }
+        engine.textures.tex_fill_circle(mut sc.minimap, (f.x - cx) * k + sf * 0.5, (f.z - cz) * k + sf * 0.5, 3.6, 214, 52, 34, 255)
+    }
+    let x = (p0.x - cx) * k + sf * 0.5
+    let y = (p0.z - cz) * k + sf * 0.5
+    let (sy, cy) = std.f32.sin_cos(p0.yaw)
+    // Arrow: dark outline, white body
+    for pass in [(3.4f32, 20u8, 26u8, 38u8), (2.0, 255, 255, 255)] {
+        let (w, r, g, b) = pass
+        engine.textures.tex_draw_line(mut sc.minimap, x + cy * 8.0, y + sy * 8.0, x - cy * 5.0 - sy * 5.5, y - sy * 5.0 + cy * 5.5, w, r, g, b, 255)
+        engine.textures.tex_draw_line(mut sc.minimap, x + cy * 8.0, y + sy * 8.0, x - cy * 5.0 + sy * 5.5, y - sy * 5.0 - cy * 5.5, w, r, g, b, 255)
+    }
+    sc.minimap_dirty = true
+}
+
+// --- People ----------------------------------------------------------------------------------------
+
+priv fn step_rig(mut r: Rig, f: Fighter, dt: f32) {
+    let (sy, cy) = std.f32.sin_cos(f.yaw)
+    let mf = f.vx * cy + f.vz * sy
+    let mr = -f.vx * sy + f.vz * cy
+    let k = if (r.fresh) { 1.0 } else { 1.0 - std.f32.exp(-dt * 12.0) }
+    r.mf += (mf - r.mf) * k
+    r.mr += (mr - r.mr) * k
+    let speed = std.f32.hypot(r.mf, r.mr)
+    let run = clamp01((speed - 2.2) / 4.6)
+    let cycle = if (f.stance == PRONE) { 0.95 } else { 2.0 * mix(0.29, 0.60, run) / mix(0.62, 0.36, run) }
+    r.phase += speed * dt / cycle
+    if (r.phase > 64.0) { r.phase -= 64.0 }
+    let snap: f32 = if (r.fresh) { 1.0 } else { 0.0 }
+    r.stance += (f.stance.to_f32() - r.stance) * std.f32.max(snap, 1.0 - std.f32.exp(-dt * 8.5))
+    let up = f.aiming || f.since_shot < 1.5 || f.loading > 0.0 || f.throwing > 0.0 || (f.bot && f.m_foe >= 0)
+    r.ready += ((if (up) { 1.0 } else { 0.0 }) - r.ready) * std.f32.max(snap, 1.0 - std.f32.exp(-dt * (if (up) { 20.0 } else { 6.0 })))
+    r.ads = f.ads
+    r.sprint += ((if (f.sprint) { 1.0 } else { 0.0 }) - r.sprint) * std.f32.max(snap, 1.0 - std.f32.exp(-dt * 9.0))
+    let was = r.air
+    r.air += ((if (f.mode == MODE_FOOT && !f.grounded) { 1.0 } else { 0.0 }) - r.air) * (1.0 - std.f32.exp(-dt * 12.0))
+    if (was > 0.55 && f.grounded) { r.land = 1.0 }
+    r.land = std.f32.max(0.0, r.land - dt * 4.0)
+    r.lean = f.lean
+    r.swap = if (f.swapping > 0.0) { 1.0 - f.swapping / SWAP_TIME } else { 0.0 }
+    if (r.fresh || r.swap <= 0.0 || r.swap > 0.5) { r.held = f.slots[f.slot.to_u64()].kind }
+    r.chute += ((if (f.chute) { 1.0 } else { 0.0 }) - r.chute) * (1.0 - std.f32.exp(-dt * 3.2))
+    if (!f.chute && f.mode == MODE_GLIDE) { r.chute = 0.0 }
+    r.fall = if (f.alive) { 0.0 } else { clamp01(f.dead_for / 0.95) }
+    r.fresh = false
+}
+
+priv fn draw_person(mut sc: IslandScene, mut m: Match, i: u64, root: engine.model.Xf, show_head: bool, show_body: bool, show_gun: bool) {
+    let f = m.fighters[i]
+    let r = sc.rigs[i]
+    let kind = r.held
+    let spec = weapon_spec(kind)
+    let since = f.since_shot
+    let act = match kind {
+        0 => clamp01(f.kick * 1.6)
+        2 => if (since > 0.20 && since < 0.62) { std.f32.sin((since - 0.20) / 0.42 * engine.math.PI) } else { 0.0 }
+        3 => if (since > 0.28 && since < 1.05) { std.f32.sin((since - 0.28) / 0.77 * engine.math.PI) } else { 0.0 }
+        _ => 0.0
+    }
+    sc.pose.action = act
+    let near = engine.math.v3_dist(root.o, v(sc.st.globals[64], sc.st.globals[65], sc.st.globals[66])) < 45.0
+    let left_y: f32 = 0.0
+    let right_y: f32 = 0.0
+    if (near && f.mode == MODE_FOOT && f.grounded) {
+        let l = engine.model.xf_pt(root, v(0.05, 0.0, -0.11))
+        let q = engine.model.xf_pt(root, v(-0.05, 0.0, 0.11))
+        left_y = engine.math.clampf(land_floor(m.land, l.x, l.z, root.o.y) - root.o.y, -0.26, 0.26)
+        right_y = engine.math.clampf(land_floor(m.land, q.x, q.z, root.o.y) - root.o.y, -0.26, 0.26)
+    }
+    let look = Look {
+        pitch: f.pitch, kick: f.kick, reload: if (f.loading > 0.0 && f.alive) { clamp01(1.0 - f.loading / spec.reload) } else { -1.0 }, cycle: 1.0,
+        mode: if (f.mode == MODE_GLIDE) { if (f.chute) { 2 } else { 1 } } else { 0 }, time: sc.clock, seed: i.to_f32() * 1.7, kind,
+        drop_l: left_y, drop_r: right_y, eye: v(0.07, f.eye - std.f32.abs(f.lean) * 0.06, f.lean * 0.42), first_person: i == 0,
+        heal: if (f.healing > 0.0) { clamp01(1.0 - f.healing / HEAL_TIME) + 0.01 } else { 0.0 },
+        throwing: if (f.throwing > 0.0) { 1.0 - f.throwing / THROW_TIME } else { -1.0 }
+    }
+    pose_soldier(mut sc.pose, r, look)
+    pose_fall(mut sc.pose, r.fall, i % 2 == 0)
+
+    let row = sc.bone_rows
+    sc.bone_rows += 1
+    let base = row.to_u64() * 256
+    for b in 0..BONES {
+        let q = rest_of(b.to_u32())
+        let x = engine.model.xf_mul(root, engine.model.xf_mul(sc.pose.bones[b], engine.model.xf_move(-q.x, -q.y, -q.z)))
+        let o = base + b * 12
+        sc.bones[o] = x.x.x; sc.bones[o + 1] = x.y.x; sc.bones[o + 2] = x.z.x; sc.bones[o + 3] = x.o.x
+        sc.bones[o + 4] = x.x.y; sc.bones[o + 5] = x.y.y; sc.bones[o + 6] = x.z.y; sc.bones[o + 7] = x.o.y
+        sc.bones[o + 8] = x.x.z; sc.bones[o + 9] = x.y.z; sc.bones[o + 10] = x.z.z; sc.bones[o + 11] = x.o.z
+    }
+    let tag = engine.model.Xf { x: v(row.to_f32(), 0.0, 0.0), y: v(0.0, 1.0, 0.0), z: v(0.0, 0.0, 1.0), o: root.o }
+    let coat: (f32, f32, f32) = if (i == 0) { (0.060, 0.066, 0.078) } else { cloth_rgb(f.color) }
+    let tones: [(f32, f32, f32); 5] = [(0.50, 0.29, 0.19), (0.62, 0.40, 0.28), (0.32, 0.17, 0.10), (0.42, 0.24, 0.15), (0.17, 0.085, 0.050)]
+    let one = v(1.0, 1.0, 1.0)
+    if (show_body) {
+        engine.stage.stamp(mut sc.st, M_BODY, tag, one, engine.stage.dyed(coat))
+        if (f.shield > 0.0 && show_head) { engine.stage.stamp(mut sc.st, M_VEST, tag, one, engine.stage.plain()) }
+        if (show_head && i % 3 != 2) { engine.stage.stamp(mut sc.st, M_PACK, tag, one, engine.stage.plain()) }
+    }
+    if (show_head) {
+        engine.stage.stamp(mut sc.st, M_HEAD, tag, one, engine.stage.dyed(tones[(i * 7 + 0) % 5]))
+        let hairs: [(f32, f32, f32); 4] = [(0.045, 0.032, 0.026), (0.10, 0.060, 0.036), (0.24, 0.15, 0.075), (0.030, 0.026, 0.026)]
+        if (f.shield > 25.0) { engine.stage.stamp(mut sc.st, M_HELMET, tag, one, engine.stage.plain()) }
+        else if (i % 4 == 1 || i % 4 == 3) { engine.stage.stamp(mut sc.st, M_CAP, tag, one, engine.stage.dyed(coat)) }
+        else { engine.stage.stamp(mut sc.st, M_HAIR, tag, one, engine.stage.dyed(hairs[i % 4])) }
+    }
+
+    let gun = engine.model.xf_mul(root, sc.pose.gun)
+    sc.gun_at[i] = gun
+    if (f.mode != MODE_FOOT) {
+        // Both hands are busy: carry the main gun across the back
+        if (f.slots[0].valid) { sling(mut sc, root, f.slots[0].kind, false) }
+        return
+    }
+    if (show_gun) {
+        engine.stage.stamp1(mut sc.st, M_GUN + kind, gun)
+        let h = arms_hold(kind)
+        let part = match kind {
+            3 => engine.model.xf_mul(gun, engine.model.xf_mul(engine.model.xf_move(h.throw * clamp01(act * 1.6 - 0.5), 0.050, 0.0), engine.model.xf_mul(engine.model.xf_rx(-1.1 * clamp01(act * 3.0)), engine.model.xf_move(0.0, -0.050, 0.0))))
+            4 => {
+                let turn_a = (f.slots[f.slot.to_u64()].ammo.to_f32() + clamp01(f.kick)) * 1.0472
+                engine.model.xf_mul(gun, engine.model.xf_mul(engine.model.xf_move(0.0, 0.014, 0.0), engine.model.xf_mul(engine.model.xf_rx(turn_a), engine.model.xf_move(0.0, -0.014, 0.0))))
+            }
+            _ => engine.model.xf_mul(gun, engine.model.xf_move(h.throw * act, 0.0, 0.0))
+        }
+        engine.stage.stamp1(mut sc.st, M_ACTION + kind, part)
+        let loose_only = kind == 2 || kind == 4 // shells and rounds only show in the hand
+        if (sc.pose.mag_shown && (!loose_only || look.reload >= 0.0)) { engine.stage.stamp1(mut sc.st, M_MAG + kind, engine.model.xf_mul(root, sc.pose.mag)) }
+        if (look.throwing >= 0.0 && look.throwing < 0.56) {
+            let hand = engine.model.xf_mul(root, sc.pose.bones[7])
+            engine.stage.stamp1(mut sc.st, M_NADE, engine.model.xf_at(hand, engine.model.xf_pt(hand, v(0.0, -0.088, 0.030))))
+        }
+    }
+    if (show_body && show_head) {
+        for s in 0..2u64 { if (f.slots[s].valid && f.slots[s].kind != kind) { sling(mut sc, root, f.slots[s].kind, s == 1) } }
+        if (kind != 0) {
+            let th = engine.model.xf_mul(root, sc.pose.bones[14])
+            engine.stage.stamp1(mut sc.st, M_GUN, engine.model.xf_mul(th, engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(0.05), engine.model.xf_rz(-1.50)), v(-0.012, -0.105, 0.118))))
+        }
+    }
+}
+
+/// Hangs a spare gun muzzle-up on the back.
+priv fn sling(mut sc: IslandScene, root: engine.model.Xf, kind: u32, left: bool) {
+    let c = engine.model.xf_mul(root, sc.pose.bones[2])
+    let s: f32 = if (left) { -1.0 } else { 1.0 }
+    let on_back = engine.model.xf_mul(c, engine.model.xf_mul(engine.model.xf_move(-0.392, -0.06, 0.085 * s), engine.model.xf_mul(engine.model.xf_rx(0.20 * s), engine.model.xf_mul(engine.model.xf_rz(1.5708 + 0.06), engine.model.xf_rx(1.5708)))))
+    engine.stage.stamp1(mut sc.st, M_GUN + kind, on_back)
+    engine.stage.stamp1(mut sc.st, M_ACTION + kind, on_back)
+    if (kind != 2 && kind != 4) { engine.stage.stamp1(mut sc.st, M_MAG + kind, on_back) }
+}
+
+/// Menu picture: the player kitted out on a hillside.
+priv fn strike_pose(mut m: Match, at_p: engine.math.Vec3) {
+    m.fighters[0].x = at_p.x; m.fighters[0].y = at_p.y; m.fighters[0].z = at_p.z
+    m.fighters[0].prev_x = at_p.x; m.fighters[0].prev_y = at_p.y; m.fighters[0].prev_z = at_p.z
+    m.fighters[0].vx = 0.0; m.fighters[0].vz = 0.0
+    m.fighters[0].mode = MODE_FOOT
+    m.fighters[0].grounded = true
+    m.fighters[0].shield = 100.0
+    m.fighters[0].yaw = 0.38
+    m.fighters[0].pitch = -0.04
+    m.fighters[0].slot = 0
+    m.fighters[0].slots[0] = WeaponSlot { valid: true, kind: W_SPRAYER, ammo: 30 }
+    m.fighters[0].slots[1] = WeaponSlot { valid: true, kind: W_LONGSHOT, ammo: 5 }
+}
+
+// --- Frame -----------------------------------------------------------------------------------------
+
+pub fn scene_build_frame(mut sc: IslandScene, mut m: Match, dt: f32, aspect: f32, alpha: f32, calm: bool, postcard: bool) {
+    engine.stage.begin(mut sc.st)
+    sc.bone_rows = 0
+    sc.clock += dt
+    sc.frames += 1
+    let full = sc.frames < 4 // the still world is baked from complete lists
+
+    let stage = v(-31.0, 0.0, 74.0)
+    stage.y = land_height(m.land, stage.x, stage.z)
+    if (postcard) { strike_pose(mut m, stage) }
+    let p0 = m.fighters[0]
+    let p_pos = v(mix(p0.prev_x, p0.x, alpha), mix(p0.prev_y, p0.y, alpha), mix(p0.prev_z, p0.z, alpha))
+    let eye = vadd(stage, v(3.1, 1.32, 1.05))
+    let look_d = engine.math.v3_norm(engine.model.xf_dir(engine.model.xf_ry(-0.50 * clamp01((aspect - 1.2) * 2.5)), v(-3.1, 0.06, -1.05)))
+    let target_fov: f32 = if (postcard) { 46.0 } else { 70.0 }
+    let plane_yaw = std.f32.atan2(m.plane.dz, m.plane.dx)
+    let plane_f = engine.model.xf_pose(m.plane.x, m.plane.y + 0.4 * std.f32.sin(sc.clock * 0.7), m.plane.z, -plane_yaw, std.f32.sin(sc.clock * 0.5) * 0.012, std.f32.sin(sc.clock * 0.43) * 0.030)
+
+    if (!postcard) {
+        if (p0.alive) {
+            let (cam, cd) = match_camera(mut m, 0)
+            let shift = vsub(p_pos, v(p0.x, p0.y, p0.z))
+            eye = vadd(cam, shift)
+            look_d = cd
+            if (p0.mode == MODE_ABOARD) {
+                let back_off = m.plane.dx * dt * 34.0 * (alpha - 1.0)
+                eye = v(m.plane.x + back_off - cd.x * 31.0, m.plane.y + 6.0 - cd.y * 27.0, m.plane.z + m.plane.dz * dt * 34.0 * (alpha - 1.0) - cd.z * 31.0)
+            }
+            let gun = weapon_spec(p0.slots[p0.slot.to_u64()].kind)
+            target_fov = if (p0.mode != MODE_FOOT) { if (p0.mode == MODE_GLIDE && !p0.chute) { 86.0 } else { 74.0 } }
+                else if (p0.aiming) { if (gun.zoom > 0.0) { if (p0.ads > 0.8) { gun.zoom } else { 60.0 } } else { 50.0 } }
+                else if (p0.sprint) { 75.0 }
+                else { 70.0 }
+        } else {
+            let ang = p0.dead_for * 0.22 + 1.0
+            let (sa, ca) = std.f32.sin_cos(ang)
+            let ex = p0.x + ca * 5.0
+            let ez = p0.z + sa * 5.0
+            let ey = std.f32.max(p0.y + 2.8, land_height(m.land, ex, ez) + 1.0)
+            eye = v(ex, ey, ez)
+            look_d = engine.math.v3_norm(vsub(v(p0.x, p0.y + 0.5, p0.z), eye))
+        }
+    }
+    if (m.shake > 0.0 && !calm && !postcard) {
+        eye.x += rnd(mut sc) * m.shake * 0.36
+        eye.y += rnd(mut sc) * m.shake * 0.30
+    }
+    let scoped_in = !postcard && p0.alive && p0.aiming && p0.ads > 0.8 && weapon_spec(p0.slots[p0.slot.to_u64()].kind).zoom > 0.0
+    sc.cam_fov = if (postcard || full) { target_fov } else { engine.math.exp_smooth(sc.cam_fov, target_fov, if (scoped_in) { 26.0 } else { 13.0 }, dt) }
+
+    let fogged = !postcard && p0.alive && p0.mode == MODE_FOOT && p0.fogged
+    let haze_near: f32 = if (fogged) { 1.0 } else { 40.0 }
+    let haze_far: f32 = if (fogged) { 46.0 } else { 620.0 }
+    sc.fog_near = engine.math.exp_smooth(sc.fog_near, haze_near, 3.0, dt)
+    sc.fog_far = engine.math.exp_smooth(sc.fog_far, haze_far, 3.0, dt)
+    step_effects(mut sc, m.land, dt)
+    sc.minimap_timer -= dt
+    if (sc.minimap_timer <= 0.0 && !postcard) {
+        update_minimap(mut sc, m)
+        sc.minimap_timer = if (sc.whole_map) { 0.25 } else { 0.10 }
+    }
+
+    // Camera block
+    // Tall phone screens get a wider vertical view so the sides stay useful
+    let fov = if (aspect < 1.0) { std.f32.min(sc.cam_fov * 1.18, 92.0) } else { sc.cam_fov }
+    let sun = v(70.0, 66.0, 40.0)
+    let focus = if (postcard) { stage } else if (p0.mode == MODE_ABOARD) { v(m.plane.x, m.plane.y, m.plane.z) } else { vadd(p_pos, vmul(v(look_d.x, 0.0, look_d.z), 16.0)) }
+    let res: f32 = if (sc.low) { 1024.0 } else { 2048.0 }
+    let sd = engine.math.v3_norm(sun)
+    let fog_c: (f32, f32, f32) = if (fogged) { (0.50, 0.52, 0.60) } else { (0.62, 0.71, 0.80) }
+    let rows: [(f32, f32, f32, f32); 10] = [
+        (eye.x, eye.y, eye.z, 1.0), (sd.x, sd.y, sd.z, 0.00010), (1.0, 0.88, 0.70, if (fogged) { 1.4 } else { 7.0 }),
+        (0.66, 0.76, 0.86, 1.0), (0.30, 0.50, 0.78, 1.0), (0.085, 0.215, 0.52, 1.0), (0.27, 0.25, 0.185, 1.0),
+        (fog_c.0, fog_c.1, fog_c.2, 1.0), (sc.fog_near, sc.fog_far, if (fogged) { 1.0 } else { 0.82 }, 0.010), (1.12, 0.0, 0.35, 0.0)
+    ]
+    engine.stage.camera(mut sc.st, eye, look_d, v(0.0, 1.0, 0.0), fov, aspect, 0.05, sun, focus, NEAR_HALF, res, v(0.0, 0.0, 0.0), 190.0, 560.0, rows, v(-20.0, land_height(m.land, -20.0, 60.0) + 7.0, 60.0))
+
+    if (m.muzzle_life > 0.0) { engine.stage.lamp(mut sc.st, v(m.muzzle_x, m.muzzle_y, m.muzzle_z), false, (1.0, 0.62, 0.28), 26.0, v(0.0, 0.0, 0.0), 11.0) }
+
+    let recv = engine.abi.DF_RECEIVE_SHADOW | engine.abi.DF_USE_VERTEX_COLOR
+    let cast = recv | engine.abi.DF_CAST_SHADOW
+    let none = engine.abi.NO_TEX
+    let live = cast | engine.abi.DF_DYNAMIC
+    let one = v(1.0, 1.0, 1.0)
+    let id = engine.model.xf_id()
+    let ahead = v(look_d.x, 0.0, look_d.z)
+    let wide_cull = p0.mode != MODE_FOOT || postcard
+
+    // People
+    for i in 0..m.fighters.len() {
+        if (postcard && i > 0) { break }
+        let f = m.fighters[i]
+        if (f.mode == MODE_ABOARD || (!f.alive && f.dead_for > 9.0)) { continue }
+        step_rig(mut sc.rigs[i], f, dt)
+        let at_p = v(mix(f.prev_x, f.x, alpha), mix(f.prev_y, f.y, alpha), mix(f.prev_z, f.z, alpha))
+        if (postcard) { at_p = stage }
+        if (!f.alive) { at_p = v(f.x, land_floor(m.land, f.x, f.z, f.y + 0.4), f.z) }
+        let to = vsub(at_p, eye)
+        if (engine.math.v3_dot(to, look_d) < -6.0 && engine.math.v3_len(to) > 14.0) { continue }
+        let root = engine.model.xf_pose(at_p.x, at_p.y, at_p.z, -f.yaw, 0.0, 0.0)
+        let mine = i == 0 && !postcard && f.alive
+        let close = mine && f.mode == MODE_FOOT && engine.math.v3_dist(vadd(at_p, v(0.0, f.eye, 0.0)), eye) < 0.95 && f.ads < 0.05
+        draw_person(mut sc, mut m, i, root, !(mine && (f.ads > 0.55 || close)), !(mine && (scoped_in || close)), !(mine && (scoped_in || close)))
+        if (f.mode == MODE_GLIDE && f.chute) {
+            let open = sc.rigs[i].chute
+            let ch = engine.model.xf_mul(root, sc.pose.bones[2])
+            let hang = engine.model.xf_at(engine.model.xf_mul(engine.model.xf_ry(-f.yaw), engine.model.xf_mul(engine.model.xf_rz(-0.10 - f.pitch * 0.10), engine.model.xf_rx(sc.rigs[i].mr * 0.030 + 0.04 * std.f32.sin(sc.clock * 1.2 + i.to_f32())))), engine.model.xf_pt(ch, v(0.0, 0.17, 0.0)))
+            let puffed = std.f32.min(1.0, open * 1.25)
+            engine.stage.stamp(mut sc.st, M_CANOPY, hang, v(mix(0.35, 1.0, puffed), mix(0.8, 1.0, puffed), mix(0.12, 1.0, puffed * puffed)), engine.stage.dyed(if (i == 0) { (0.70, 0.17, 0.045) } else { let (r, g, b) = cloth_rgb(f.color); (r * 2.2, g * 2.2, b * 2.2) }))
+        }
+    }
+    let skin = live | engine.abi.DF_NEAR_SHADOW
+    for mesh in M_BODY..=M_PACK { engine.stage.flush(mut sc.st, mesh, engine.abi.SHADER_SKIN, none, skin, 1.0, 1.0, 0.0, 0.0) }
+
+    // Loot lies where it was dropped, on its side
+    for item in m.loot {
+        let d = vsub(v(item.x, item.y, item.z), eye)
+        let far_sq = engine.math.v3_len_sq(d)
+        if (far_sq > 8100.0 || (engine.math.v3_dot(d, look_d) < 0.0 && far_sq > 25.0)) { continue }
+        let spin = item.id.to_f32() * 2.4
+        if (item.kind < 5) {
+            let flat = engine.model.xf_mul(engine.model.xf_pose(item.x, item.y + 0.055, item.z, spin, 0.0, 0.0), engine.model.xf_rx(1.5708))
+            engine.stage.stamp1(mut sc.st, M_GUN + item.kind, flat)
+            engine.stage.stamp1(mut sc.st, M_ACTION + item.kind, flat)
+            if (item.kind != 2 && item.kind != 4) { engine.stage.stamp1(mut sc.st, M_MAG + item.kind, flat) }
+        } else {
+            let f = engine.model.xf_pose(item.x, item.y + (if (item.kind == LOOT_NADE) { 0.06 } else { 0.01 }), item.z, spin, 0.0, 0.0)
+            engine.stage.stamp1(mut sc.st, if (item.kind == LOOT_SHIELD) { M_ARMOUR } else if (item.kind == LOOT_PATCH) { M_MEDKIT } else { M_NADE }, f)
+        }
+    }
+    for b in m.balls {
+        if (b.gun_kind == W_NADE) { engine.stage.stamp(mut sc.st, M_NADE, engine.model.xf_pose(b.x, b.y, b.z, sc.clock * 9.0, sc.clock * 13.0, 0.0), one, engine.stage.plain()) }
+        else if (b.big) { engine.stage.stamp(mut sc.st, M_BALL, engine.model.xf_pose(b.x, b.y, b.z, 0.0, 0.0, 0.0), v(0.045, 0.045, 0.045), engine.stage.Dye { rough: 0.3, metal: 0.0, ..engine.stage.dyed(lin_rgb(0xD9A441)) }) }
+    }
+    for mesh in M_GUN..=M_NADE { engine.stage.flush(mut sc.st, mesh, engine.abi.SHADER_PBR, none, skin, 1.0, 1.0, 0.0, 0.0) }
+    engine.stage.flush(mut sc.st, M_BALL, engine.abi.SHADER_PBR, none, skin, 1.0, 1.0, 0.0, 0.0)
+
+    // Aircraft
+    if (!postcard && m.plane.t < 420.0) {
+        engine.stage.stamp1(mut sc.st, M_AIRCRAFT, plane_f)
+        engine.stage.flush(mut sc.st, M_AIRCRAFT, engine.abi.SHADER_PBR, none, live, 1.0, 1.0, 0.0, 0.0)
+        for i in 0..4u32 { engine.stage.stamp1(mut sc.st, M_PROP, engine.model.xf_mul(plane_f, engine.model.xf_at(engine.model.xf_rx(sc.clock * 23.0 + i.to_f32()), prop_hub(i)))) }
+        engine.stage.flush(mut sc.st, M_PROP, engine.abi.SHADER_PBR, none, live, 1.0, 1.0, 0.0, 0.0)
+    } else if (postcard) {
+        let f = engine.model.xf_pose(stage.x - 64.0, stage.y + 27.0, stage.z - 16.0, 1.35, 0.04, 0.10)
+        engine.stage.stamp1(mut sc.st, M_AIRCRAFT, f)
+        engine.stage.flush(mut sc.st, M_AIRCRAFT, engine.abi.SHADER_PBR, none, live, 1.0, 1.0, 0.0, 0.0)
+        for i in 0..4u32 { engine.stage.stamp1(mut sc.st, M_PROP, engine.model.xf_mul(f, engine.model.xf_at(engine.model.xf_rx(sc.clock * 23.0 + i.to_f32()), prop_hub(i)))) }
+        engine.stage.flush(mut sc.st, M_PROP, engine.abi.SHADER_PBR, none, live, 1.0, 1.0, 0.0, 0.0)
+    }
+    engine.stage.flush(mut sc.st, M_CANOPY, engine.abi.SHADER_PBR, none, live | engine.abi.DF_DOUBLE_SIDED, 1.0, 1.0, 0.0, 0.0)
+
+    // Buildings and cover
+    for p in 0..6u32 {
+        let pl = m.land.places[p.to_u64()]
+        engine.stage.stamp1(mut sc.st, M_TOWN + p, id)
+        let close = std.f32.hypot(pl.x - focus.x, pl.z - focus.z) < pl.radius + NEAR_HALF * 1.6
+        engine.stage.flush(mut sc.st, M_TOWN + p, engine.abi.SHADER_PBR, none, cast | (if (close) { 0 } else { engine.abi.DF_FAR_SHADOW }), 1.0, 1.0, 0.0, 0.0)
+    }
+    engine.stage.stamp1(mut sc.st, M_GEAR, id)
+    engine.stage.flush(mut sc.st, M_GEAR, engine.abi.SHADER_PBR, none, cast, 1.0, 1.0, 0.0, 0.0)
+
+    // Plants and rocks: near ones cast into the sharp shadow map, far ones only into the baked one
+    for ring in [true, false] {
+        for kind in 0..5u32 {
+            let list = if (kind == 3) { m.land.bushes } else if (kind == 4) { m.land.rocks } else { m.land.trees }
+            for t in list {
+                if (kind < 3) {
+                    let sort: u32 = if (t.y < 3.7) { 2 } else if (t.tone < 0.52) { 1 } else { 0 }
+                    if (sort != kind) { continue }
+                }
+                let d = v(t.x - eye.x, 0.0, t.z - eye.z)
+                let near = std.f32.hypot(t.x - focus.x, t.z - focus.z) < NEAR_HALF * 1.45
+                if (near != ring) { continue }
+                if (!full && !near && !wide_cull && engine.math.v3_dot(d, ahead) < -4.0) { continue }
+                if (kind == 3 && !full && engine.math.v3_len_sq(d) > 19600.0) { continue }
+                let tone = 0.82 + 0.36 * t.tone
+                let f = engine.model.xf_pose(t.x, t.y - (if (kind == 4) { 0.18 } else { 0.06 }), t.z, t.turn, 0.0, 0.0)
+                let tall = if (kind == 4) { v(t.size, t.size, t.size) } else { v(t.size * 0.98, t.size * (0.92 + 0.18 * t.tone), t.size * 0.98) }
+                let mesh = match kind { 0 => M_BROADLEAF, 1 => M_CONIFER, 2 => M_PALM, 3 => M_BUSH, _ => if (t.tone > 0.5) { M_ROCK_A } else { M_ROCK_B } }
+                engine.stage.stamp(mut sc.st, mesh, f, tall, if (kind == 4) { engine.stage.plain() } else { engine.stage.Dye { r: tone * 1.04, g: tone, b: tone * 0.92, ..engine.stage.plain() } })
+            }
+            let shade_f = if (ring) { 0 } else { engine.abi.DF_FAR_SHADOW }
+            if (kind == 4) {
+                for mesh in [M_ROCK_A, M_ROCK_B] { engine.stage.flush(mut sc.st, mesh, engine.abi.SHADER_PBR, none, cast | engine.abi.DF_TRIPLANAR | shade_f, 1.0, 1.0, 0.0, 0.0) }
+            } else {
+                engine.stage.flush(mut sc.st, match kind { 0 => M_BROADLEAF, 1 => M_CONIFER, 2 => M_PALM, _ => M_BUSH }, engine.abi.SHADER_PBR, none, cast | engine.abi.DF_LEAF | engine.abi.DF_WIND_SWAY | engine.abi.DF_DOUBLE_SIDED | shade_f, 1.0, 1.0, 0.0, 0.0)
+            }
+        }
+    }
+
+    engine.stage.stamp1(mut sc.st, M_LIGHTHOUSE, engine.model.xf_move(m.land.lighthouse_x, m.land.lighthouse_y, m.land.lighthouse_z))
+    engine.stage.flush(mut sc.st, M_LIGHTHOUSE, engine.abi.SHADER_PBR, none, cast, 1.0, 1.0, 0.0, 0.0)
+    engine.stage.stamp1(mut sc.st, M_BRIDGE, engine.model.xf_at(engine.model.xf_ry(engine.math.PI * 0.25), v(m.land.bridge_x, 0.0, m.land.bridge_z)))
+    engine.stage.flush(mut sc.st, M_BRIDGE, engine.abi.SHADER_PBR, none, cast, 1.0, 1.0, 0.0, 0.0)
+
+    engine.stage.stamp1(mut sc.st, M_TERRAIN, id)
+    engine.stage.flush(mut sc.st, M_TERRAIN, engine.abi.SHADER_TERRAIN, T_SPLAT, recv, 1.0, 1.0, SPAN, 0.0)
+    if (eye.y - land_height(m.land, eye.x, eye.z) < 45.0) {
+        let side: f32 = if (sc.low) { 84.0 } else { 210.0 }
+        let cell: f32 = if (sc.low) { 0.42 } else { 0.27 }
+        engine.stage.stamp1(mut sc.st, M_GRASS, id)
+        engine.stage.flush(mut sc.st, M_GRASS, engine.abi.SHADER_GRASS, T_SPLAT, recv | engine.abi.DF_DOUBLE_SIDED | engine.abi.DF_DYNAMIC, side, 0.34, SPAN, cell)
+        // The host draws one clump per cell
+        let at_count = sc.st.draws.data.len() - 24
+        engine.abi.set_u32(mut sc.st.draws, at_count, (side * side).to_u32())
+    }
+    engine.stage.stamp1(mut sc.st, M_SKY, id)
+    engine.stage.flush(mut sc.st, M_SKY, engine.abi.SHADER_SKY, none, engine.abi.DF_DOUBLE_SIDED | engine.abi.DF_DEPTH_WRITE_OFF, 1.0, 1.0, 0.0, 0.0)
+
+    // See-through things, back to front by kind
+    engine.stage.stamp1(mut sc.st, M_OCEAN, engine.model.xf_move(0.0, 0.35, 0.0))
+    engine.stage.flush(mut sc.st, M_OCEAN, engine.abi.SHADER_OCEAN, none, engine.abi.DF_ALPHA_BLEND, 1.0, 1.0, SPAN, 0.0)
+    for k in sc.marks {
+        if (!k.on) { continue }
+        let z = k.n
+        let hint = if (std.f32.abs(z.y) > 0.9) { v(1.0, 0.0, 0.0) } else { v(0.0, 1.0, 0.0) }
+        let x = engine.math.v3_norm(engine.math.v3_cross(hint, z))
+        let f = engine.model.xf_mul(engine.model.Xf { x, y: engine.math.v3_cross(z, x), z, o: k.at }, engine.model.xf_rz(k.spin))
+        engine.stage.stamp(mut sc.st, M_DECAL, f, v(k.size, k.size, k.size), engine.stage.Dye { r: k.r, g: k.g, b: k.b, rough: 0.28, metal: 0.0, ..engine.stage.plain() })
+    }
+    engine.stage.flush(mut sc.st, M_DECAL, engine.abi.SHADER_DECAL, none, recv | engine.abi.DF_DOUBLE_SIDED | engine.abi.DF_CLEARCOAT | engine.abi.DF_DYNAMIC, 1.0, 1.0, 0.0, 0.0)
+    for c in sc.crumbs {
+        if (!c.on) { continue }
+        let f = engine.model.xf_pose(c.at.x, c.at.y, c.at.z, c.spin, c.spin * 0.7, 0.0)
+        if (c.brass) { engine.stage.stamp(mut sc.st, M_CASE, f, v(c.size, c.size, c.size), engine.stage.plain()) }
+        else { let s = c.size * clamp01(c.life * 5.0); engine.stage.stamp(mut sc.st, M_BALL, f, v(s, s * 1.3, s), engine.stage.Dye { r: c.r, g: c.g, b: c.b, rough: 0.25, metal: 0.0, ..engine.stage.plain() }) }
+    }
+    engine.stage.flush(mut sc.st, M_CASE, engine.abi.SHADER_PBR, none, recv | engine.abi.DF_DYNAMIC, 1.0, 1.0, 0.0, 0.0)
+    engine.stage.flush(mut sc.st, M_BALL, engine.abi.SHADER_PBR, none, recv | engine.abi.DF_DYNAMIC, 1.0, 1.0, 0.0, 0.0)
+
+    if (!postcard) {
+        engine.stage.stamp1(mut sc.st, M_FOG_WALL, engine.model.xf_move(m.storm.x, -4.0, m.storm.z))
+        let n = sc.st.bins[M_FOG_WALL.to_u64()].len()
+        // Scale the unit cylinder in place
+        sc.st.bins[M_FOG_WALL.to_u64()][n - 24] = m.storm.radius
+        sc.st.bins[M_FOG_WALL.to_u64()][n - 19] = 74.0
+        sc.st.bins[M_FOG_WALL.to_u64()][n - 14] = m.storm.radius
+        engine.stage.flush(mut sc.st, M_FOG_WALL, engine.abi.SHADER_FOG_WALL, none, engine.abi.DF_ALPHA_BLEND | engine.abi.DF_DEPTH_WRITE_OFF | engine.abi.DF_DOUBLE_SIDED | engine.abi.DF_DYNAMIC, 1.0, 1.0, std.f32.max(6.0, m.storm.radius), 0.0)
+    }
+    for i in 0..sc.st.puffs.len() {
+        let q = sc.st.puffs[i]
+        if (q.on && (q.kind == 1 || q.kind == 3)) { sc.st.puffs[i].floor = land_height(m.land, q.at.x, q.at.z) }
+    }
+    engine.stage.draw_puffs(mut sc.st, M_QUAD)
+    for b in m.balls {
+        if (b.big) { continue }
+        let gun = weapon_spec(b.gun_kind)
+        let (cr, cg, cb) = lin_rgb(b.color)
+        let dir = v(b.dx, b.dy, b.dz)
+        let len = std.f32.min(gun.speed * 0.011, 3.2)
+        let f = engine.model.Xf { x: v(0.022, 0.0, len), y: dir, z: v(0.0, 0.0, 1.0), o: vsub(v(b.x, b.y, b.z), vmul(dir, len)) }
+        engine.stage.stamp(mut sc.st, M_QUAD, f, one, engine.stage.Dye { r: mix(cr, 1.0, 0.4) * 2.6, g: mix(cg, 0.8, 0.4) * 2.6, b: mix(cb, 0.5, 0.4) * 2.6, a: 0.85, rough: 4.0, metal: 0.0, glow: 0.0, extra: 0.0 })
+    }
+    engine.stage.flush(mut sc.st, M_QUAD, engine.abi.SHADER_PARTICLE, none, engine.abi.DF_ADDITIVE | engine.abi.DF_DEPTH_WRITE_OFF | engine.abi.DF_DOUBLE_SIDED | engine.abi.DF_DYNAMIC, 1.0, 1.0, 0.0, 0.0)
+
+    let hflags = engine.abi.FF_SHADOWS | (if (calm) { engine.abi.FF_CALM } else { 0 }) | (if (fogged) { engine.abi.FF_FOGGED } else { 0 }) | (if (scoped_in) { engine.abi.FF_SCOPED } else { 0 })
+    let hurt = if (!postcard && p0.alive) { clamp01(p0.hurt * 2.4) * 0.55 + clamp01((32.0 - p0.health) / 32.0) * 0.35 } else { 0.0 }
+    let (vr, vg, vb, va): (f32, f32, f32, f32) = if (hurt > 0.02) { (0.30, 0.02, 0.01, hurt) } else if (fogged) { (0.34, 0.35, 0.46, 0.55) } else { (0.0, 0.0, 0.0, 0.0) }
+    engine.stage.finish(mut sc.st, engine.stage.Finish {
+        time: if (calm) { 0.0 } else { sc.clock }, dt, flags: hflags, meshes: sc.meshes.len().to_u32(), textures: sc.textures.len().to_u32(),
+        exposure: 0.98, bloom_from: 1.6, bloom: 0.22, zoom_blur: 0.0, edge: (vr, vg, vb, va), map_w: sc.minimap.width, map_h: sc.minimap.height, map_dirty: sc.minimap_dirty,
+        world: 1, shade_reach: if (scoped_in) { 0.0 } else { 0.55 }, bone_rows: sc.bone_rows
+    })
+}

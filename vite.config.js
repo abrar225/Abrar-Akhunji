@@ -25,7 +25,7 @@ async function copySiteFiles({ dir }) {
         if (entry.isSymbolicLink()) return false
         if (path === source) return true
         if (basename(path).startsWith('.')) return false
-        return entry.isDirectory() || /\.(?:glb|jpe?g|json|mp[34]|png|svg|txt|vtt|wav|webm|webp|woff2)$/i.test(path)
+        return entry.isDirectory() || /\.(?:glb|jpe?g|json|mp[34]|png|svg|txt|vtt|wasm|wav|webm|webp|woff2)$/i.test(path)
       },
     })
   }

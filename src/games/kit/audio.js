@@ -18,6 +18,7 @@ export function createAudio(volume) {
   let beat = 0;
   let next = 0;
   let level = volume;
+  const listeners = new Set();
 
   function open() {
     const Audio = window.AudioContext ?? window.webkitAudioContext;
@@ -104,15 +105,24 @@ export function createAudio(volume) {
       next = context.currentTime + 0.1;
       timer = setInterval(schedule, 90);
     },
+    get gain() {
+      return level;
+    },
+    onControl(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
     hush(quiet) {
       if (quiet) void context?.suspend();
       else void context?.resume();
+      for (const listener of listeners) listener({ quiet });
     },
     volume(value) {
       level = value;
       if (master) master.gain.value = value;
       if (!value) clearInterval(timer);
       else if (tune) this.music(tune);
+      for (const listener of listeners) listener({ volume: value });
     },
     dispose() {
       clearInterval(timer);
